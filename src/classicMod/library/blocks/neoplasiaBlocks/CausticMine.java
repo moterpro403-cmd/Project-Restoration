@@ -2,8 +2,12 @@ package classicMod.library.blocks.neoplasiaBlocks;
 
 import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
+import arc.math.Mathf;
+import mindustry.Vars;
+import mindustry.content.*;
 import mindustry.entities.*;
 import mindustry.gen.Unit;
+import mindustry.world.Tile;
 
 public class CausticMine extends NeoplasmBlock {
 
@@ -29,17 +33,27 @@ public class CausticMine extends NeoplasmBlock {
             detonated = true;
             triggered();
 
-            float radius = 60f;
+            float radius = 64f;
             float radius2 = radius * radius;
             boolean[] hitTrigger = {false};
             Units.nearbyEnemies(team, x - radius, y - radius, radius * 2f, radius * 2f, enemy -> {
                 if (enemy != null && enemy.isValid() && enemy.dst2(x, y) <= radius2) {
                     if (enemy == unit) hitTrigger[0] = true;
                     enemy.damage(damage);
+                    enemy.apply(StatusEffects.corroded, 240f);
                 }
             });
             if (!hitTrigger[0] && unit.isValid()) {
                 unit.damage(damage);
+                unit.apply(StatusEffects.corroded, 240f);
+            }
+
+            // Splash volatile neoplasm puddles around the blast!
+            for (int i = 0; i < 6; i++) {
+                Tile puddleTile = Vars.world.tileWorld(x + Mathf.range(24f), y + Mathf.range(24f));
+                if (puddleTile != null) {
+                    Puddles.deposit(puddleTile, Liquids.neoplasm, 18f);
+                }
             }
 
             damage(health);

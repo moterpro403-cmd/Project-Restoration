@@ -1,14 +1,13 @@
 package classicMod.library.ai;
 
+import arc.math.Angles;
 import arc.math.Mathf;
 import arc.math.geom.Geometry;
 import arc.math.geom.Point2;
-import arc.struct.ObjectSet;
-import arc.struct.Seq;
 import arc.util.*;
 import classicMod.content.RVars;
-import classicMod.library.GeometryPlus;
 import classicMod.library.blocks.neoplasiaBlocks.CausticHeart;
+import classicMod.library.blocks.neoplasiaBlocks.NeoplasmColonyManager;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.entities.Units;
@@ -16,76 +15,32 @@ import mindustry.entities.units.AIController;
 import mindustry.gen.*;
 import mindustry.world.*;
 
+/**
+ * Shared threat-aware biological AI controller powered by NeoplasmColonyManager's O(1) threat grid.
+ */
 public class NeoplasmAIController extends AIController {
 
-    private static final int maxDodgeTiles = 128;
-
-    public Seq<Tile> DodgeTile = new Seq<>();
-    public Seq<Unit> groups = new Seq<>();
-
     public boolean ignore;
-
-    private Tile currentSafeTarget = null;
-    private float rerouteCooldown = 0f;
-
-    public ObjectSet<Unit> knownNeoplasms = new ObjectSet<>();
-    public Seq<Unit> neoplasmGroup = new Seq<>();
-    private final Seq<Unit> toRemove = new Seq<>();
-
-    @Override
-    public void updateUnit() {
-        Unit neo = Units.closest(unit.team, unit.x, unit.y, u ->
-                u.controller() instanceof NeoplasmAIController &&
-                        !knownNeoplasms.contains(u) &&
-                        u != this.unit
-        );
-
-        if (neo != null) {
-            knownNeoplasms.add(neo);
-            neoplasmGroup.add(neo);
-        }
-
-        toRemove.clear();
-
-        for (var neoplasm : neoplasmGroup) {
-            if (neoplasm == null || !neoplasm.dead) continue;
-
-            Tile deadTile = neoplasm.tileOn();
-            if (deadTile != null && neoplasm.controller() instanceof NeoplasmAIController ai && !ai.ignore) {
-                for (var point : GeometryPlus.d8plus) {
-                    Tile t = Vars.world.tile(deadTile.x + point.x, deadTile.y + point.y);
-                    if (t != null && !DodgeTile.contains(t)) {
-                        if (DodgeTile.size >= maxDodgeTiles) {
-                            DodgeTile.remove(0);
-                        }
-                        DodgeTile.add(t);
-                    }
-                }
-            }
-
-            toRemove.add(neoplasm);
-            knownNeoplasms.remove(neoplasm);
-        }
-
-        if (toRemove.size > 0) neoplasmGroup.removeAll(toRemove);
-
-        if (rerouteCooldown > 0) rerouteCooldown -= Time.delta;
-        super.updateUnit();
-    }
 
     @Nullable
     public Tile getClosestVent(boolean dontPlaceNearDangerous) {
         Tile best = null;
-        float bestDst2 = Float.MAX_VALUE;
+        float bestScore = Float.MAX_VALUE;
         for (Tile vent : PathfinderExtended.SteamVents) {
-            if (vent == null || vent.build instanceof CausticHeart.HeartBuilding || vent.block() != Blocks.air) continue;
+            if (vent == null || vent.build instanceof CausticHeart.HeartBuilding) continue;
+            if (vent.build != null && vent.build.team == unit.team) continue;
+            if (dontPlaceNearDangerous && vent.block() != Blocks.air) continue;
+
             if (dontPlaceNearDangerous) {
-                Building nearbyEnemy = Units.findEnemyTile(this.unit.team, vent.worldx(), vent.worldy(), 80f, building -> !building.dead);
+                Building nearbyEnemy = Units.findEnemyTile(this.unit.team, vent.worldx(), vent.worldy(), 80f, b -> !b.dead);
                 if (nearbyEnemy != null) continue;
             }
-            float dst2 = this.unit.dst2(vent.worldx(), vent.worldy());
-            if (dst2 < bestDst2) {
-                bestDst2 = dst2;
+
+            float dst = this.unit.dst(vent.worldx(), vent.worldy());
+            float threat = NeoplasmColonyManager.getThreat(unit.team, vent);
+            float score = dst + threat * 64f;
+            if (score < bestScore) {
+                bestScore = score;
                 best = vent;
             }
         }
@@ -97,138 +52,107 @@ public class NeoplasmAIController extends AIController {
         return getClosestVent(false);
     }
 
-    @Nullable
-    public Tile closestDanger() {
-        if (DodgeTile.isEmpty()) return null;
-        Tile best = null;
-        float bestDst2 = Float.MAX_VALUE;
-        for (Tile t : DodgeTile) {
-            if (t == null) continue;
-            float dst2 = this.unit.dst2(t.worldx(), t.worldy());
-            if (dst2 < bestDst2) {
-                bestDst2 = dst2;
-                best = t;
-            }
-        }
-        return best;
-    }
-
-    @Nullable
-    public Tile getClosestTarget(int range, Tile closestDanger, Tile targetTile, Unit unit) {
-        if (closestDanger == null || targetTile == null || unit == null) return null;
-        int mid = Mathf.floor(range / 2f);
-        Tile best = null;
-        float bestDst2 = Float.MAX_VALUE;
-
-        for (int y = -mid; y <= mid; y++) {
-            for (int x = -mid; x <= mid; x++) {
-                Tile tile = Vars.world.tile(unit.tileX() + x, unit.tileY() + y);
-                if (tile != null
-                        && tile.block() == Blocks.air
-                        && tile.floor() != null
-                        && !tile.floor().isLiquid
-                        && !tile.floor().isDeep()) {
-                    if (closestDanger.dst(tile) < 80f) continue;
-                    float uDst = this.unit.dst(tile);
-                    if (uDst < 10f || uDst > 100f) continue;
-                    float tDst2 = tile.dst2(targetTile);
-                    if (tDst2 < bestDst2) {
-                        bestDst2 = tDst2;
-                        best = tile;
-                    }
-                }
-            }
-        }
-
-        return best;
-    }
-
-    @Nullable
-    public Tile getEdgeEscapeTile() {
-        Tile best = null;
-        float bestDst2 = Float.MAX_VALUE;
-
-        for (Tile danger : DodgeTile) {
-            if (danger == null) continue;
-            for (Point2 offset : Geometry.d8) {
-                Tile neighbor = Vars.world.tile(danger.x + offset.x, danger.y + offset.y);
-                if (neighbor != null
-                        && !DodgeTile.contains(neighbor)
-                        && neighbor.block() == Blocks.air
-                        && neighbor.floor() != null
-                        && !neighbor.floor().isLiquid
-                        && !neighbor.floor().isDeep()) {
-                    float dst2 = unit.dst2(neighbor.worldx(), neighbor.worldy());
-                    if (dst2 < bestDst2) {
-                        bestDst2 = dst2;
-                        best = neighbor;
-                    }
-                }
-            }
-        }
-
-        return best;
-    }
-
+    /**
+     * Smooth threat-aware aerial steering: probes ahead and flanks left/right around lethal AA killzones
+     * without ever stalling or hovering in place.
+     */
     public void routeAir() {
-        Tile tile = this.unit.tileOn();
-        Tile targetTile = target != null ? target.tileOn() : null;
-        Tile nearDanger = closestDanger();
+        if (target == null) return;
+        routeAirTo(target.getX(), target.getY());
+    }
 
-        if (tile != null && nearDanger != null && targetTile != null) {
-            float distance = nearDanger.dst(tile);
-            if (distance < 80f) {
-                Tile safeTarget = getClosestTarget(15, nearDanger, targetTile, unit);
-                if (safeTarget != null) {
-                    targetTile = safeTarget;
-                } else {
-                    targetTile = getEdgeEscapeTile();
-                }
+    public void routeAirTo(float destX, float destY) {
+        float directAngle = unit.angleTo(destX, destY);
+        float dist = unit.dst(destX, destY);
+
+        // Close to target or surging: commit straight in!
+        if (ignore || dist < 72f || NeoplasmColonyManager.isAdrenalActive(unit.team)) {
+            unit.movePref(vec.trns(directAngle, unit.speed()));
+            return;
+        }
+
+        float probeDist = Math.min(48f, dist * 0.7f);
+        float aheadThreat = sampleThreatAt(unit.x + Angles.trnsx(directAngle, probeDist),
+                unit.y + Angles.trnsy(directAngle, probeDist));
+
+        float chosenAngle = directAngle;
+        if (aheadThreat >= 1.2f) {
+            float leftAngle = directAngle + 55f;
+            float rightAngle = directAngle - 55f;
+            float leftThreat = sampleThreatAt(unit.x + Angles.trnsx(leftAngle, probeDist),
+                    unit.y + Angles.trnsy(leftAngle, probeDist));
+            float rightThreat = sampleThreatAt(unit.x + Angles.trnsx(rightAngle, probeDist),
+                    unit.y + Angles.trnsy(rightAngle, probeDist));
+
+            if (leftThreat < aheadThreat - 0.25f || rightThreat < aheadThreat - 0.25f) {
+                chosenAngle = leftThreat <= rightThreat ? leftAngle : rightAngle;
             }
         }
 
-        if (targetTile != null && tile != targetTile) {
-            unit.movePref(vec.set(targetTile).sub(unit).limit(unit.speed()));
-        }
+        unit.movePref(vec.trns(chosenAngle, unit.speed()));
     }
 
+    protected float sampleThreatAt(float wx, float wy) {
+        int tx = Mathf.clamp((int) (wx / Vars.tilesize), 0, Vars.world.width() - 1);
+        int ty = Mathf.clamp((int) (wy / Vars.tilesize), 0, Vars.world.height() - 1);
+        return NeoplasmColonyManager.getThreat(unit.team, tx, ty);
+    }
+
+    /**
+     * Threat-aware ground flowfield pathing using PathfinderCustom + shared threat penalties.
+     */
     @Override
     public void pathfind(int pathTarget) {
-        int costType = this.unit.type.flowfieldPathType;
         Tile tile = this.unit.tileOn();
         if (tile == null || RVars.pathfinderCustom == null) return;
 
-        Tile targetTile = RVars.pathfinderCustom.getTargetTileDodge(
-                tile,
-                RVars.pathfinderCustom.getField(this.unit.team, costType, pathTarget),
-                DodgeTile
-        );
+        int costType = this.unit.type.flowfieldPathType;
+        PathfinderCustom.Flowfield field = RVars.pathfinderCustom.getField(this.unit.team, costType, pathTarget);
+        if (field == null) return;
 
-        Tile nearDanger = closestDanger();
-
-        if (nearDanger != null) {
-            float distance = nearDanger.dst(tile);
-            if (distance < 80f) {
-                Tile safeTarget = getClosestTarget(15, nearDanger, targetTile, unit);
-                if (safeTarget != null) {
-                    targetTile = safeTarget;
-                } else {
-                    targetTile = getEdgeEscapeTile();
-                }
-
-                if (targetTile == null) {
-                    DodgeTile.remove(nearDanger);
-                }
-            }
-        }
-
-        if (targetTile != null && tile != targetTile) {
-            if (costType != 2 || targetTile.floor().isLiquid) {
+        Tile bestTile = selectThreatAwareStep(tile, field, !NeoplasmColonyManager.isAdrenalActive(unit.team));
+        if (bestTile != null && bestTile != tile) {
+            if (costType != PathfinderCustom.costNaval || bestTile.floor().isLiquid) {
                 this.unit.movePref(vec.trns(
-                        this.unit.angleTo(targetTile.worldx(), targetTile.worldy()),
+                        this.unit.angleTo(bestTile.worldx(), bestTile.worldy()),
                         this.unit.speed()
                 ));
             }
         }
+    }
+
+    @Nullable
+    protected Tile selectThreatAwareStep(Tile tile, PathfinderCustom.Flowfield field, boolean avoidThreat) {
+        Tile direct = RVars.pathfinderCustom.getTargetTile(tile, field, true);
+        if (!avoidThreat || direct == null || direct == tile) return direct;
+
+        float directThreat = NeoplasmColonyManager.getThreat(unit.team, direct);
+        if (directThreat < 1.2f) return direct;
+
+        int selfWeight = field.weightAt(tile);
+        Tile best = direct;
+        float bestScore = Float.MAX_VALUE;
+
+        for (Point2 p : Geometry.d8) {
+            Tile other = Vars.world.tile(tile.x + p.x, tile.y + p.y);
+            if (other == null) continue;
+            if (!unit.canPass(other.x, other.y)) continue;
+            if (p.x != 0 && p.y != 0
+                    && (!unit.canPass(tile.x + p.x, tile.y) || !unit.canPass(tile.x, tile.y + p.y))) {
+                continue;
+            }
+
+            int w = field.weightAt(other);
+            if (w < 0) continue;
+            if (selfWeight >= 0 && w > selfWeight + 3) continue;
+
+            float t = NeoplasmColonyManager.getThreat(unit.team, other);
+            float score = w + t * 14f;
+            if (score < bestScore) {
+                bestScore = score;
+                best = other;
+            }
+        }
+        return best;
     }
 }

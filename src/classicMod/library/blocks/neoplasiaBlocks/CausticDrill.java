@@ -28,7 +28,6 @@ public class CausticDrill extends NeoplasmBlock {
 
     public CausticDrill(String name) {
         super(name);
-
         hasItems = true;
     }
 
@@ -40,9 +39,7 @@ public class CausticDrill extends NeoplasmBlock {
                 Tile other = Vars.world.tile(Tmp.p1.x, Tmp.p1.y);
                 if (other != null && other.solid()) {
                     Item drop = other.wallDrop();
-                    if (drop != null && CordCanDrill.contains(drop)) {
-                        return true;
-                    }
+                    if (drop != null && CordCanDrill.contains(drop)) return true;
                 }
             }
         }
@@ -52,18 +49,16 @@ public class CausticDrill extends NeoplasmBlock {
                 if (this.canMine(other)) return true;
             }
             return false;
-        } else {
-            return this.canMine(tile);
         }
+        return this.canMine(tile);
     }
 
     public boolean canMine(Tile tile) {
         if (tile != null && !tile.block().isStatic()) {
             Item drops = tile.drop();
             return drops != null && CordCanDrill.contains(drops);
-        } else {
-            return false;
         }
+        return false;
     }
 
     public Item getDrop(Tile tile) {
@@ -97,18 +92,13 @@ public class CausticDrill extends NeoplasmBlock {
             }
         }
 
-        for (Item item : oreCount.keys()) {
-            itemArray.add(item);
-        }
+        for (Item item : oreCount.keys()) itemArray.add(item);
 
         itemArray.sort((item1, item2) -> {
             int type = Boolean.compare(!item1.lowPriority, !item2.lowPriority);
-            if (type != 0) {
-                return type;
-            } else {
-                int amounts = Integer.compare(oreCount.get(item1, 0), oreCount.get(item2, 0));
-                return amounts != 0 ? amounts : Integer.compare(item1.id, item2.id);
-            }
+            if (type != 0) return type;
+            int amounts = Integer.compare(oreCount.get(item1, 0), oreCount.get(item2, 0));
+            return amounts != 0 ? amounts : Integer.compare(item1.id, item2.id);
         });
         if (itemArray.size != 0) {
             returnItem = itemArray.peek();
@@ -162,10 +152,12 @@ public class CausticDrill extends NeoplasmBlock {
             if (dominantItem != null && items.has(dominantItem)) {
                 dump(dominantItem);
             }
-            if (items.total() < itemCapacity) {
-                if (Mathf.randomBoolean(0.75f) && dominantItem != null) {
+            if (items.total() < itemCapacity && dominantItem != null) {
+                float chance = NeoplasmColonyManager.isAdrenalActive(team) ? 1f : 0.85f;
+                if (Mathf.randomBoolean(chance)) {
                     drillEffect.at(x, y, dominantItem.color);
                     offload(dominantItem);
+                    NeoplasmColonyManager.chargeAdrenal(team, 0.008f);
                 }
             }
             super.updateBeat();
@@ -174,14 +166,12 @@ public class CausticDrill extends NeoplasmBlock {
         @Override
         public void write(Writes write) {
             super.write(write);
-
             write.i((dominantItem != null) ? dominantItem.id : -1);
         }
 
         @Override
         public void read(Reads read, byte revision) {
             super.read(read, revision);
-
             int id = read.i();
             dominantItem = (id <= -1) ? null : Vars.content.item(id);
         }

@@ -9,11 +9,13 @@ import arc.struct.Seq;
 import arc.util.*;
 import arc.util.io.*;
 import classicMod.content.*;
+import classicMod.library.ai.PathfinderCustom;
 import mindustry.Vars;
 import mindustry.content.*;
 import mindustry.entities.Puddles;
 import mindustry.game.EventType;
 import mindustry.gen.Building;
+import mindustry.type.Item;
 import mindustry.type.Liquid;
 import mindustry.world.*;
 import mindustry.world.blocks.environment.*;
@@ -23,8 +25,14 @@ import static classicMod.content.RVars.CordCanDrill;
 
 public class NeoplasmBlock extends Block {
 
+    public static final int BIT_BERYLLIUM = 1;
+    public static final int BIT_GRAPHITE = 1 << 1;
+    public static final int BIT_OXIDE = 1 << 2;
+    public static final int BIT_TUNGSTEN = 1 << 3;
+
     public boolean source = false;
     public Color beatColor = Color.valueOf("cd6240");
+    public Color adrenalBeatColor = Color.valueOf("ff5938");
 
     public boolean isCord = false;
 
@@ -37,6 +45,14 @@ public class NeoplasmBlock extends Block {
         hasLiquids = true;
         liquidCapacity = 100f;
         liquidPressure = 10f;
+    }
+
+    public static int itemBit(Item item) {
+        if (item == Items.beryllium) return BIT_BERYLLIUM;
+        if (item == Items.graphite) return BIT_GRAPHITE;
+        if (item == Items.oxide) return BIT_OXIDE;
+        if (item == Items.tungsten) return BIT_TUNGSTEN;
+        return 0;
     }
 
     /** Returns true if placing a cord at {@code candidate} would complete a 2x2 solid clump of cords. */
@@ -73,6 +89,10 @@ public class NeoplasmBlock extends Block {
         float drain = 0.25f;
 
         public float previousBeat = 0f;
+        /** Heartbeat hop distance from nearest living Cardius Heart. */
+        public int hopDist = 999;
+        /** Bitmask of item types requested by downstream spawners/crafters. */
+        public int downstreamDemand = 0;
 
         Liquid blood = Liquids.neoplasm;
         public Seq<Tile> proximityTiles = new Seq<>();
@@ -80,6 +100,24 @@ public class NeoplasmBlock extends Block {
         boolean grown = false, initalized = false;
         float beat = 1, beatTimer = 0, priority = 0, deathTimer = 0, timer = 0, delayTimer = 0;
         boolean ready = false, alreadyBeat = false, grow = false, reset = false;
+
+        /** Override in consumers (CausticSpawner / CausticCrafter) to advertise wanted items. */
+        public int getLocalDemandMask() {
+            return 0;
+        }
+
+        public void refreshDemandSignal() {
+            int mask = getLocalDemandMask();
+            for (int i = 0; i < proximity.size; i++) {
+                Building other = proximity.get(i);
+                if (other instanceof NeoplasmBuilding nb && nb.team == team) {
+                    int local = nb.getLocalDemandMask();
+                    if (local != 0) mask |= local;
+                    else if (nb.hopDist >= this.hopDist) mask |= nb.downstreamDemand;
+                }
+            }
+            downstreamDemand = mask;
+        }
 
         @Override
         public void draw() {
@@ -101,19 +139,26 @@ public class NeoplasmBlock extends Block {
             drawBeat(xscl, yscl, 1);
         }
 
+        public Color activeBeatColor() {
+            return NeoplasmColonyManager.isAdrenalActive(team) ? adrenalBeatColor : beatColor;
+        }
+
         public void drawBeat(float xscl, float yscl, float offsetSclBeat) {
             float xs = (xscl > 0) ? xscl + ((beat - 1f) * offsetSclBeat) : xscl - ((beat - 1f) * offsetSclBeat);
             float ys = (yscl > 0) ? yscl + ((beat - 1f) * offsetSclBeat) : yscl - ((beat - 1f) * offsetSclBeat);
             Draw.scl(xs, ys);
-            Draw.color(Tmp.c1.set(Color.white).lerp(beatColor, Mathf.clamp(beat - 1f)));
+            Color pulse = activeBeatColor();
+            float starveTint = !source && previousBeat > 240f ? Mathf.clamp((previousBeat - 240f) / 360f) : 0f;
+            Tmp.c1.set(Color.white).lerp(pulse, Mathf.clamp(beat - 1f));
+            if (starveTint > 0f) Tmp.c1.lerp(Color.darkGray, starveTint * 0.55f);
+            Draw.color(Tmp.c1);
         }
 
         public NeoplasmBuilding getNeoplasm(Building building) {
             if (building instanceof NeoplasmBuilding cordBuild) {
                 return cordBuild;
-            } else {
-                return null;
             }
+            return null;
         }
 
         public Tile nearbyXY(int dx, int dy) {
@@ -145,7 +190,6 @@ public class NeoplasmBlock extends Block {
 
             Block block = tile.block();
             if (block == null) return false;
-            // StaticWall extends Prop in Mindustry, so explicitly exclude walls and solid obstacles.
             if (block instanceof StaticWall) return false;
             if (block.solid && !(block instanceof NeoplasmBlock)) return false;
 
@@ -162,6 +206,30 @@ public class NeoplasmBlock extends Block {
                     || (block != Blocks.air && block.solid);
         }
 
+        /** Corrode adjacent enemy structures touching this living Neoplasm organ. */
+        public boolean corrodeAdjacentEnemies(float damage) {
+            if (tile == null) return false;
+            boolean corrodedAny = false;
+            Building lastDamaged = null;
+            for (int i = 0; i < proximityTiles.size; i++) {
+                Tile adj = proximityTiles.get(i);
+                if (adj == null) continue;
+                Building other = adj.build;
+                if (other != null && other.isValid() && other.team != team && other != lastDamaged) {
+                    lastDamaged = other;
+                    other.damage(damage);
+                    if (Mathf.chance(0.45f)) {
+                        RFx.causticCorrode.at(
+                                (this.x + other.x) * 0.5f,
+                                (this.y + other.y) * 0.5f
+                        );
+                    }
+                    corrodedAny = true;
+                }
+            }
+            return corrodedAny;
+        }
+
         public void coverVent(Block replacmentBlock, Block cordPlacement) {
             if (this.tile == null || this.tile.floor() == null) return;
             float steam = 0;
@@ -169,7 +237,8 @@ public class NeoplasmBlock extends Block {
                 for (int dy = -1; dy < 2; dy++) {
                     for (int dx = -1; dx < 2; dx++) {
                         Tile other = Vars.world.tile(this.tile.x + dx, this.tile.y + dy);
-                        if (other != null && isPassableFloor(other) && (other.build == null || other.build instanceof CausticCord.CordBuild)
+                        if (other != null && isPassableFloor(other)
+                                && (other.build == null || other.build instanceof CausticCord.CordBuild)
                                 && !(other.block() instanceof StaticWall) && !other.solid()) {
                             steam += other.floor().attributes.get(Attribute.steam);
                             if (other.floor().attributes.get(Attribute.steam) >= 1) {
@@ -181,7 +250,10 @@ public class NeoplasmBlock extends Block {
             }
             if (steam >= 9f) {
                 Tile replacement = Vars.world.tile(this.tile.x, this.tile.y);
-                if (replacement != null) replacement.setBlock(replacmentBlock, team, rotation);
+                if (replacement != null) {
+                    replacement.setBlock(replacmentBlock, team, rotation);
+                    RFx.adrenalPulse.at(replacement.worldx(), replacement.worldy());
+                }
             }
         }
 
@@ -211,7 +283,9 @@ public class NeoplasmBlock extends Block {
                     Tile target = Vars.world.tile(tile.x + dx, tile.y + dy);
                     if (target != null && isPassableFloor(target)
                             && !(target.block() instanceof StaticWall)
-                            && (target.block() instanceof AirBlock || target.block() instanceof CausticCord || (!target.solid() && target.build == null))) {
+                            && (target.block() instanceof AirBlock || target.block() instanceof CausticCord
+                            || (!target.solid() && target.build == null)
+                            || target.build == this)) {
                         spaceAvaliable++;
                     }
                 }
@@ -257,7 +331,6 @@ public class NeoplasmBlock extends Block {
                     Tile target = proximityTiles.get((start + i) % proximityTiles.size);
                     if (target != null && target.build == null && !CantReplace(target.block())
                             && passable(target, true, true) && !wouldForm2x2Cord(target)) {
-                        // Avoid sprouting directly side-by-side with an existing cord on the same edge.
                         int adjCords = 0;
                         for (int d = 0; d < 4; d++) {
                             Tile adj = target.nearby(d);
@@ -271,11 +344,11 @@ public class NeoplasmBlock extends Block {
                         if (target.build instanceof CausticCord.CordBuild cordBuild) {
                             int dir = outwardDirection(this.tile, target);
                             cordBuild.facingRot = dir;
-                            // Spread initial tendrils cleanly across vents, ores, and enemy core.
+                            cordBuild.hopDist = this.hopDist + 1;
                             int pick = Mathf.random(0, 2);
-                            cordBuild.task = pick == 0 ? classicMod.library.ai.PathfinderCustom.fieldVent
-                                    : (pick == 1 ? classicMod.library.ai.PathfinderCustom.fieldOres
-                                    : classicMod.library.ai.PathfinderCustom.fieldCore);
+                            cordBuild.task = pick == 0 ? PathfinderCustom.fieldVent
+                                    : (pick == 1 ? PathfinderCustom.fieldOres
+                                    : PathfinderCustom.fieldCore);
                         }
                         break;
                     }
@@ -300,6 +373,13 @@ public class NeoplasmBlock extends Block {
 
         public void updateBeat() {
             previousBeat = 0f;
+            refreshDemandSignal();
+
+            // Living tissue heals gently on every connected heartbeat (faster during Adrenal Surge).
+            if (health < maxHealth) {
+                float healFrac = NeoplasmColonyManager.isAdrenalActive(team) ? 0.025f : 0.008f;
+                heal(maxHealth * healFrac);
+            }
         }
 
         public void updateAfterBeat() {
@@ -307,7 +387,7 @@ public class NeoplasmBlock extends Block {
         }
 
         public boolean deathImminent() {
-            return previousBeat >= 600f;
+            return !source && previousBeat >= 480f;
         }
 
         public void death() {
@@ -317,10 +397,12 @@ public class NeoplasmBlock extends Block {
             if (this.block.hasLiquids && Vars.state.rules.damageExplosions) {
                 this.liquids.each((liquid, amountx) -> {
                     float splash = Mathf.clamp(liquidCapacity / 4.0F, 0.0F, 10.0F);
-
-                    for (int i = 0; (float) i < Mathf.clamp(amountx / 5.0F, 0.0F, 30.0F); ++i) {
+                    for (int i = 0; (float) i < Mathf.clamp(amountx / 5.0F, 0.0F, 24.0F); ++i) {
                         Time.run((float) i / 2.0F, () -> {
-                            Tile other = Vars.world.tileWorld(this.x + (float) Mathf.range(this.block.size * 8 / 2), this.y + (float) Mathf.range(this.block.size * 8 / 2));
+                            Tile other = Vars.world.tileWorld(
+                                    this.x + (float) Mathf.range(this.block.size * 8 / 2),
+                                    this.y + (float) Mathf.range(this.block.size * 8 / 2)
+                            );
                             if (other != null) {
                                 Puddles.deposit(other, liquid, splash);
                             }
@@ -347,45 +429,20 @@ public class NeoplasmBlock extends Block {
 
         public float moveFromLiquid(Building from, Liquid liquid) {
             Building next = this;
-            if (from == null) {
-                return 0.0F;
-            } else {
-                next = next.getLiquidDestination(from, liquid);
-                if (next.team == from.team && next.block.hasLiquids && from.liquids.get(liquid) > 0.1F) {
-                    float ofract = next.liquids.get(liquid) / next.block.liquidCapacity;
-                    float fract = from.liquids.get(liquid) / from.block.liquidCapacity * from.block.liquidPressure;
-                    float flow = Math.min(Mathf.clamp(fract - ofract) * from.block.liquidCapacity, from.liquids.get(liquid));
-                    flow = Math.min(flow, next.block.liquidCapacity - next.liquids.get(liquid));
-                    if (flow > 0.0F && ofract <= fract && next.acceptLiquid(from, liquid)) {
-                        next.handleLiquid(from, liquid, flow);
-                        from.liquids.remove(liquid, flow);
-                        return flow;
-                    }
-
-                    if (!next.block.consumesLiquid(liquid) && next.liquids.currentAmount() / next.block.liquidCapacity > 0.1F && fract > 0.1F) {
-                        float fx = (from.x + next.x) / 2.0F;
-                        float fy = (from.y + next.y) / 2.0F;
-                        Liquid other = next.liquids.current();
-                        if (other.blockReactive && liquid.blockReactive) {
-                            if ((!(other.flammability > 0.3F) || !(liquid.temperature > 0.7F)) && (!(liquid.flammability > 0.3F) || !(other.temperature > 0.7F))) {
-                                if (liquid.temperature > 0.7F && other.temperature < 0.55F || other.temperature > 0.7F && liquid.temperature < 0.55F) {
-                                    this.liquids.remove(liquid, Math.min(from.liquids.get(liquid), 0.7F * Time.delta));
-                                    if (Mathf.chanceDelta(0.20000000298023224)) {
-                                        Fx.steam.at(fx, fy);
-                                    }
-                                }
-                            } else {
-                                from.damageContinuous(1.0F);
-                                next.damageContinuous(1.0F);
-                                if (Mathf.chanceDelta(0.1)) {
-                                    Fx.fire.at(fx, fy);
-                                }
-                            }
-                        }
-                    }
+            if (from == null) return 0.0F;
+            next = next.getLiquidDestination(from, liquid);
+            if (next.team == from.team && next.block.hasLiquids && from.liquids.get(liquid) > 0.1F) {
+                float ofract = next.liquids.get(liquid) / next.block.liquidCapacity;
+                float fract = from.liquids.get(liquid) / from.block.liquidCapacity * from.block.liquidPressure;
+                float flow = Math.min(Mathf.clamp(fract - ofract) * from.block.liquidCapacity, from.liquids.get(liquid));
+                flow = Math.min(flow, next.block.liquidCapacity - next.liquids.get(liquid));
+                if (flow > 0.0F && ofract <= fract && next.acceptLiquid(from, liquid)) {
+                    next.handleLiquid(from, liquid, flow);
+                    from.liquids.remove(liquid, flow);
+                    return flow;
                 }
-                return 0.0F;
             }
+            return 0.0F;
         }
 
         public void takeBlood() {
@@ -415,18 +472,17 @@ public class NeoplasmBlock extends Block {
             takeBlood();
             timer += delta();
             previousBeat += delta();
-            if (timer >= 10f) {
-                timer = 0;
-            }
+            if (timer >= 10f) timer = 0;
 
             if (grown) {
-                if (!source && deathImminent()) deathTimer += delta();
+                if (deathImminent()) deathTimer += delta();
                 else deathTimer = 0;
-                if (!source && deathTimer >= 5) {
+                if (!source && deathTimer >= 5f) {
                     death();
                     return;
                 }
 
+                // Propagate heartbeat wave & hop distance strictly outward from living Hearts.
                 for (int i = 0; i < proximity.size; ++i) {
                     Building other = proximity.get(i);
                     if (other instanceof NeoplasmBuilding neoplasmBuilding && other.team == team) {
@@ -434,6 +490,7 @@ public class NeoplasmBlock extends Block {
                                 && !neoplasmBuilding.deathImminent() && isGrown() && neoplasmBuilding.isGrown()) {
                             ready = true;
                             grow = true;
+                            hopDist = Math.min(998, neoplasmBuilding.hopDist + 1);
                         }
                     }
                 }
@@ -451,8 +508,6 @@ public class NeoplasmBlock extends Block {
                 }
 
                 if (alreadyBeat) {
-                    // Refractory period (12 ticks) outlasts neighbor pulse (~3.5 ticks) to stop echo loops,
-                    // while finishing before the fastest 15-tick Heart danger beat arrives.
                     if (beatTimer >= 12f) {
                         alreadyBeat = false;
                         beatTimer = 0f;
@@ -492,10 +547,8 @@ public class NeoplasmBlock extends Block {
                     beat = Mathf.lerpDelta(beat, 1f, 0.1f);
                     if (beat >= 0.95f) {
                         beat = 1f;
-
                         ready = alreadyBeat = grow = false;
                         beatTimer = 0f;
-
                         grown = true;
                     }
                 }

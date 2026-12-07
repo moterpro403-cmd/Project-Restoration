@@ -1,16 +1,22 @@
 package classicMod.library.blocks.neoplasiaBlocks;
 
+import arc.Core;
+import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
 import arc.math.Mathf;
 import arc.struct.EnumSet;
 import arc.util.Nullable;
-import classicMod.content.RUnitTypes;
+import classicMod.content.*;
 import classicMod.library.ai.PathfinderExtended;
+import classicMod.library.ai.SteamHugAI;
 import mindustry.Vars;
 import mindustry.content.*;
+import mindustry.entities.Units;
 import mindustry.game.Team;
 import mindustry.gen.*;
+import mindustry.graphics.Pal;
 import mindustry.type.*;
+import mindustry.ui.Bar;
 import mindustry.world.*;
 import mindustry.world.meta.*;
 
@@ -28,9 +34,47 @@ public class CausticHeart extends NeoplasmBlock {
         liquidCapacity = 1000f;
         priority = 2.0F;
         flags = EnumSet.of(BlockFlag.core);
-        unitCapModifier = 10;
+        unitCapModifier = 12;
         itemCapacity = 10;
         unitCap = 50;
+    }
+
+    @Override
+    public void setBars() {
+        super.setBars();
+        addBar("stage", (HeartBuilding e) -> new Bar(
+                () -> {
+                    var state = NeoplasmColonyManager.get(e.team);
+                    return Core.bundle.format("bar.neoplasm-stage", state != null ? state.stage : 1);
+                },
+                () -> Pal.neoplasm1,
+                () -> {
+                    var state = NeoplasmColonyManager.get(e.team);
+                    return state != null ? state.stage / 4f : 0.25f;
+                }
+        ));
+        addBar("adrenal", (HeartBuilding e) -> new Bar(
+                () -> Core.bundle.get("bar.neoplasm-adrenal"),
+                () -> NeoplasmColonyManager.isAdrenalActive(e.team) ? Pal.redLight : Pal.neoplasm2,
+                () -> {
+                    var state = NeoplasmColonyManager.get(e.team);
+                    if (state == null) return 0f;
+                    return state.isAdrenalActive() ? Mathf.clamp(state.adrenalTime / (60f * 15f)) : state.adrenalCharge;
+                }
+        ));
+        addBar("brood", (HeartBuilding e) -> new Bar(
+                () -> {
+                    var state = NeoplasmColonyManager.get(e.team);
+                    int cap = state != null ? state.unitBudget() : 16;
+                    return Core.bundle.format("bar.neoplasm-pop", e.team.data().unitCount, cap);
+                },
+                () -> Pal.neoplasmMid,
+                () -> {
+                    var state = NeoplasmColonyManager.get(e.team);
+                    int cap = state != null ? Math.max(1, state.unitBudget()) : 16;
+                    return Mathf.clamp((float) e.team.data().unitCount / cap);
+                }
+        ));
     }
 
     @Override
@@ -60,21 +104,50 @@ public class CausticHeart extends NeoplasmBlock {
             return best;
         }
 
-        public boolean canCreate(Team team, UnitType type) {
-            return team.data().countType(type) < unitCap && !type.isBanned();
+        private boolean hasStuckVesicle() {
+            return Units.closest(team, x, y, u -> u.controller() instanceof SteamHugAI hug && hug.isStucked()) != null;
+        }
+
+        @Override
+        public void damage(float damage) {
+            super.damage(damage);
+            if (damage > 0f) {
+                NeoplasmColonyManager.chargeAdrenal(team, 0.08f);
+                var state = NeoplasmColonyManager.get(team);
+                if (state != null && !state.isAdrenalActive() && health < maxHealth * 0.7f) {
+                    NeoplasmColonyManager.triggerAdrenalSurge(team, this);
+                }
+            }
         }
 
         @Override
         public void updateBeat() {
-            if (Mathf.chance(0.25) && getClosestVent() != null) {
-                if (!Vars.net.client() && canCreate(team, unitType)) {
+            hopDist = 0;
+
+            // Corrode any enemy blocks built directly against the Heart.
+            corrodeAdjacentEnemies(12f);
+
+            Tile openVent = getClosestVent();
+            if (!Vars.net.client() && openVent != null) {
+                // Spawn Vesicle scouts to colonize unclaimed Steam Vents.
+                var state = NeoplasmColonyManager.get(team);
+                float blobChance = (state != null && state.hearts <= 1) ? 0.35f : 0.22f;
+                if (Mathf.chance(blobChance) && NeoplasmColonyManager.canSpawnUnit(team, unitType)) {
                     unit = unitType.create(team);
                     unit.set(this);
                     unit.rotation(90f);
                     unit.add();
-                    for (int i = 0; i < 5; i++) {
-                        Fx.neoplasiaSmoke.at(this.x + Mathf.random(1), this.y + Mathf.random(1));
-                    }
+                    RFx.sporeHatch.at(this.x, this.y, Pal.neoplasm1);
+                }
+
+                // Automatically birth a Matte bio-carrier when a Vesicle gets stranded or vents are distant!
+                boolean needsAirlift = hasStuckVesicle() || Mathf.dst(x, y, openVent.worldx(), openVent.worldy()) > 260f;
+                if (needsAirlift && Mathf.chance(0.12f) && NeoplasmColonyManager.canSpawnUnit(team, RUnitTypes.matte)) {
+                    Unit carrier = RUnitTypes.matte.create(team);
+                    carrier.set(this);
+                    carrier.rotation(90f);
+                    carrier.add();
+                    RFx.sporeHatch.at(this.x, this.y, Pal.neoplasm2);
                 }
             }
 
@@ -83,21 +156,26 @@ public class CausticHeart extends NeoplasmBlock {
 
         @Override
         public void update() {
+            hopDist = 0;
+            NeoplasmColonyManager.tickColony(team, this);
+
             if (liquids.get(blood) < liquidCapacity) {
                 liquids.add(blood, liquidCapacity - liquids.get(blood));
             }
             super.update();
-            inDanger = (health < maxHealth);
-            if (grown) {
-                if (source) {
-                    priority = 0;
-                    beatTimer += delta();
-                    if (beatTimer >= 25 || (beatTimer >= 15 && inDanger)) {
-                        beat = 1.5f;
-                        beatTimer = 0;
-                        updateBeat();
-                        growCord(pipe);
-                    }
+
+            boolean adrenal = NeoplasmColonyManager.isAdrenalActive(team);
+            inDanger = (health < maxHealth) || adrenal;
+
+            if (grown && source) {
+                priority = 0;
+                beatTimer += delta();
+                float interval = (adrenal || health < maxHealth) ? 15f : 25f;
+                if (beatTimer >= interval) {
+                    beat = 1.5f;
+                    beatTimer = 0;
+                    updateBeat();
+                    growCord(pipe);
                 }
             }
         }

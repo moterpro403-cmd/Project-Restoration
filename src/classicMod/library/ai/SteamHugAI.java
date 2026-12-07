@@ -9,9 +9,15 @@ import mindustry.world.meta.Attribute;
 public class SteamHugAI extends NeoplasmAIController {
 
     boolean stucked = false;
+    private float stuckTimer = 0f;
+    private float lastCheckX = -1f, lastCheckY = -1f;
 
     @Nullable
     Tile targetDestination;
+
+    public boolean isStucked() {
+        return stucked;
+    }
 
     @Override
     public void updateMovement() {
@@ -19,10 +25,30 @@ public class SteamHugAI extends NeoplasmAIController {
         if (closestVent != null) {
             targetDestination = closestVent;
             pathfind(PathfinderCustom.fieldVent);
+
+            // Track real movement progress so vesicles blocked by cliffs/water call a Matte airlift!
+            if (lastCheckX < 0f) {
+                lastCheckX = unit.x;
+                lastCheckY = unit.y;
+            } else {
+                stuckTimer += Time.delta;
+                if (stuckTimer >= 90f) {
+                    if (unit.within(lastCheckX, lastCheckY, 12f)) {
+                        stucked = true;
+                    } else {
+                        stucked = false;
+                    }
+                    lastCheckX = unit.x;
+                    lastCheckY = unit.y;
+                    stuckTimer = 0f;
+                }
+            }
         } else {
             ignore = true;
             unit.kill();
+            return;
         }
+
         faceMovement();
         Tile tile = unit.tileOn();
         if (tile != null && tile.floor() != null
@@ -37,28 +63,22 @@ public class SteamHugAI extends NeoplasmAIController {
 
     @Override
     public void pathfind(int pathTarget) {
-        stucked = false;
-
         int costType = this.unit.type.flowfieldPathType;
         Tile tile = this.unit.tileOn();
-        if (tile == null || RVars.pathfinderCustom == null) return;
-
-        Tile targetTile = RVars.pathfinderCustom.getTargetTileDodge(
-                tile,
-                RVars.pathfinderCustom.getField(this.unit.team, costType, pathTarget),
-                DodgeTile
-        );
-
-        if (targetTile == null || tile == targetTile) {
-            targetTile = getEdgeEscapeTile();
-
-            if (targetTile == null || tile == targetTile) {
-                stucked = true;
-                return;
-            }
+        if (tile == null || RVars.pathfinderCustom == null) {
+            stucked = true;
+            return;
         }
 
-        if (costType != 2 || targetTile.floor().isLiquid) {
+        PathfinderCustom.Flowfield field = RVars.pathfinderCustom.getField(this.unit.team, costType, pathTarget);
+        Tile targetTile = field != null ? selectThreatAwareStep(tile, field, true) : null;
+
+        if (targetTile == null || tile == targetTile) {
+            stucked = true;
+            return;
+        }
+
+        if (costType != PathfinderCustom.costNaval || targetTile.floor().isLiquid) {
             this.unit.movePref(vec.trns(
                     this.unit.angleTo(targetTile.worldx(), targetTile.worldy()),
                     this.unit.speed()

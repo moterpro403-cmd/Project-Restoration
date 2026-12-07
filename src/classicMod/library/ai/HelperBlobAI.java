@@ -1,6 +1,5 @@
 package classicMod.library.ai;
 
-import arc.struct.Seq;
 import arc.util.*;
 import classicMod.content.RUnitTypes;
 import mindustry.Vars;
@@ -12,14 +11,16 @@ import mindustry.world.blocks.payloads.UnitPayload;
 
 import static arc.util.Time.delta;
 
+/**
+ * Matte bio-carrier AI: picks up stranded Vesicles, flanks threat zones via routeAirTo(),
+ * and air-drops them beside safe unclaimed steam vents to expand the colony across barriers.
+ */
 public class HelperBlobAI extends NeoplasmAIController {
 
     int stage = 2;
-    float timer = 0;
+    float timer = 0f;
     @Nullable
     Tile landingTile;
-
-    Seq<Unit> queue = new Seq<>();
 
     private boolean carryingBlob(PayloadUnit payloadUnit) {
         for (var payload : payloadUnit.payloads()) {
@@ -46,7 +47,7 @@ public class HelperBlobAI extends NeoplasmAIController {
 
     @Nullable
     public Tile getEmptyLand(int range) {
-        int maxRadius = Math.min(Math.max(range, 1), 18);
+        int maxRadius = Math.min(Math.max(range, 1), 16);
         int cx = unit.tileX();
         int cy = unit.tileY();
 
@@ -84,20 +85,24 @@ public class HelperBlobAI extends NeoplasmAIController {
         }
 
         if (unit instanceof PayloadUnit payloadUnit) {
-            int dropRange = 160;
             if (stage == 2) {
-                Unit blob = Units.closest(unit.team, unit.x, unit.y, u -> u.controller() instanceof SteamHugAI hug && hug.stucked);
+                // Prioritize stranded vesicles first, otherwise ferry any vesicle toward distant vents.
+                Unit blob = Units.closest(unit.team, unit.x, unit.y, u -> u.controller() instanceof SteamHugAI hug && hug.isStucked());
+                if (blob == null) {
+                    blob = Units.closest(unit.team, unit.x, unit.y, u -> u.type == RUnitTypes.blob);
+                }
                 if (blob != null) {
-                    unit.movePref(vec.trns(this.unit.angleTo(blob.x(), blob.y()), this.unit.speed()));
-                    if (unit.within(blob, unit.hitSize)) {
+                    routeAirTo(blob.x(), blob.y());
+                    if (unit.within(blob, unit.hitSize + 6f)) {
                         payloadUnit.pickup(blob);
                     }
                 }
             } else if (stage == 1) {
-                Tile targetTile = getClosestVent(true);
-                if (targetTile != null) {
-                    if (!unit.within(targetTile, dropRange)) {
-                        unit.movePref(vec.trns(this.unit.angleTo(targetTile.worldx(), targetTile.worldy()), this.unit.speed()));
+                Tile vent = getClosestVent(true);
+                if (vent == null) vent = getClosestVent(false);
+                if (vent != null) {
+                    if (!unit.within(vent, 40f)) {
+                        routeAirTo(vent.worldx(), vent.worldy());
                     } else {
                         stage = 3;
                     }
@@ -110,23 +115,24 @@ public class HelperBlobAI extends NeoplasmAIController {
                         && !on.floor().isLiquid
                         && !on.floor().isDeep()) {
                     payloadUnit.dropLastPayload();
-                    timer = 10f;
+                    timer = 15f;
                     stage = 2;
                     landingTile = null;
                 } else {
-                    landingTile = getEmptyLand(16);
+                    landingTile = getEmptyLand(14);
                     if (landingTile != null) stage = 4;
                 }
             } else if (stage == 4) {
                 if (landingTile == null || landingTile.block() != Blocks.air) {
                     stage = 3;
                 } else if (!unit.within(landingTile, unit.hitSize)) {
-                    unit.movePref(vec.trns(this.unit.angleTo(landingTile.worldx(), landingTile.worldy()), this.unit.speed()));
+                    routeAirTo(landingTile.worldx(), landingTile.worldy());
                 } else {
                     stage = 3;
                 }
             }
         }
+        faceMovement();
         super.updateMovement();
     }
 }

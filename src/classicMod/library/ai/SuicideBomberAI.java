@@ -1,70 +1,62 @@
 package classicMod.library.ai;
 
-import arc.math.Mathf;
-import arc.math.geom.*;
-import arc.util.*;
-import mindustry.Vars;
-import mindustry.core.World;
+import arc.math.geom.Geometry;
 import mindustry.entities.Units;
-import mindustry.entities.units.AIController;
 import mindustry.gen.*;
-import mindustry.world.Tile;
 import mindustry.world.blocks.distribution.Conveyor;
 import mindustry.world.blocks.liquid.Conduit;
-import mindustry.world.blocks.storage.CoreBlock;
-import mindustry.world.meta.*;
+import mindustry.world.meta.BlockFlag;
 
-import static mindustry.Vars.*;
+import static mindustry.Vars.indexer;
 
+/**
+ * Anti-turret suicide bomber AI for Hydroclast: hunts turrets, generators, and cores,
+ * flanking AA until dive range then detonating on impact.
+ */
 public class SuicideBomberAI extends NeoplasmAIController {
 
     @Override
-    public void updateUnit(){
-        if(Units.invalidateTarget(target, unit.team, unit.x, unit.y, Float.MAX_VALUE)){
+    public void updateUnit() {
+        if (Units.invalidateTarget(target, unit.team, unit.x, unit.y, Float.MAX_VALUE)) {
             target = null;
         }
 
-        if(retarget()){
+        if (retarget()) {
             targetClosestEnemyFlag(BlockFlag.turret);
-            //target = target(unit.x, unit.y, unit.range(), unit.type.targetAir, unit.type.targetGround);
+            if (target == null) targetClosestEnemyFlag(BlockFlag.reactor);
+            if (target == null) targetClosestEnemyFlag(BlockFlag.generator);
         }
 
         Building core = unit.closestEnemyCore();
+        if (target == null) target = core;
+
         boolean rotate = false, shoot = false;
-        if(target == null) {
-            target = core;
-        }
-        if (target != null){
+        if (target != null) {
             rotate = true;
+            // Commit straight into dive once within 96 units of the target turret!
+            boolean diving = unit.within(target, 96f);
+            ignore = diving;
 
-            ignore = (unit.tileOn() != null && unit.tileOn().build != null && unit.tileOn().build.team != unit.team && !unit.dead);
-            shoot = ignore;
-
-            //stop moving toward the drop zone if applicable
-            /*if(core == null && state.rules.waves && unit.team == state.rules.defaultTeam){
-                Tile spawner = getClosestSpawner();
-                if(spawner != null && unit.within(spawner, state.rules.dropZoneRadius + 120f)){
-                    // TODO smth
-                }
-            }*/
+            boolean overEnemy = unit.tileOn() != null && unit.tileOn().build != null
+                    && unit.tileOn().build.team != unit.team && !unit.dead;
+            shoot = overEnemy || unit.within(target, 20f);
 
             routeAir();
         }
 
         unit.controlWeapons(rotate, shoot);
-
         faceMovement();
         super.updateUnit();
     }
 
-    protected void targetClosestEnemyFlag(BlockFlag flag){
-        Teamc target = Geometry.findClosest(unit.x(), unit.y(), indexer.getEnemy(unit.team(), flag));
-        if(target != null) this.target = target;
+    protected void targetClosestEnemyFlag(BlockFlag flag) {
+        Teamc found = Geometry.findClosest(unit.x(), unit.y(), indexer.getEnemy(unit.team(), flag));
+        if (found != null) this.target = found;
     }
 
     @Override
-    public Teamc target(float x, float y, float range, boolean air, boolean ground){
-        return Units.closestTarget(unit.team, x, y, range, u -> u.checkTarget(air, ground), t -> ground &&
-                !(t.block instanceof Conveyor || t.block instanceof Conduit)); //do not target conveyors/conduits
+    public Teamc target(float x, float y, float range, boolean air, boolean ground) {
+        return Units.closestTarget(unit.team, x, y, range, u -> u.checkTarget(air, ground), t -> ground
+                && !(t.block instanceof Conveyor || t.block instanceof Conduit));
     }
 }

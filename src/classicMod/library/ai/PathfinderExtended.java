@@ -2,22 +2,19 @@ package classicMod.library.ai;
 
 import arc.Events;
 import arc.math.geom.Geometry;
-import arc.math.geom.QuadTree;
 import arc.struct.*;
 import classicMod.content.RVars;
-import classicMod.library.blocks.legacyBlocks.LegacyCommandCenter;
 import mindustry.Vars;
 import mindustry.ai.Pathfinder;
 import mindustry.content.Blocks;
 import mindustry.game.EventType;
-import mindustry.gen.Building;
 import mindustry.world.*;
 import mindustry.world.meta.Attribute;
 
 import java.util.HashSet;
 
 public class PathfinderExtended extends Pathfinder {
-    public static final int fieldVent = 1, fieldCommandCenter = 2, fieldOres = 3;
+    public static final int fieldVent = 1, fieldOres = 2;
 
     public static Seq<Tile> SteamVents = new Seq<>();
     public static Seq<Tile> Ores = new Seq<>();
@@ -30,7 +27,7 @@ public class PathfinderExtended extends Pathfinder {
     public static class SteamVentField extends Flowfield {
 
         public SteamVentField() {
-            refreshRate = 900; // for Optimization purpose
+            refreshRate = 900;
         }
 
         @Override
@@ -59,26 +56,6 @@ public class PathfinderExtended extends Pathfinder {
         }
     }
 
-    public static class CommandCenterField extends Flowfield {
-
-        public CommandCenterField() {}
-
-        @Override
-        protected void getPositions(IntSeq out) {
-            if (team == null || team.data() == null || team.data().buildingTree == null) return;
-            Seq<Building> builds = new Seq<>();
-            QuadTree<Building> buildings = team.data().buildingTree;
-            buildings.getObjects(builds);
-
-            for (var build : builds) {
-                if (build != null && build.team == team && build.tile != null
-                        && build instanceof LegacyCommandCenter.LegacyCommandCenterBuild) {
-                    out.add(build.tile.array());
-                }
-            }
-        }
-    }
-
     public static class OresField extends Flowfield {
 
         public OresField() {
@@ -91,14 +68,12 @@ public class PathfinderExtended extends Pathfinder {
             for (Tile ore : Ores) {
                 if (ore == null || ore.floor() == null) continue;
 
-                // Floor ore tiles can be covered directly by a CausticDrill.
                 if (ore.build == null && ore.block() == Blocks.air
                         && ore.drop() != null && RVars.CordCanDrill.contains(ore.drop())
                         && !ore.floor().isDeep() && !ore.floor().isLiquid && ore.floor().liquidDrop == null) {
                     if (added.add(ore.array())) out.add(ore.array());
                 }
 
-                // Wall deposits are mined by a drill placed on an adjacent walkable tile.
                 if (ore.build == null && ore.wallDrop() != null
                         && RVars.CordCanDrill.contains(ore.wallDrop())) {
                     for (var dir : Geometry.d4) {
@@ -153,7 +128,6 @@ public class PathfinderExtended extends Pathfinder {
         if (fieldsAdded) return;
         fieldsAdded = true;
         fieldTypes.add(SteamVentField::new);
-        fieldTypes.add(CommandCenterField::new);
         fieldTypes.add(OresField::new);
     }
 }

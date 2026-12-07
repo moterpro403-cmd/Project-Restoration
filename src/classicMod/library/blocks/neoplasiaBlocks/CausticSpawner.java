@@ -15,6 +15,7 @@ public class CausticSpawner extends NeoplasmBlock {
     public TextureRegion topRegion, ballRegion;
     public boolean selfDestruct = false;
     public float spawnTime = 60f, sclOffset = 0f;
+    public int spawnCount = 1;
 
     public Effect spawnEffect;
     public Color spawnColor;
@@ -43,8 +44,23 @@ public class CausticSpawner extends NeoplasmBlock {
     public class CausticSpawnerBuild extends NeoplasmBuilding {
         public float progress, speedScl;
 
+        @Override
+        public int getLocalDemandMask() {
+            int mask = 0;
+            for (var consume : consumeBuilder) {
+                if (consume instanceof ConsumeItems consumeItems) {
+                    for (var stack : consumeItems.items) {
+                        if (items.get(stack.item) < Math.min(itemCapacity, stack.amount * 3)) {
+                            mask |= itemBit(stack.item);
+                        }
+                    }
+                }
+            }
+            return mask;
+        }
+
         public float fraction() {
-            return spawnTime > 0f ? progress / spawnTime : 0f;
+            return spawnTime > 0f ? Mathf.clamp(progress / spawnTime) : 0f;
         }
 
         @Override
@@ -85,7 +101,8 @@ public class CausticSpawner extends NeoplasmBlock {
             super.update();
             updateEfficiency();
             if (efficiency > 0) {
-                progress += edelta() * speedScl;
+                float surgeMult = NeoplasmColonyManager.isAdrenalActive(team) ? 1.45f : 1f;
+                progress += edelta() * speedScl * surgeMult;
                 speedScl = Mathf.lerpDelta(speedScl, 1f, 0.05f);
             } else {
                 speedScl = Mathf.lerpDelta(speedScl, 0f, 0.05f);
@@ -97,7 +114,7 @@ public class CausticSpawner extends NeoplasmBlock {
             super.updateBeat();
             growCord(pipe);
             if (progress >= spawnTime && spawn != null) {
-                if (!Units.canCreate(team, spawn)) {
+                if (!NeoplasmColonyManager.canSpawnUnit(team, spawn)) {
                     progress = spawnTime;
                     return;
                 }
@@ -110,15 +127,20 @@ public class CausticSpawner extends NeoplasmBlock {
                     if (spawnEffect != null) {
                         spawnEffect.at(this.x, this.y, (spawnColor != null) ? spawnColor : Color.white);
                     }
-                    var unit = spawn.create(team);
-                    unit.set(this);
-                    unit.rotation(90f);
-                    unit.add();
+                    int count = Math.max(1, spawnCount);
+                    for (int i = 0; i < count; i++) {
+                        if (i > 0 && !NeoplasmColonyManager.canSpawnUnit(team, spawn)) break;
+                        var unit = spawn.create(team);
+                        float ox = count > 1 ? Mathf.range(6f) : 0f;
+                        float oy = count > 1 ? Mathf.range(6f) : 0f;
+                        unit.set(this.x + ox, this.y + oy);
+                        unit.rotation(90f);
+                        unit.add();
+                    }
+                    NeoplasmColonyManager.chargeAdrenal(team, 0.035f);
                 }
 
                 if (selfDestruct && tile != null) {
-                    // Replace cleanly with a single cord tile bridged to an adjacent cord
-                    // rather than filling the entire footprint into a solid cord clump.
                     Tile center = this.tile;
                     Tile anchor = null;
                     for (Tile neighbor : proximityTiles) {

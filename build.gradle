@@ -105,7 +105,6 @@ jar {
 
     from(rootDir) {
         include "mod.hjson"
-        include "Credits.txt"
     }
 
     from("assets/") {

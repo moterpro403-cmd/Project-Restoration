@@ -7,7 +7,7 @@ import mindustry.type.Item;
 
 public class CausticCrafter extends NeoplasmBlock {
 
-    public int perBeat = 0;
+    public int perBeat = 1;
     public Item from, to;
     public Effect craftEffect;
 
@@ -19,6 +19,11 @@ public class CausticCrafter extends NeoplasmBlock {
 
     public class CausticCrafterBuild extends NeoplasmBuilding {
         int beatCount = 0;
+
+        @Override
+        public int getLocalDemandMask() {
+            return (from != null && items.get(from) < itemCapacity) ? itemBit(from) : 0;
+        }
 
         public boolean ConvertTo(Item toItem, Item fromItem) {
             if (toItem == null || fromItem == null || !items.has(fromItem) || items.get(toItem) >= itemCapacity) {
@@ -45,7 +50,10 @@ public class CausticCrafter extends NeoplasmBlock {
         public void updateBeat() {
             growCord(pipe);
             beatCount++;
-            if (beatCount >= perBeat) {
+            int effectivePerBeat = NeoplasmColonyManager.isAdrenalActive(team)
+                    ? Math.max(1, perBeat - 1)
+                    : Math.max(1, perBeat);
+            if (beatCount >= effectivePerBeat) {
                 beatCount = 0;
                 if (ConvertTo(to, from) && craftEffect != null && to != null) {
                     craftEffect.at(x, y, to.color);

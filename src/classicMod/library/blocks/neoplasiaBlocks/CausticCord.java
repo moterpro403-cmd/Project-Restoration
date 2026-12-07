@@ -8,10 +8,9 @@ import arc.math.geom.*;
 import arc.struct.Seq;
 import arc.util.*;
 import arc.util.io.*;
-import classicMod.content.RBlocks;
+import classicMod.content.*;
 import classicMod.library.ai.*;
 import mindustry.Vars;
-import mindustry.ai.Pathfinder;
 import mindustry.content.*;
 import mindustry.entities.Units;
 import mindustry.gen.Building;
@@ -124,14 +123,13 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
         @Override
         public void draw() {
             float rotation = this.rotdeg();
-
             drawAt(x, y, blendbits, rotation, SliceMode.none);
 
             if (current != null) {
                 Draw.z(Layer.blockUnder + 0.1f);
                 Draw.color();
-                Draw.scl();
-                Draw.rect(current.fullIcon, x, y, itemSize, itemSize);
+                float itemScl = itemSize * (1f + (beat - 1f) * 0.45f);
+                Draw.rect(current.fullIcon, x, y, itemScl, itemScl);
             }
 
             Draw.reset();
@@ -167,15 +165,13 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
             return count;
         }
 
-        private boolean canGrowInto(Tile target, boolean allowJunctionMerge) {
+        private boolean canGrowInto(Tile target, boolean allowHealMerge) {
             if (target == null || target == this.tile) return false;
             if (!passable(target, true) || CantReplace(target.block())) return false;
             if (wouldForm2x2Cord(target)) return false;
 
             int adjCords = countAdjacentOwnCords(target);
-            // A normal extending tendril only touches its parent cord (adjCords == 1),
-            // preventing parallel double-wide clumps while allowing clean T-branches.
-            return allowJunctionMerge ? adjCords <= 2 : adjCords <= 1;
+            return allowHealMerge ? adjCords <= 2 : adjCords <= 1;
         }
 
         private boolean hasNearbyConsumer(Item item, float range) {
@@ -207,13 +203,27 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
 
         @Nullable
         private Tile pickSpreadTile(int currentTask, boolean branching) {
+            // 1. Self-healing priority: stitch back severed arteries once nearby threat subsides!
+            for (int d = 0; d < 4; d++) {
+                Tile candidate = this.tile.nearby(d);
+                if (candidate != null
+                        && NeoplasmColonyManager.isHealHint(team, candidate)
+                        && NeoplasmColonyManager.getThreat(team, candidate) < 2.2f
+                        && canGrowInto(candidate, true)) {
+                    NeoplasmColonyManager.clearHealHint(team, candidate);
+                    RFx.arteryHeal.at(candidate.worldx(), candidate.worldy());
+                    return candidate;
+                }
+            }
+
             PathfinderCustom.Flowfield field = pathfinderCustom != null
                     ? pathfinderCustom.getField(team, PathfinderCustom.costNeoplasm, currentTask)
                     : null;
 
+            // 2. Follow flowfield directly if it isn't walking into a lethal killzone.
             if (!branching) {
                 Tile preferred = pathfind(currentTask);
-                if (canGrowInto(preferred, false)) {
+                if (canGrowInto(preferred, false) && NeoplasmColonyManager.getThreat(team, preferred) < 2.5f) {
                     int rot = this.tile.relativeTo(preferred);
                     if (rot >= 0) {
                         Tile nearRight = preferred.nearby(Mathf.mod(rot + 1, 4));
@@ -225,7 +235,7 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                 }
             }
 
-            // Score all 4 cardinal neighbors so cords branch cleanly around obstacles and spread outward.
+            // 3. Threat-aware, density-spaced multi-directional scoring so tendrils flank and fan out!
             Tile best = null;
             float bestScore = Float.MAX_VALUE;
             int selfCost = flowCost(field, this.tile);
@@ -237,24 +247,24 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                 if (!canGrowInto(candidate, false)) continue;
 
                 int localDensity = countNearbyOwnCords(candidate, 2);
-                // When branching off an existing line, only branch into genuinely open space
-                // so tendrils stay distinct instead of tangling into a dense maze.
                 if (branching && localDensity > 4) continue;
 
+                float threat = NeoplasmColonyManager.getThreat(team, candidate);
                 int cCost = flowCost(field, candidate);
 
                 float score = 0f;
                 if (cCost != Integer.MAX_VALUE && selfCost != Integer.MAX_VALUE) {
-                    score += (cCost - selfCost) * 2.5f;
+                    score += (cCost - selfCost) * 2.4f;
                 } else if (cCost == Integer.MAX_VALUE) {
                     score += 8f;
                 }
 
-                // Strongly prefer spreading into open territory with fewer nearby cords.
+                // Strongly flank around enemy killzones and spread into open territory.
+                score += threat * 5.5f;
                 score += localDensity * 4.5f;
                 if (!branching && dir == facingRot) score -= 1.2f;
-                if (branching && dir != facingRot && dir != Mathf.mod(facingRot + 2, 4)) score -= 2.0f;
-                score += Mathf.random(0f, 1.5f);
+                if (branching && dir != facingRot && dir != Mathf.mod(facingRot + 2, 4)) score -= 2.2f;
+                score += Mathf.random(0f, 1.4f);
 
                 if (score < bestScore) {
                     bestScore = score;
@@ -288,10 +298,10 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                 task = PathfinderCustom.fieldVent;
             }
 
-            // Already-extended interior cords occasionally sprout a clean side branch into open space.
             boolean branching = hasForwardChild;
             if (branching) {
-                if (ownNeoplasmNeighbors >= 3 || !Mathf.chance(0.08f)) {
+                float branchChance = NeoplasmColonyManager.isAdrenalActive(team) ? 0.11f : 0.08f;
+                if (ownNeoplasmNeighbors >= 3 || !Mathf.chance(branchChance)) {
                     super.growCord(block);
                     return;
                 }
@@ -310,6 +320,7 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                             : (Mathf.randomBoolean(0.92f) ? chosenTask : alternateTask(chosenTask));
                     cordBuild.facingRot = rot;
                     cordBuild.prev = this;
+                    cordBuild.hopDist = this.hopDist + 1;
                 }
                 growRestart = 0;
             }
@@ -332,26 +343,22 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
             if (!isValid() || tile == null || tile.build != this) return;
 
             if (back() instanceof NeoplasmBuilding neoplasmBuilding && neoplasmBuilding.team == team) {
-                if (neoplasmBuilding.reset) {
-                    reset = true;
-                }
+                if (neoplasmBuilding.reset) reset = true;
             }
             if (Queue.size > 0) coverQueue(pipe);
 
             if (growRestart >= 2) {
                 if (task == PathfinderCustom.fieldVent) {
                     task = PathfinderCustom.fieldOres;
-                    growRestart = 0;
                 } else if (task == PathfinderCustom.fieldOres) {
                     task = PathfinderCustom.fieldCore;
-                    growRestart = 0;
                 } else {
                     task = PathfinderCustom.fieldVent;
-                    growRestart = 0;
                 }
+                growRestart = 0;
             }
 
-            // Check adjacent wall deposits around this cord (using this cord's own tile for footprint checks).
+            // Detect adjacent wall ores cleanly using this cord's own tile for drill placement.
             if (grown) {
                 for (int d = 0; d < 4; d++) {
                     int dir = Mathf.mod(facingRot + d, 4);
@@ -384,85 +391,119 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
 
         @Override
         public void updateBeat() {
+            // Active living creep corrosion melts unguarded enemy walls, ducts, and vent condensers!
+            float corrosionDmg = NeoplasmColonyManager.isAdrenalActive(team) ? 10f : 6f;
+            corrodeAdjacentEnemies(corrosionDmg);
+
             boolean cordMode = true;
             if (grow && !reset) {
+                var colony = NeoplasmColonyManager.get(team);
+                int stage = colony != null ? colony.stage : 1;
+                float localThreat = NeoplasmColonyManager.getThreat(team, tile);
+
+                // 1. Resource-driven refineries & brood pods (full 9-unit native ecosystem!)
+                boolean needsFirstCrafter = colony != null && colony.crafters == 0 && colony.spawners >= 1;
+                boolean needsFirstSpawner = colony != null && colony.spawners == 0;
+                float beryCheckRange = (needsFirstCrafter || needsFirstSpawner) ? 24f : 44f;
                 if (((items.has(Items.beryllium) && left() == null && right() == null)
-                        || (getTotal(Items.beryllium, 3) >= 3))
-                        && !hasNearbyConsumer(Items.beryllium, 40f)) {
-                    Block choice = Mathf.chance(0.5f) ? RBlocks.renaleSpawner
-                            : (Mathf.chance(0.5f) ? RBlocks.walkySpawner : RBlocks.oxideCrafter);
+                        || getTotal(Items.beryllium, 3) >= 3)
+                        && !hasNearbyConsumer(Items.beryllium, beryCheckRange)) {
+                    Block choice;
+                    if (needsFirstSpawner) {
+                        choice = Mathf.chance(0.55f) ? RBlocks.wormSpawner : RBlocks.renaleSpawner;
+                    } else if (needsFirstCrafter) {
+                        choice = RBlocks.oxideCrafter;
+                    } else {
+                        float r = Mathf.random();
+                        if (r < 0.28f) choice = RBlocks.renaleSpawner;
+                        else if (r < 0.56f) choice = RBlocks.wormSpawner;
+                        else if (r < 0.78f) choice = RBlocks.walkySpawner;
+                        else choice = RBlocks.oxideCrafter;
+                    }
                     if (ReplaceTo(choice)) {
                         super.updateBeat();
                         return;
                     }
-                    cordMode = false;
                 }
 
                 if (((items.has(Items.graphite) && left() == null && right() == null)
-                        || (getTotal(Items.graphite, 3) >= 3))
-                        && !hasNearbyConsumer(Items.graphite, 40f)) {
-                    Block choice = Mathf.chance(0.5f) ? RBlocks.muleSpawner : RBlocks.squidSpawner;
+                        || getTotal(Items.graphite, 3) >= 3)
+                        && !hasNearbyConsumer(Items.graphite, 44f)) {
+                    Block choice;
+                    if (stage >= 2 && colony != null && colony.crafters > 0 && Mathf.chance(0.32f)) {
+                        choice = RBlocks.kalyxSpawner;
+                    } else {
+                        choice = Mathf.chance(0.5f) ? RBlocks.muleSpawner : RBlocks.squidSpawner;
+                    }
                     if (ReplaceTo(choice)) {
                         super.updateBeat();
                         return;
                     }
-                    cordMode = false;
                 }
 
                 if (((items.has(Items.oxide) && left() == null && right() == null)
-                        || (getTotal(Items.oxide, 3) >= 3))
-                        && !hasNearbyConsumer(Items.oxide, 40f)) {
-                    if (ReplaceTo(RBlocks.hydroBomberSpawner)) {
+                        || getTotal(Items.oxide, 3) >= 3)
+                        && !hasNearbyConsumer(Items.oxide, 44f)) {
+                    Block choice = (stage >= 3 && Mathf.chance(0.30f))
+                            ? RBlocks.kalyxSpawner
+                            : RBlocks.hydroBomberSpawner;
+                    if (ReplaceTo(choice)) {
                         super.updateBeat();
                         return;
                     }
-                    cordMode = false;
                 }
 
-                if (Units.closestEnemy(team, x, y, 220f, u -> u.type.killable && u.type.hittable && u.isGrounded()) != null) {
-                    boolean tooClose = Units.closestBuilding(team, x, y, 60f, b -> b.block == RBlocks.neoplasiaBomb) != null;
+                if (stage >= 3 && ((items.has(Items.tungsten) && left() == null && right() == null)
+                        || getTotal(Items.tungsten, 3) >= 2)
+                        && !hasNearbyConsumer(Items.tungsten, 64f)) {
+                    boolean nearbyApex = Units.closestBuilding(team, x, y, 160f, b -> b.block == RBlocks.palliumSpawner) != null;
+                    if (!nearbyApex && ReplaceTo(RBlocks.palliumSpawner)) {
+                        super.updateBeat();
+                        return;
+                    }
+                }
+
+                // 2. Adaptive threat-aware defensive organs (balanced spacing so turrets fortify fronts without choking logistics!)
+                if (Units.closestEnemy(team, x, y, 200f, u -> u.type.killable && u.type.hittable && u.isGrounded()) != null
+                        || localThreat >= 2.2f) {
+                    boolean tooClose = Units.closestBuilding(team, x, y, 64f, b -> b.block == RBlocks.neoplasiaBomb) != null;
                     if (!tooClose && left() == null && right() == null) {
                         if (ReplaceTo(RBlocks.neoplasiaBomb)) {
                             super.updateBeat();
                             return;
                         }
-                        cordMode = false;
                     }
                 }
 
-                if (Units.closestEnemy(team, x, y, 640f, u -> u.type.killable && u.type.hittable) != null
-                        || Units.findEnemyTile(team, x, y, 640f, b -> b.isValid() && b instanceof Turret.TurretBuild) != null) {
+                boolean hasEconomy = colony != null && (colony.spawners >= 1 || colony.turrets < 2);
+                if ((stage >= 2 || localThreat >= 2.5f) && hasEconomy
+                        && (Units.closestEnemy(team, x, y, 520f, u -> u.type.killable && u.type.hittable) != null
+                        || Units.findEnemyTile(team, x, y, 420f, b -> b.isValid()
+                        && (b instanceof Turret.TurretBuild || b.block.flags.contains(mindustry.world.meta.BlockFlag.core))) != null)) {
                     boolean tooClose = Units.closestBuilding(team, x, y, 240f, b -> b instanceof CausticTurret.CausticTurretBuild && b.block == RBlocks.pore) != null;
-                    if (!tooClose) {
-                        if (ReplaceTo(RBlocks.pore)) {
-                            super.updateBeat();
-                            return;
-                        }
-                        cordMode = false;
+                    if (!tooClose && ReplaceTo(RBlocks.pore)) {
+                        super.updateBeat();
+                        return;
                     }
                 }
 
-                if (Units.closestEnemy(team, x, y, 120f, u -> u.type.killable && u.type.hittable) != null
-                        || Units.findEnemyTile(team, x, y, 140f, b -> b.isValid() && b instanceof Turret.TurretBuild) != null) {
-                    boolean tooClose = Units.closestBuilding(team, x, y, 115f, b -> b instanceof CausticTurret.CausticTurretBuild && b.block == RBlocks.bloom) != null;
-                    if (!tooClose) {
-                        if (ReplaceTo(RBlocks.bloom)) {
-                            super.updateBeat();
-                            return;
-                        }
-                        cordMode = false;
+                if (Units.closestEnemy(team, x, y, 155f, u -> u.type.killable && u.type.hittable) != null
+                        || Units.findEnemyTile(team, x, y, 155f, Building::isValid) != null
+                        || localThreat >= 3.0f) {
+                    boolean tooClose = Units.closestBuilding(team, x, y, 125f, b -> b instanceof CausticTurret.CausticTurretBuild && b.block == RBlocks.bloom) != null;
+                    if (!tooClose && ReplaceTo(RBlocks.bloom)) {
+                        super.updateBeat();
+                        return;
                     }
                 }
 
-                if (Units.closestEnemy(team, x, y, 30f, u -> u.type.killable && u.type.hittable) != null
-                        || Units.findEnemyTile(team, x, y, 30f, b -> b.isValid() && b instanceof Turret.TurretBuild) != null) {
-                    boolean tooClose = Units.closestBuilding(team, x, y, 15f, b -> b instanceof CausticTurret.CausticTurretBuild && b.block == RBlocks.tole) != null;
-                    if (!tooClose) {
-                        if (ReplaceTo(RBlocks.tole)) {
-                            super.updateBeat();
-                            return;
-                        }
-                        cordMode = false;
+                if (Units.closestEnemy(team, x, y, 85f, u -> u.type.killable && u.type.hittable) != null
+                        || Units.findEnemyTile(team, x, y, 85f, Building::isValid) != null
+                        || localThreat >= 1.8f) {
+                    boolean tooClose = Units.closestBuilding(team, x, y, 68f, b -> b instanceof CausticTurret.CausticTurretBuild && b.block == RBlocks.tole) != null;
+                    if (!tooClose && ReplaceTo(RBlocks.tole)) {
+                        super.updateBeat();
+                        return;
                     }
                 }
 
@@ -484,28 +525,57 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                 return;
             }
 
+            int bit = itemBit(item);
             Seq<NeoplasmBuilding> consumers = new Seq<>(4);
-            Seq<NeoplasmBuilding> forwardCords = new Seq<>(4);
+            Seq<NeoplasmBuilding> demandCords = new Seq<>(4);
+            Seq<NeoplasmBuilding> openCords = new Seq<>(4);
             NeoplasmBuilding fallback = null;
+            CordBuild swapCandidate = null;
 
             for (int i = 0; i < 4; i++) {
                 NeoplasmBuilding dest = getNeoplasm(nearby(Mathf.mod(facingRot + i, 4)));
-                if (!validBuilding(dest, item)) continue;
+                if (dest == null || dest.team != team) continue;
 
-                if (!(dest instanceof CordBuild)) {
-                    consumers.add(dest);
-                } else if (dest != lastItemSource) {
-                    forwardCords.add(dest);
-                } else {
-                    fallback = dest;
+                if (validBuilding(dest, item)) {
+                    if (!(dest instanceof CordBuild)) {
+                        consumers.add(dest);
+                    } else if (dest != lastItemSource) {
+                        if (bit != 0 && (dest.downstreamDemand & bit) != 0) {
+                            demandCords.add(dest);
+                        } else {
+                            openCords.add(dest);
+                        }
+                    } else {
+                        fallback = dest;
+                    }
+                } else if (dest instanceof CordBuild otherCord && otherCord.current != null && otherCord.current != item) {
+                    // Bidirectional vascular swap prevents head-on 1-tile artery deadlocks!
+                    int otherBit = itemBit(otherCord.current);
+                    if ((bit != 0 && (otherCord.downstreamDemand & bit) != 0)
+                            || (otherBit != 0 && (this.downstreamDemand & otherBit) != 0)) {
+                        swapCandidate = otherCord;
+                    }
                 }
             }
 
             Building dest = null;
             if (consumers.size > 0) {
                 dest = consumers.get(Mathf.random(0, consumers.size - 1));
-            } else if (forwardCords.size > 0) {
-                dest = forwardCords.get(Mathf.random(0, forwardCords.size - 1));
+            } else if (demandCords.size > 0) {
+                dest = demandCords.get(Mathf.random(0, demandCords.size - 1));
+            } else if (openCords.size > 0) {
+                dest = openCords.get(Mathf.random(0, openCords.size - 1));
+            } else if (swapCandidate != null) {
+                Item otherItem = swapCandidate.current;
+                this.items.clear();
+                swapCandidate.items.clear();
+                this.current = otherItem;
+                this.items.add(otherItem, 1);
+                this.lastItemSource = swapCandidate;
+                swapCandidate.current = item;
+                swapCandidate.items.add(item, 1);
+                swapCandidate.lastItemSource = this;
+                return;
             } else if (fallback != null) {
                 dest = fallback;
             }
@@ -576,19 +646,13 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
         @Override
         public void takeBlood() {
             NeoplasmBuilding behind = getNeoplasm(back());
-            if (behind != null && liquids.get(blood) < liquidCapacity) {
-                moveFromLiquid(behind, blood);
-            }
+            if (behind != null && liquids.get(blood) < liquidCapacity) moveFromLiquid(behind, blood);
 
             NeoplasmBuilding left = getNeoplasm(left());
-            if (left != null && liquids.get(blood) < liquidCapacity) {
-                moveFromLiquid(left, blood);
-            }
+            if (left != null && liquids.get(blood) < liquidCapacity) moveFromLiquid(left, blood);
 
             NeoplasmBuilding right = getNeoplasm(right());
-            if (right != null && liquids.get(blood) < liquidCapacity) {
-                moveFromLiquid(right, blood);
-            }
+            if (right != null && liquids.get(blood) < liquidCapacity) moveFromLiquid(right, blood);
         }
 
         protected void drawAt(float x, float y, int bits, float rotation, Autotiler.SliceMode slice) {
@@ -600,11 +664,14 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                     : Core.atlas.find(name + "-" + safeBits);
             TextureRegion textureRegion = sliced(baseRegion, slice);
 
-            // Compute beat pulse color BEFORE packing vertex float bits so cords actually tint on beat.
-            float color = Tmp.c1.set(Color.white).lerp(beatColor, Mathf.clamp(beat - 1f)).toFloatBits();
+            Color pulse = activeBeatColor();
+            float starveTint = previousBeat > 240f ? Mathf.clamp((previousBeat - 240f) / 360f) : 0f;
+            Tmp.c1.set(Color.white).lerp(pulse, Mathf.clamp(beat - 1f));
+            if (starveTint > 0f) Tmp.c1.lerp(Color.darkGray, starveTint * 0.55f);
+            float color = Tmp.c1.toFloatBits();
 
-            float xs = (xscl > 0) ? xscl + ((beat - 1f)) : xscl - ((beat - 1f));
-            float ys = (yscl > 0) ? yscl + ((beat - 1f)) : yscl - ((beat - 1f));
+            float xs = (xscl > 0) ? xscl + (beat - 1f) : xscl - (beat - 1f);
+            float ys = (yscl > 0) ? yscl + (beat - 1f) : yscl - (beat - 1f);
             float w = textureRegion.width * textureRegion.scl() * xs;
             float h = textureRegion.height * textureRegion.scl() * -ys;
             float u = textureRegion.u, u2 = textureRegion.u2;
@@ -627,7 +694,6 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
             boolean hasBack = back() instanceof NeoplasmBuilding;
 
             float[] vertices = quadVertices;
-            // bottom-left
             vertices[0] = x0 - ((hasLeft && !flipX) ? stretchLeft : (hasRight && flipX) ? stretchRight : 0f);
             vertices[1] = y0 + ((hasBack && !flipY) ? stretchBack : (hasFront && flipY) ? stretchFront : 0f);
             vertices[2] = color;
@@ -635,7 +701,6 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
             vertices[4] = v;
             vertices[5] = 0f;
 
-            // bottom-right
             vertices[6] = x0 + w + ((hasLeft && !flipX) ? stretchLeft : (hasRight && flipX) ? stretchRight : 0f);
             vertices[7] = y0 + ((hasFront && !flipY) ? stretchFront : (hasBack && flipY) ? stretchBack : 0f);
             vertices[8] = color;
@@ -643,7 +708,6 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
             vertices[10] = v;
             vertices[11] = 0f;
 
-            // top-right
             vertices[12] = x0 + w + ((hasRight && !flipX) ? stretchRight : (hasLeft && flipX) ? stretchLeft : 0f);
             vertices[13] = y0 + h - ((hasFront && !flipY) ? stretchFront : (hasBack && flipY) ? stretchBack : 0f);
             vertices[14] = color;
@@ -651,7 +715,6 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
             vertices[16] = v2;
             vertices[17] = 0f;
 
-            // top-left
             vertices[18] = x0 - ((hasRight && !flipX) ? stretchRight : (hasLeft && flipX) ? stretchLeft : 0f);
             vertices[19] = y0 + h - ((hasBack && !flipY) ? stretchBack : (hasFront && flipY) ? stretchFront : 0f);
             vertices[20] = color;
@@ -684,7 +747,6 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
         @Override
         public void write(Writes write) {
             super.write(write);
-
             write.i(facingRot);
             write.i(task);
         }
@@ -692,7 +754,6 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
         @Override
         public void read(Reads read, byte revision) {
             super.read(read, revision);
-
             facingRot = read.i();
             task = read.i();
         }
