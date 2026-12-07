@@ -84,7 +84,7 @@ public final class NeoplasmStrategicPathfinder {
         PathfinderCustom.Flowfield base = RVars.pathfinderCustom.getField(team, costType, pathTarget);
         if (base == null || !base.initialized || !base.hasTargets() || base.resolution != 1) return null;
 
-        long key = key(team, costType, pathTarget, false);
+        long key = key(team, costType, pathTarget, false, 0);
         RouteField route = getOrBuild(key, team, costType, base, null, 0f);
         return chooseNext(current, team, costType, base, route, unitId);
     }
@@ -103,17 +103,35 @@ public final class NeoplasmStrategicPathfinder {
         if (current == null || destination == null || team == null || Vars.world == null
                 || current == destination || destination.array() < 0) return null;
 
-        int destIndex = destination.array();
-        long key = key(team, costType, destIndex, true);
+        int stopTiles = Math.min(31, Math.max(0, Math.round(stopDistance / Vars.tilesize)));
+        long key = key(team, costType, destination.array(), true, stopTiles);
         RouteField route = getOrBuild(key, team, costType, null, destination, stopDistance);
         return chooseNext(current, team, costType, null, route, unitId);
     }
 
-    private static long key(Team team, int costType, int targetId, boolean explicitTarget) {
-        return ((long)team.id << 56)
-                | ((long)(costType & 0x0f) << 52)
-                | ((long)(explicitTarget ? 1 : 0) << 51)
-                | (targetId & 0x7ffffffffffffL);
+    /**
+     * Fast O(1) lookup against an already-built RouteField without triggering a rebuild.
+     * Lets units keep following a valid flanking route smoothly between decision ticks.
+     */
+    public static Tile nextStepToCached(Tile current, Tile destination, Team team, int costType, int unitId, float stopDistance) {
+        if (current == null || destination == null || team == null || Vars.world == null
+                || current == destination || destination.array() < 0) return null;
+        if (routeWorld != Vars.world || routeWorldWidth != Vars.world.width() || routeWorldHeight != Vars.world.height()) {
+            return null;
+        }
+        int stopTiles = Math.min(31, Math.max(0, Math.round(stopDistance / Vars.tilesize)));
+        long key = key(team, costType, destination.array(), true, stopTiles);
+        RouteField cached = fields.get(key);
+        if (cached == null || Time.time - cached.builtAt >= refreshTicks) return null;
+        return chooseNext(current, team, costType, null, cached, unitId);
+    }
+
+    private static long key(Team team, int costType, int targetId, boolean explicitTarget, int stopTiles) {
+        return ((long) (team.id & 0xff) << 56)
+                | ((long) (costType & 0x0f) << 52)
+                | ((long) (explicitTarget ? 1 : 0) << 51)
+                | ((long) (stopTiles & 0x1f) << 46)
+                | (targetId & 0x3fffffffffffL);
     }
 
     private static RouteField getOrBuild(long key, Team team, int costType,
@@ -345,6 +363,7 @@ public final class NeoplasmStrategicPathfinder {
                 int idx = row + x;
                 Tile tile = Vars.world.tile(x, y);
                 boolean blocked = tile == null
+                        || tile.floor() == null
                         || tile.floor().isDeep()
                         || (tile.solid() && (tile.team() == Team.derelict || tile.team() != team));
                 if (blocked) {
@@ -500,7 +519,7 @@ public final class NeoplasmStrategicPathfinder {
         }
 
         if (strategicIndex < 0 || strategicIndex == index) return null;
-        return Vars.world.tile(strategicIndex);
+        return Vars.world.tile(strategicIndex % route.width, strategicIndex / route.width);
     }
 
     /** Shared turret + chokepoint exposure map; one scan serves all ground and flying units. */

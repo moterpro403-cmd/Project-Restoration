@@ -601,9 +601,10 @@ public class RUnitTypes {
         }};
 
 
-        polyctenid = new UnitType("polyctenid") {{
+        polyctenid = new NeoplasmUnitType("polyctenid") {{
             constructor = LegsUnit::create;
-            controller = u -> new NeoplasmGroundAI();
+            aiController = NeoplasmArtilleryAI::new;
+            controller = u -> new NeoplasmArtilleryAI();
             flowfieldPathType = PathfinderCustom.costLegs;
         
             health = 3400f;
@@ -685,8 +686,9 @@ public class RUnitTypes {
             }});
         }};
         
-        scolopendra = new UnitType("scolopendra") {{
+        scolopendra = new NeoplasmUnitType("scolopendra") {{
             constructor = CrawlUnit::create;
+            aiController = NeoplasmFlankerAI::new;
             controller = u -> new NeoplasmFlankerAI();
             flowfieldPathType = PathfinderCustom.costGround;
         
@@ -734,8 +736,9 @@ public class RUnitTypes {
             }});
         }};
         
-        mycelid = new UnitType("mycelid") {{
+        mycelid = new NeoplasmUnitType("mycelid") {{
             constructor = UnitEntity::create;
+            aiController = NeoplasmSymbiontAI::new;
             controller = u -> new NeoplasmSymbiontAI();
             flowfieldPathType = PathfinderCustom.costNone;
         

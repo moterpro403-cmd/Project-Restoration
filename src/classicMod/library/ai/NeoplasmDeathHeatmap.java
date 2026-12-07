@@ -96,13 +96,16 @@ public final class NeoplasmDeathHeatmap {
         var controller = unit.controller();
         if (controller instanceof NeoplasmAIController
                 || controller instanceof NeoplasmFlyingAI
-                || controller instanceof NeoplasmGroundAI) {
+                || controller instanceof NeoplasmGroundAI
+                || controller instanceof NeoplasmHugAI) {
             return true;
         }
 
         if (unit.team == Team.neoplastic) return true;
 
-        return unit.type == RUnitTypes.pallium
+        return unit.type == UnitTypes.renale
+                || unit.type == UnitTypes.latum
+                || unit.type == RUnitTypes.pallium
                 || unit.type == RUnitTypes.miserable
                 || unit.type == RUnitTypes.kalyx
                 || unit.type == RUnitTypes.mule
@@ -122,6 +125,7 @@ public final class NeoplasmDeathHeatmap {
         if (controller instanceof NeoplasmAIController ai) return ai.ignore;
         if (controller instanceof NeoplasmFlyingAI ai) return ai.isIgnoringDeathAvoidance();
         if (controller instanceof NeoplasmGroundAI ai) return ai.isIgnoringDeathAvoidance();
+        if (controller instanceof NeoplasmHugAI ai) return ai.isIgnoringDeathAvoidance();
         return false;
     }
 

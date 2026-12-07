@@ -53,9 +53,14 @@ public class JumpingUnit extends MechUnit implements Jumperc {
         lastHealth = read.f();
     }
 
+    public static int classId = -1;
+
     @Override
     public int classId() {
-        return 1;
+        if (classId < 0) {
+            classId = EntityMapping.register("jumper", JumpingUnit::new);
+        }
+        return classId;
     }
 
     @Override

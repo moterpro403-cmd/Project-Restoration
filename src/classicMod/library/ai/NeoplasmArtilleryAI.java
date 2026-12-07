@@ -44,7 +44,8 @@ public class NeoplasmArtilleryAI extends NeoplasmGroundAI {
         if (destination == null) {
             moveTo(target, holdRange);
         } else if (!unit.within(destination, holdRange)) {
-            if (!deathMemory.avoidNearbyDanger(destination)) {
+            if (!deathMemory.applyStrategicTarget(destination, holdRange, unit.type.flowfieldPathType)
+                    && !deathMemory.avoidNearbyDanger(destination)) {
                 moveTo(target, holdRange);
             }
         } else if (unit.within(target, keepOutRange)) {

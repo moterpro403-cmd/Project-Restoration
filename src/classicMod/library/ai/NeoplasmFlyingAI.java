@@ -91,7 +91,10 @@ public class NeoplasmFlyingAI extends FlyingAI {
 
             // Use the map-wide strategic Dijkstra route so flyers proactively pick
             // open flanking paths around fortified chokepoints and turret lines.
-            boolean diverted = destination != null && deathMemory.avoidNearbyDanger(destination);
+            boolean diverted = destination != null && (
+                    deathMemory.applyStrategicTarget(destination, engageRange, PathfinderCustom.costNone)
+                            || deathMemory.avoidNearbyDanger(destination)
+            );
 
             if (!diverted) {
                 if (unit.type.circleTarget) {

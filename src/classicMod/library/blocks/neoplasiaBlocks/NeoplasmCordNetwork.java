@@ -7,25 +7,25 @@ import arc.struct.Seq;
 import arc.util.Time;
 import classicMod.content.RBlocks;
 import classicMod.library.ai.NeoplasmPerfMonitor;
-import mindustry.game.EventType.Trigger;
 import mindustry.Vars;
+import mindustry.content.Blocks;
+import mindustry.game.EventType;
+import mindustry.game.EventType.Trigger;
 import mindustry.game.Team;
 import mindustry.gen.Building;
+import mindustry.gen.Groups;
 import mindustry.world.Block;
 import mindustry.world.Tile;
 import mindustry.world.blocks.environment.Prop;
 import mindustry.world.blocks.environment.SteamVent;
-import mindustry.content.Blocks;
 
 import java.util.ArrayDeque;
 import java.util.HashSet;
 
 /**
- * Tracks which Neoplasm buildings are physically connected to a Heart and
- * lets disconnected cord segments lay a short, safe route back to the network.
- *
- * The scan is deliberately periodic and the repair search is bounded to keep
- * the cost predictable on Android.
+ * Tracks which Neoplasm buildings are physically connected to a Heart,
+ * propagates vascular pressure across living tissue, and lets disconnected
+ * cord segments lay a short, safe bridge back to the network.
  */
 public final class NeoplasmCordNetwork {
     private static final float scanInterval = 120f;
@@ -46,96 +46,108 @@ public final class NeoplasmCordNetwork {
     private static final ArrayDeque<RepairRequest> pendingRepairs = new ArrayDeque<>();
     private static final HashSet<Long> repairKeys = new HashSet<>();
     private static final Seq<Building> scanQueue = new Seq<>();
-    private static final Seq<CausticCord.CordBuild> pressureQueue = new Seq<>();
+    private static final Seq<NeoplasmBlock.NeoplasmBuilding> pressureQueue = new Seq<>();
+    private static final Seq<CausticHeart.HeartBuilding> heartsScratch = new Seq<>();
+    private static final Seq<CausticCord.CordBuild> cordsScratch = new Seq<>();
     private static final int maxRepairDiameter = 65;
     private static final int maxRepairCells = maxRepairDiameter * maxRepairDiameter;
     private static final int[] repairParent = new int[maxRepairCells];
     private static final int[] repairQueue = new int[maxRepairCells];
     private static final int[] repairPath = new int[maxRepairCells];
 
-    private NeoplasmCordNetwork(){
+    private NeoplasmCordNetwork() {
     }
 
     private static boolean initialized;
 
-    /** Register global maintenance once; do not invoke it from every building update. */
-    public static void init(){
-        if(initialized) return;
+    /** Register global maintenance once; clear cached state on world transitions. */
+    public static void init() {
+        if (initialized) return;
         initialized = true;
         Events.run(Trigger.update, NeoplasmCordNetwork::update);
+        Events.on(EventType.WorldLoadEvent.class, e -> clear());
+        Events.on(EventType.ResetEvent.class, e -> clear());
     }
 
     /** Refresh the Heart-connected components at most once every two seconds. */
-    public static void update(){
+    public static void update() {
         long perfStart = NeoplasmPerfMonitor.startTimer();
-        try{
+        try {
             updateInternal();
-        }finally{
+        } finally {
             NeoplasmPerfMonitor.endTimer(NeoplasmPerfMonitor.TIMER_CORD, perfStart);
         }
     }
 
-    private static void updateInternal(){
-        if(Vars.world == null || Vars.net.client()) return;
+    private static void updateInternal() {
+        if (Vars.world == null || (Vars.net != null && Vars.net.client())) return;
 
         int width = Vars.world.width();
         int height = Vars.world.height();
-        if(worldRef != Vars.world || width != worldWidth || height != worldHeight){
+        if (width <= 0 || height <= 0) return;
+
+        if (worldRef != Vars.world || width != worldWidth || height != worldHeight) {
             clear();
             worldRef = Vars.world;
             worldWidth = width;
             worldHeight = height;
         }
 
-        // NeoplasmBlock.update() is called for every Neoplasm building. Run
-        // global network work only once for this simulation tick.
-        if(lastManagerTick == Time.time) return;
+        if (lastManagerTick == Time.time) return;
         lastManagerTick = Time.time;
 
         processRepairs();
 
-        if(nextScan >= 0f && Time.time < nextScan) return;
+        if (nextScan >= 0f && Time.time < nextScan) return;
         nextScan = Time.time + scanInterval;
         long scanStart = NeoplasmPerfMonitor.startTimer();
         NeoplasmPerfMonitor.cordScan();
 
-        // Reuse the per-team map instead of allocating a world-sized boolean
-        // array for every Heart on every scan.
-        for(boolean[] teamTiles : connectedTiles){
-            if(teamTiles != null) java.util.Arrays.fill(teamTiles, false);
+        for (boolean[] teamTiles : connectedTiles) {
+            if (teamTiles != null) java.util.Arrays.fill(teamTiles, false);
         }
-        Seq<Building> queue = scanQueue;
 
-        // Each live Heart is a root. Its friendly adjacent Neoplasm buildings
-        // are traversed through Mindustry's existing proximity links.
-        for(Tile tile : Vars.world.tiles){
-            if(!(tile.build instanceof CausticHeart.HeartBuilding heart)) continue;
-            if(!heart.isValid() || heart.team == null || heart.team.id < 0 || heart.team.id >= teamSlots) continue;
+        heartsScratch.clear();
+        cordsScratch.clear();
+        if (Groups.build != null) {
+            Groups.build.each(build -> {
+                if (build == null || !build.isValid() || build.tile == null) return;
+                if (build instanceof CausticHeart.HeartBuilding heart) {
+                    heartsScratch.add(heart);
+                } else if (build instanceof CausticCord.CordBuild cord) {
+                    cordsScratch.add(cord);
+                }
+            });
+        }
+
+        Seq<Building> queue = scanQueue;
+        for (int h = 0; h < heartsScratch.size; h++) {
+            CausticHeart.HeartBuilding heart = heartsScratch.get(h);
+            if (!heart.isValid() || heart.team == null || heart.team.id < 0 || heart.team.id >= teamSlots) continue;
 
             int teamId = heart.team.id;
-            if(connectedTiles[teamId] == null || connectedTiles[teamId].length != width * height){
+            if (connectedTiles[teamId] == null || connectedTiles[teamId].length != width * height) {
                 connectedTiles[teamId] = new boolean[width * height];
             }
 
             queue.clear();
             int rootIndex = heart.tile == null ? -1 : heart.tile.array();
-            if(rootIndex < 0 || rootIndex >= connectedTiles[teamId].length || connectedTiles[teamId][rootIndex]) continue;
+            if (rootIndex < 0 || rootIndex >= connectedTiles[teamId].length || connectedTiles[teamId][rootIndex]) continue;
             connectedTiles[teamId][rootIndex] = true;
             queue.add(heart);
             int cursor = 0;
 
-            while(cursor < queue.size){
+            while (cursor < queue.size) {
                 Building current = queue.get(cursor++);
-                if(!(current instanceof NeoplasmBlock.NeoplasmBuilding)
-                    || !current.isValid() || current.team != heart.team || current.tile == null) continue;
+                if (!(current instanceof NeoplasmBlock.NeoplasmBuilding)
+                        || !current.isValid() || current.team != heart.team || current.tile == null) continue;
 
-                for(Building neighbor : current.proximity){
-                    if(neighbor instanceof NeoplasmBlock.NeoplasmBuilding
-                        && neighbor.team == heart.team && neighbor.isValid() && neighbor.tile != null){
+                for (Building neighbor : current.proximity) {
+                    if (neighbor instanceof NeoplasmBlock.NeoplasmBuilding
+                            && neighbor.team == heart.team && neighbor.isValid() && neighbor.tile != null) {
                         int neighborIndex = neighbor.tile.array();
-                        if(neighborIndex >= 0 && neighborIndex < connectedTiles[teamId].length
-                            && !connectedTiles[teamId][neighborIndex]){
-                            // Mark on enqueue, preventing duplicate frontier entries.
+                        if (neighborIndex >= 0 && neighborIndex < connectedTiles[teamId].length
+                                && !connectedTiles[teamId][neighborIndex]) {
                             connectedTiles[teamId][neighborIndex] = true;
                             queue.add(neighbor);
                         }
@@ -143,110 +155,150 @@ public final class NeoplasmCordNetwork {
                 }
             }
         }
+
         updateVascularPressure();
         NeoplasmPerfMonitor.endTimer(NeoplasmPerfMonitor.TIMER_CORD_SCAN, scanStart);
-
     }
 
-    /** Propagate Heart output through adjacent cord veins; no team-wide growth cap is applied. */
-    private static void updateVascularPressure(){
-        if(Vars.world == null) return;
-        Seq<CausticCord.CordBuild> queue = pressureQueue;
+    /**
+     * Propagate Heart output through connected cords and intermediate living
+     * Neoplasm structures (spawners, crafters, turrets, drills) so arteries
+     * continuing beyond a pod or turret retain vascular pressure.
+     */
+    private static void updateVascularPressure() {
+        if (Vars.world == null) return;
+        Seq<NeoplasmBlock.NeoplasmBuilding> queue = pressureQueue;
         queue.clear();
 
-        // Pressure and distance are derived state; rebuild them from live Heart roots.
-        for(Tile tile : Vars.world.tiles){
-            if(tile.build instanceof CausticCord.CordBuild cord){
-                cord.connected = false;
-                cord.hopDistance = Integer.MAX_VALUE;
-                cord.vascularPressure = 0f;
-            }
+        // Reset derived vascular state on all live cords.
+        for (int i = 0; i < cordsScratch.size; i++) {
+            CausticCord.CordBuild cord = cordsScratch.get(i);
+            cord.connected = false;
+            cord.hopDistance = Integer.MAX_VALUE;
+            cord.vascularPressure = 0f;
         }
 
-        // Multi-source seed: every active Heart feeds all cord segments touching its perimeter.
-        for(Tile tile : Vars.world.tiles){
-            if(!(tile.build instanceof CausticHeart.HeartBuilding heart)
-                || !heart.isValid() || heart.team == null) continue;
+        // Track pressure/hops for non-cord Neoplasm bridges using tile-indexed scratch arrays
+        // avoided via a tiny identity map so pressure flows smoothly across spawners/turrets.
+        java.util.IdentityHashMap<NeoplasmBlock.NeoplasmBuilding, Float> bridgePressure = new java.util.IdentityHashMap<>();
+        java.util.IdentityHashMap<NeoplasmBlock.NeoplasmBuilding, Integer> bridgeHops = new java.util.IdentityHashMap<>();
+
+        // Multi-source seed from every live Heart.
+        for (int h = 0; h < heartsScratch.size; h++) {
+            CausticHeart.HeartBuilding heart = heartsScratch.get(h);
+            if (!heart.isValid() || heart.team == null) continue;
             float sourcePressure = heart.outputPressure();
-            if(sourcePressure <= 0.01f) continue;
+            if (sourcePressure <= 0.01f) continue;
 
-            for(Building neighbor : heart.proximity){
-                if(!(neighbor instanceof CausticCord.CordBuild cord)
-                    || !cord.isValid() || cord.team != heart.team) continue;
+            for (Building neighbor : heart.proximity) {
+                if (!(neighbor instanceof NeoplasmBlock.NeoplasmBuilding neo)
+                        || !neo.isValid() || neo.team != heart.team || neo instanceof CausticHeart.HeartBuilding) continue;
                 float pressure = sourcePressure * pressureAttenuation;
-                if(pressure > cord.vascularPressure + 0.001f){
-                    cord.connected = pressure >= minGrowthPressure;
-                    cord.hopDistance = 1;
-                    cord.vascularPressure = pressure;
-                    if(cord.connected) queue.add(cord);
+                if (neo instanceof CausticCord.CordBuild cord) {
+                    if (pressure > cord.vascularPressure + 0.001f) {
+                        cord.connected = pressure >= minGrowthPressure;
+                        cord.hopDistance = 1;
+                        cord.vascularPressure = pressure;
+                        if (cord.connected) queue.add(cord);
+                    }
+                } else {
+                    Float prev = bridgePressure.get(neo);
+                    if (prev == null || pressure > prev + 0.001f) {
+                        bridgePressure.put(neo, pressure);
+                        bridgeHops.put(neo, 1);
+                        if (pressure >= minGrowthPressure) queue.add(neo);
+                    }
                 }
             }
         }
 
-        // Equal attenuation per segment means the strongest/shortest viable path wins.
         int cursor = 0;
-        while(cursor < queue.size){
-            CausticCord.CordBuild current = queue.get(cursor++);
-            if(current == null || !current.isValid() || !current.connected
-                || current.tile == null || current.hopDistance >= maxVascularHops) continue;
+        while (cursor < queue.size) {
+            NeoplasmBlock.NeoplasmBuilding current = queue.get(cursor++);
+            if (current == null || !current.isValid() || current.tile == null) continue;
 
-            float nextPressure = current.vascularPressure * pressureAttenuation;
-            if(nextPressure < minGrowthPressure) continue;
-            int nextHop = current.hopDistance + 1;
+            float curPressure;
+            int curHop;
+            if (current instanceof CausticCord.CordBuild cord) {
+                if (!cord.connected) continue;
+                curPressure = cord.vascularPressure;
+                curHop = cord.hopDistance;
+            } else {
+                Float p = bridgePressure.get(current);
+                Integer hp = bridgeHops.get(current);
+                if (p == null || hp == null) continue;
+                curPressure = p;
+                curHop = hp;
+            }
 
-            for(Point2 direction : Geometry.d4){
-                Tile nextTile = Vars.world.tile(current.tile.x + direction.x, current.tile.y + direction.y);
-                if(nextTile == null || !(nextTile.build instanceof CausticCord.CordBuild next)
-                    || next.team != current.team) continue;
+            if (curHop >= maxVascularHops) continue;
+            float nextPressure = curPressure * pressureAttenuation;
+            if (nextPressure < minGrowthPressure) continue;
+            int nextHop = curHop + 1;
 
-                if(nextPressure > next.vascularPressure + 0.001f){
-                    next.connected = true;
-                    next.hopDistance = Math.min(next.hopDistance, nextHop);
-                    next.vascularPressure = nextPressure;
-                    queue.add(next);
+            for (Building neighbor : current.proximity) {
+                if (!(neighbor instanceof NeoplasmBlock.NeoplasmBuilding next)
+                        || !next.isValid() || next.team != current.team
+                        || next instanceof CausticHeart.HeartBuilding) continue;
+
+                if (next instanceof CausticCord.CordBuild cord) {
+                    if (nextPressure > cord.vascularPressure + 0.001f) {
+                        cord.connected = true;
+                        cord.hopDistance = Math.min(cord.hopDistance, nextHop);
+                        cord.vascularPressure = nextPressure;
+                        queue.add(cord);
+                    }
+                } else {
+                    Float prev = bridgePressure.get(next);
+                    if (prev == null || nextPressure > prev + 0.001f) {
+                        bridgePressure.put(next, nextPressure);
+                        bridgeHops.put(next, nextHop);
+                        queue.add(next);
+                    }
                 }
             }
         }
 
-        for(Tile tile : Vars.world.tiles){
-            if(tile.build instanceof CausticCord.CordBuild cord) cord.refreshConnections();
+        for (int i = 0; i < cordsScratch.size; i++) {
+            cordsScratch.get(i).refreshConnections();
         }
     }
 
     /** Queue a repair request; actual path searches are globally throttled. */
-    public static void requestReconnect(Tile start, Team team, int maxRadius){
-        if(Vars.world == null || Vars.net.client() || start == null || team == null) return;
-        if(isConnected(team, start) || pendingRepairs.size() >= maxPendingRepairs) return;
-        long key = ((long)team.id << 32) ^ (start.array() & 0xffffffffL);
-        if(repairKeys.add(key)){
+    public static void requestReconnect(Tile start, Team team, int maxRadius) {
+        if (Vars.world == null || (Vars.net != null && Vars.net.client()) || start == null || team == null) return;
+        if (isConnected(team, start) || pendingRepairs.size() >= maxPendingRepairs) return;
+        long key = ((long) team.id << 32) ^ (start.array() & 0xffffffffL);
+        if (repairKeys.add(key)) {
             pendingRepairs.addLast(new RepairRequest(start, team, maxRadius, key));
         }
     }
 
-    private static void processRepairs(){
-        if(pendingRepairs.isEmpty() || (nextRepair >= 0f && Time.time < nextRepair)) return;
+    private static void processRepairs() {
+        if (pendingRepairs.isEmpty() || (nextRepair >= 0f && Time.time < nextRepair)) return;
         nextRepair = Time.time + repairInterval;
 
         RepairRequest request = pendingRepairs.pollFirst();
-        if(request == null) return;
+        if (request == null) return;
         repairKeys.remove(request.key);
 
-        if(request.start == null || request.team == null || isConnected(request.team, request.start)) return;
+        if (request.start == null || request.team == null || isConnected(request.team, request.start)) return;
         NeoplasmPerfMonitor.cordRepair();
         long repairStart = NeoplasmPerfMonitor.startTimer();
-        try{
+        try {
             tryReconnect(request.start, request.team, request.maxRadius);
-        }finally{
+        } finally {
             NeoplasmPerfMonitor.endTimer(NeoplasmPerfMonitor.TIMER_REPAIR, repairStart);
         }
     }
 
-    private static final class RepairRequest{
+    private static final class RepairRequest {
         final Tile start;
         final Team team;
         final int maxRadius;
         final long key;
-        RepairRequest(Tile start, Team team, int maxRadius, long key){
+
+        RepairRequest(Tile start, Team team, int maxRadius, long key) {
             this.start = start;
             this.team = team;
             this.maxRadius = maxRadius;
@@ -255,24 +307,24 @@ public final class NeoplasmCordNetwork {
     }
 
     /** Whether a tile belongs to a component physically connected to a Heart. */
-    public static boolean isConnected(Team team, Tile tile){
-        if(team == null || tile == null || team.id < 0 || team.id >= teamSlots) return false;
+    public static boolean isConnected(Team team, Tile tile) {
+        if (team == null || tile == null || team.id < 0 || team.id >= teamSlots) return false;
         boolean[] teamTiles = connectedTiles[team.id];
-        if(teamTiles == null) return false;
+        if (teamTiles == null) return false;
         int index = tile.array();
         return index >= 0 && index < teamTiles.length && teamTiles[index];
     }
 
     /** True for living Neoplasm structures that can form part of a vascular chain. */
-    public static boolean isVascularBlock(Building building){
+    public static boolean isVascularBlock(Building building) {
         return building != null && building.isValid()
-            && building instanceof NeoplasmBlock.NeoplasmBuilding;
+                && building instanceof NeoplasmBlock.NeoplasmBuilding;
     }
 
     /** Building overload used by support organisms when checking a nearby artery. */
-    public static boolean isConnected(Building building){
+    public static boolean isConnected(Building building) {
         return building != null && building.isValid() && building.tile != null
-            && isConnected(building.team, building.tile);
+                && isConnected(building.team, building.tile);
     }
 
     /**
@@ -280,9 +332,9 @@ public final class NeoplasmCordNetwork {
      * Heart-connected tile. Only empty terrain, props, vents and friendly
      * Neoplasm buildings may be crossed. The first missing cord tile is built.
      */
-    public static boolean tryReconnect(Tile start, Team team, int maxRadius){
-        if(Vars.world == null || Vars.net.client() || start == null || team == null) return false;
-        if(isConnected(team, start)) return false;
+    public static boolean tryReconnect(Tile start, Team team, int maxRadius) {
+        if (Vars.world == null || (Vars.net != null && Vars.net.client()) || start == null || team == null) return false;
+        if (isConnected(team, start)) return false;
 
         int radius = Math.max(4, Math.min(maxRadius, 32));
         int diameter = radius * 2 + 1;
@@ -298,69 +350,68 @@ public final class NeoplasmCordNetwork {
         queue[tail++] = origin;
         int goal = -1;
 
-        while(head < tail){
+        while (head < tail) {
             int currentIndex = queue[head++];
             int localX = currentIndex % diameter;
             int localY = currentIndex / diameter;
             int worldX = start.x + localX - radius;
             int worldY = start.y + localY - radius;
             Tile current = Vars.world.tile(worldX, worldY);
-            if(current == null) continue;
+            if (current == null) continue;
 
-            if(currentIndex != origin && isConnected(team, current)){
+            if (currentIndex != origin && isConnected(team, current)) {
                 goal = currentIndex;
                 break;
             }
 
-            for(int direction = 0; direction < 4; direction++){
+            for (int direction = 0; direction < 4; direction++) {
                 int nextX = localX + (direction == 0 ? 1 : direction == 2 ? -1 : 0);
                 int nextY = localY + (direction == 1 ? 1 : direction == 3 ? -1 : 0);
-                if(nextX < 0 || nextY < 0 || nextX >= diameter || nextY >= diameter) continue;
+                if (nextX < 0 || nextY < 0 || nextX >= diameter || nextY >= diameter) continue;
 
                 int nextIndex = nextX + nextY * diameter;
-                if(parent[nextIndex] != -1) continue;
+                if (parent[nextIndex] != -1) continue;
 
                 Tile next = Vars.world.tile(start.x + nextX - radius, start.y + nextY - radius);
-                if(next == null || !canTraverse(next, team)) continue;
+                if (next == null || !canTraverse(next, team)) continue;
 
                 parent[nextIndex] = currentIndex;
                 queue[tail++] = nextIndex;
             }
         }
 
-        if(goal < 0) return false;
+        if (goal < 0) return false;
 
-        // Reconstruct from the connected target back to the starting cord.
         int pathSize = 0;
         int cursor = goal;
-        while(cursor != origin && cursor >= 0 && pathSize < reversePath.length){
+        while (cursor != origin && cursor >= 0 && pathSize < reversePath.length) {
             reversePath[pathSize++] = cursor;
             cursor = parent[cursor];
         }
-        if(cursor != origin || pathSize == 0) return false;
+        if (cursor != origin || pathSize == 0) return false;
 
-        // Walk from the cord outward and fill the first empty tile on the path.
-        for(int i = pathSize - 1; i >= 0; i--){
+        for (int i = pathSize - 1; i >= 0; i--) {
             int pathIndex = reversePath[i];
             int localX = pathIndex % diameter;
             int localY = pathIndex / diameter;
             Tile step = Vars.world.tile(start.x + localX - radius, start.y + localY - radius);
-            if(step == null || step.build != null || !isPlaceable(step)) continue;
+            if (step == null || step.build != null || !isPlaceable(step)) continue;
 
             Tile previous;
-            if(i == pathSize - 1){
+            if (i == pathSize - 1) {
                 previous = start;
-            }else{
+            } else {
                 int previousIndex = reversePath[i + 1];
                 previous = Vars.world.tile(
-                    start.x + previousIndex % diameter - radius,
-                    start.y + previousIndex / diameter - radius
+                        start.x + previousIndex % diameter - radius,
+                        start.y + previousIndex / diameter - radius
                 );
             }
 
-            step.setBlock(RBlocks.cord, team);
-            if(step.build instanceof CausticCord.CordBuild cord){
-                cord.facingRot = previous.relativeTo(step);
+            NeoplasmBlock.setNeoplasmBlock(step, RBlocks.cord, team, 0);
+            if (step.build instanceof CausticCord.CordBuild cord && previous != null) {
+                int rel = previous.relativeTo(step);
+                if (rel >= 0) cord.facingRot = rel;
             }
             return true;
         }
@@ -368,23 +419,27 @@ public final class NeoplasmCordNetwork {
         return false;
     }
 
-    private static boolean canTraverse(Tile tile, Team team){
-        if(tile == null || tile.floor() == null || tile.floor().isLiquid || tile.floor().liquidDrop != null) return false;
-        if(isConnected(team, tile)) return true;
+    private static boolean canTraverse(Tile tile, Team team) {
+        if (tile == null || tile.floor() == null || tile.floor().isDeep()
+                || tile.floor().isLiquid || tile.floor().liquidDrop != null) return false;
+        if (isConnected(team, tile)) return true;
 
         Block block = tile.block();
-        if(block == Blocks.air || block instanceof Prop || block instanceof SteamVent) return true;
+        if (block == null || block.solid || block instanceof mindustry.world.blocks.environment.StaticWall) return false;
+        if (block == Blocks.air || block instanceof Prop || block instanceof SteamVent) return tile.build == null;
         return block instanceof NeoplasmBlock && tile.build != null && tile.build.team == team;
     }
 
-    private static boolean isPlaceable(Tile tile){
-        if(tile == null || tile.floor() == null || tile.floor().isLiquid || tile.floor().liquidDrop != null) return false;
+    private static boolean isPlaceable(Tile tile) {
+        if (tile == null || tile.floor() == null || tile.floor().isDeep()
+                || tile.floor().isLiquid || tile.floor().liquidDrop != null || !tile.floor().placeableOn) return false;
         Block block = tile.block();
-        return block == Blocks.air || block instanceof Prop || block instanceof SteamVent;
+        if (block == null || block.solid || block instanceof mindustry.world.blocks.environment.StaticWall) return false;
+        return (block == Blocks.air || block instanceof Prop || block instanceof SteamVent) && tile.build == null;
     }
 
     /** Reset all cached component data after a world change. */
-    public static void clear(){
+    public static void clear() {
         connectedTiles = new boolean[teamSlots][];
         worldRef = null;
         worldWidth = -1;
@@ -394,5 +449,9 @@ public final class NeoplasmCordNetwork {
         lastManagerTick = Float.NEGATIVE_INFINITY;
         pendingRepairs.clear();
         repairKeys.clear();
+        heartsScratch.clear();
+        cordsScratch.clear();
+        scanQueue.clear();
+        pressureQueue.clear();
     }
 }

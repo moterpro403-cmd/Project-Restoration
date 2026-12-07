@@ -4,8 +4,8 @@ import mindustry.ai.types.GroundAI;
 
 /**
  * GroundAI remains the real superclass, preserving its native stuck handling,
- * targeting, and movement. Only its pathfind step is intercepted for strategic
- * chokepoint avoidance and death-heatmap routing.
+ * targeting, and movement. Its pathfind step routes through the strategic
+ * chokepoint/death-heatmap field before falling back to local danger dodging.
  */
 public class NeoplasmGroundAI extends GroundAI {
     protected final NeoplasmAIController deathMemory = new NeoplasmAIController();
@@ -28,7 +28,7 @@ public class NeoplasmGroundAI extends GroundAI {
     @Override
     public void pathfind(int pathTarget, boolean stopAtTargetTile, boolean avoidance) {
         deathMemory.unit(unit);
-        if (!deathMemory.applyDodgePathfind(pathTarget, avoidance)) {
+        if (!deathMemory.applyStrategicPathfind(pathTarget, avoidance)) {
             super.pathfind(pathTarget, stopAtTargetTile, avoidance);
         }
     }

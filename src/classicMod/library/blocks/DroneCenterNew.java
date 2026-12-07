@@ -51,10 +51,14 @@ public class DroneCenterNew extends Block {
 
         update = solid = true;
         configurable = true;
+    }
 
-        teamRegion = Core.atlas.find(name + "-team");
-        topRegion = Core.atlas.find(name + "-top");
-        topRegion1 = Core.atlas.find(name + "-top1");
+    @Override
+    public void load() {
+        super.load();
+        teamRegion = Core.atlas.find(this.name + "-team");
+        topRegion = Core.atlas.find(this.name + "-top");
+        topRegion1 = Core.atlas.find(this.name + "-top1");
     }
 
     @Override

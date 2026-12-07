@@ -39,6 +39,7 @@ public class NeoplasmAIController extends AIController {
 
     private static final ObjectMap<Team, DangerField> fields = new ObjectMap<>();
     private static boolean initialized;
+    private static Object worldRef;
     private static int worldWidth, worldHeight;
 
     private static class DangerField {
@@ -73,6 +74,7 @@ public class NeoplasmAIController extends AIController {
 
     private static void clearDeathMemory() {
         fields.clear();
+        worldRef = Vars.world;
         if (Vars.world != null) {
             worldWidth = Vars.world.width();
             worldHeight = Vars.world.height();
@@ -87,8 +89,9 @@ public class NeoplasmAIController extends AIController {
         int height = Vars.world.height();
         if (width <= 0 || height <= 0) return;
 
-        if (width != worldWidth || height != worldHeight) {
+        if (worldRef != Vars.world || width != worldWidth || height != worldHeight) {
             fields.clear();
+            worldRef = Vars.world;
             worldWidth = width;
             worldHeight = height;
         }
@@ -209,7 +212,8 @@ public class NeoplasmAIController extends AIController {
                 || controller instanceof NeoplasmHugAI
                 || controller instanceof HelperBlobAI) return true;
         if (ally.team == Team.neoplastic) return true;
-        return ally.type == RUnitTypes.pallium || ally.type == RUnitTypes.miserable
+        return ally.type == UnitTypes.renale || ally.type == UnitTypes.latum
+                || ally.type == RUnitTypes.pallium || ally.type == RUnitTypes.miserable
                 || ally.type == RUnitTypes.kalyx || ally.type == RUnitTypes.mule
                 || ally.type == RUnitTypes.worm || ally.type == RUnitTypes.blob
                 || ally.type == RUnitTypes.squid || ally.type == RUnitTypes.matte
@@ -342,21 +346,33 @@ public class NeoplasmAIController extends AIController {
         if (!vec.isZero()) unit.movePref(vec.setLength(unit.speed()));
     }
 
-    @Override
-    public void pathfind(int pathTarget) {
-        if (unit == null) return;
-        int costType = unit.type.flowfieldPathType;
+    /**
+     * Routes along the shared team-wide strategic threat/chokepoint field for a
+     * flowfield objective (core, vents, ores), falling back cleanly to local
+     * danger dodging when the strategic field is not yet built.
+     */
+    public boolean applyStrategicPathfind(int pathTarget, boolean stuckAvoidance) {
+        if (unit == null || isSuicideBomber(unit) || Vars.world == null) return false;
         Tile current = unit.tileOn();
-        if (current != null && !isSuicideBomber(unit)) {
+        if (current == null) return false;
+        int costType = unit.type.flowfieldPathType;
+
+        if (!stuckAvoidance) {
             Tile strategic = NeoplasmStrategicPathfinder.nextStep(
-                current, unit.team, costType, pathTarget, unit.id
+                    current, unit.team, costType, pathTarget, unit.id
             );
             if (strategic != null && strategic != current && unit.canPass(strategic.x, strategic.y)) {
                 unit.movePref(vec.trns(unit.angleTo(strategic.worldx(), strategic.worldy()), unit.speed()));
-                return;
+                return true;
             }
         }
-        if (!applyDodgePathfind(pathTarget, false)) super.pathfind(pathTarget);
+        return applyDodgePathfind(pathTarget, stuckAvoidance);
+    }
+
+    @Override
+    public void pathfind(int pathTarget) {
+        if (unit == null) return;
+        if (!applyStrategicPathfind(pathTarget, false)) super.pathfind(pathTarget);
     }
 
     @Nullable
@@ -365,7 +381,7 @@ public class NeoplasmAIController extends AIController {
         Tile closest = null;
         float bestDistance = Float.MAX_VALUE;
         for (Tile tile : PathfinderExtended.SteamVents) {
-            if (tile == null || tile.build instanceof CausticHeart.HeartBuilding) continue;
+            if (tile == null || (tile.build != null && tile.build.team == unit.team)) continue;
             float distance = unit.dst2(tile.worldx(), tile.worldy());
             if (distance < bestDistance) {
                 bestDistance = distance;
@@ -382,7 +398,7 @@ public class NeoplasmAIController extends AIController {
         Tile closest = null;
         float bestDistance = Float.MAX_VALUE;
         for (Tile tile : PathfinderExtended.SteamVents) {
-            if (tile == null || tile.build instanceof CausticHeart.HeartBuilding) continue;
+            if (tile == null || (tile.build != null && tile.build.team == unit.team)) continue;
             Building enemy = Units.findEnemyTile(unit.team, tile.worldx(), tile.worldy(),
                     240f, build -> !build.dead);
             if (enemy != null && tile.dst(enemy) <= 80f) continue;
@@ -407,14 +423,14 @@ public class NeoplasmAIController extends AIController {
     private boolean shouldUpdateRisk() {
         if (unit == null || isSuicideBomber(unit) || Vars.world == null
                 || (Vars.net != null && Vars.net.client())) return false;
-        int tick = (int)Time.time;
+        int tick = (int) Time.time;
         if (activeDecisionTick == tick) return true;
 
         if (Time.time >= nextRiskIntervalRefresh) {
             var core = unit.closestEnemyCore();
             float distance2 = core == null ? 0f : unit.dst2(core);
             riskInterval = distance2 > 2560f * 2560f ? 10
-                : distance2 > 1024f * 1024f ? 5 : 2;
+                    : distance2 > 1024f * 1024f ? 5 : 2;
             nextRiskIntervalRefresh = Time.time + 60f;
         }
         if ((tick + unit.id) % riskInterval != 0) return false;
@@ -444,26 +460,34 @@ public class NeoplasmAIController extends AIController {
                     && strategicDestination == target) {
                 if (!strategicResult) return false;
                 Tile cached = Vars.world.tile(strategicTarget);
-                if (cached != null && cached != current && unit.canPass(cached.x, cached.y)) {
+                if (cached != null && cached != current && (unit.type.flying || unit.canPass(cached.x, cached.y))) {
                     unit.movePref(vec.trns(unit.angleTo(cached.worldx(), cached.worldy()), unit.speed()));
                     return true;
                 }
             }
 
-            if (!shouldUpdateRisk()) return false;
+            // If a RouteField for this destination already exists, sample it in O(1)
+            // even on non-decision ticks so the unit smoothly follows its flanking route.
+            Tile next = NeoplasmStrategicPathfinder.nextStepToCached(
+                    current, destination, unit.team, costType, unit.id, stopDistance
+            );
+            if (next == null) {
+                if (!shouldUpdateRisk()) return false;
+                next = NeoplasmStrategicPathfinder.nextStepTo(
+                        current, destination, unit.team, costType, unit.id, stopDistance
+                );
+            }
+
             strategicOrigin = origin;
             strategicDestination = target;
             strategicUntil = Time.time + 6f;
             strategicResult = false;
             strategicTarget = -1;
 
-            Tile next = NeoplasmStrategicPathfinder.nextStepTo(
-                current, destination, unit.team, costType, unit.id, stopDistance
-            );
-            if (next == null || next == current || !unit.canPass(next.x, next.y)) return false;
+            if (next == null || next == current || (!unit.type.flying && !unit.canPass(next.x, next.y))) return false;
 
             strategicResult = true;
-            strategicTarget = next.array();
+            strategicTarget = next.pos();
             unit.movePref(vec.trns(unit.angleTo(next.worldx(), next.worldy()), unit.speed()));
             return true;
         } finally {

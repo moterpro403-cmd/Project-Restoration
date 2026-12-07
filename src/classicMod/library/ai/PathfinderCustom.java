@@ -41,8 +41,13 @@ public class PathfinderCustom implements Runnable {
     static int wwidth;
     static int wheight;
     static final int impassable = -1;
-    public static final int fieldCore = 0, fieldVent = 1, fieldOres = 2;
-    public static final Seq<Prov<Flowfield>> fieldTypes = Seq.with(new Prov[]{EnemyCoreField::new, SteamVentField::new, OresField::new});
+    public static final int fieldCore = 0, fieldVent = 1, fieldCommandCenter = 2, fieldOres = 3;
+    public static final Seq<Prov<Flowfield>> fieldTypes = Seq.with(new Prov[]{
+            EnemyCoreField::new,
+            SteamVentField::new,
+            CommandCenterField::new,
+            OresField::new
+    });
     public static final int
             costGround = 0,
             costLegs = 1,
@@ -311,10 +316,13 @@ public class PathfinderCustom implements Runnable {
     }
 
     public Flowfield getField(Team team, int costType, int fieldType) {
+        if (team == null || team.id < 0 || team.id >= cache.length) return null;
+        if (costType < 0 || costType >= costTypes.size || costType >= cache[team.id].length) return null;
+        if (fieldType < 0 || fieldType >= fieldTypes.size || fieldType >= cache[team.id][costType].length) return null;
         if (this.cache[team.id][costType][fieldType] == null) {
-            Flowfield field = (Flowfield)((Prov)fieldTypes.get(fieldType)).get();
+            Flowfield field = (Flowfield) ((Prov) fieldTypes.get(fieldType)).get();
             field.team = team;
-            field.cost = (PathCost)costTypes.get(costType);
+            field.cost = (PathCost) costTypes.get(costType);
             field.targets.clear();
             field.getPositions(field.targets);
             this.cache[team.id][costType][fieldType] = field;
@@ -706,18 +714,21 @@ public class PathfinderCustom implements Runnable {
     public static class SteamVentField extends Flowfield {
 
         public SteamVentField() {
-            refreshRate = 900; //for Optimization purpose
+            refreshRate = 900; // for optimization
         }
 
         protected void getPositions(IntSeq out) {
             for (Tile tile : SteamVents) {
-                if (tile == null || tile.build != null || tile.floor() == null
-                    || tile.floor().attributes.get(Attribute.steam) <= 0f) continue;
+                if (tile == null || tile.floor() == null
+                        || tile.floor().attributes.get(Attribute.steam) <= 0f) continue;
+                if (tile.build != null && tile.build.team == team) continue;
                 float steam = 0f;
                 for (int dy = -1; dy < 2; dy++) {
                     for (int dx = -1; dx < 2; dx++) {
                         Tile vents = Vars.world.tile(tile.x + dx, tile.y + dy);
-                        if (vents == null || vents.build instanceof CausticHeart.HeartBuilding || vents.floor().attributes.get(Attribute.steam) <= 0f)
+                        if (vents == null || vents.floor() == null
+                                || (vents.build != null && vents.build.team == team)
+                                || vents.floor().attributes.get(Attribute.steam) <= 0f)
                             continue;
                         steam += vents.floor().attributes.get(Attribute.steam);
                     }
@@ -729,17 +740,47 @@ public class PathfinderCustom implements Runnable {
         }
     }
 
-    public static class OresField extends Flowfield {
-        //public Item OreTarget;
-
-        public OresField() {}
+    public static class CommandCenterField extends Flowfield {
+        public CommandCenterField() {}
 
         protected void getPositions(IntSeq out) {
-            for (Tile tile : Ores) {
-                if (tile == null || tile.build != null) continue;
-                if ((tile.wallDrop() != null && RVars.CordCanDrill.contains(tile.wallDrop()))
-                    || (tile.drop() != null && RVars.CordCanDrill.contains(tile.drop()))) {
-                    out.add(tile.array());
+            if (team == null || team.data() == null || team.data().buildingTree == null) return;
+            Seq<Building> builds = new Seq<>();
+            team.data().buildingTree.getObjects(builds);
+            for (var build : builds) {
+                if (build != null && build.team == team && build.tile != null
+                        && build instanceof classicMod.library.blocks.legacyBlocks.LegacyCommandCenter.LegacyCommandCenterBuild) {
+                    out.add(build.tile.array());
+                }
+            }
+        }
+    }
+
+    public static class OresField extends Flowfield {
+
+        public OresField() {
+            refreshRate = 900;
+        }
+
+        protected void getPositions(IntSeq out) {
+            java.util.HashSet<Integer> added = new java.util.HashSet<>();
+            for (Tile ore : Ores) {
+                if (ore == null || ore.floor() == null) continue;
+                if (ore.build == null && ore.block() == mindustry.content.Blocks.air
+                        && RVars.CordCanDrill.contains(ore.drop())
+                        && !ore.floor().isDeep() && !ore.floor().isLiquid && ore.floor().liquidDrop == null) {
+                    if (added.add(ore.array())) out.add(ore.array());
+                }
+                if (ore.build == null && ore.block().itemDrop != null
+                        && RVars.CordCanDrill.contains(ore.wallDrop())) {
+                    for (Point2 direction : Geometry.d4) {
+                        Tile approach = Vars.world.tile(ore.x + direction.x, ore.y + direction.y);
+                        if (approach == null || approach.build != null
+                                || approach.block() != mindustry.content.Blocks.air || approach.floor() == null
+                                || approach.floor().isDeep() || approach.floor().isLiquid
+                                || approach.floor().liquidDrop != null) continue;
+                        if (added.add(approach.array())) out.add(approach.array());
+                    }
                 }
             }
         }

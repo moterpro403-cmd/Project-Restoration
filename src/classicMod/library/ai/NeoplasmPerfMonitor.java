@@ -107,6 +107,13 @@ public final class NeoplasmPerfMonitor {
             else if(unit.type == RUnitTypes.hydroBomber) bomber++;
             else if(unit.type == RUnitTypes.kalyx) kalyx++;
             else if(unit.type == RUnitTypes.matte) matte++;
+            else if(unit.type == RUnitTypes.siegeCrawler
+                || unit.type == RUnitTypes.sporeCarrier
+                || unit.type == RUnitTypes.polyctenid
+                || unit.type == RUnitTypes.scolopendra
+                || unit.type == RUnitTypes.mycelid
+                || unit.type == mindustry.content.UnitTypes.renale
+                || unit.type == mindustry.content.UnitTypes.latum) otherNeoplasm++;
             else{
                 Object controller = unit.controller();
                 boolean neoplasmController = controller instanceof NeoplasmAIController

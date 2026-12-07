@@ -15,6 +15,7 @@ import classicMod.content.*;
 import classicMod.library.EventTypeExtended;
 import classicMod.library.blocks.neoplasiaBlocks.NeoplasmCordNetwork;
 import classicMod.library.blocks.neoplasiaBlocks.NeoplasmEconomy;
+import classicMod.library.blocks.neoplasiaBlocks.NeoplasmGrowthLimiter;
 import classicMod.library.blocks.neoplasiaBlocks.NeoplasmResourceRouter;
 import classicMod.library.ai.*;
 import classicMod.library.ui.UIExtended;
@@ -23,6 +24,7 @@ import classicMod.library.ui.menu.*;
 import classicMod.library.unitType.unit.JumpingUnit;
 import mindustry.Vars;
 import mindustry.ai.types.*;
+import mindustry.content.UnitTypes;
 import mindustry.game.EventType;
 import mindustry.game.EventType.ClientLoadEvent;
 import mindustry.gen.*;
@@ -55,7 +57,7 @@ public class ClassicMod extends Mod {
     public static final String BuildVer = "16";
     /** Mod's internal name **/
     public static String internalMod = "restored-mind";
-    public static LoadedMod resMod = mods.locateMod(internalMod);
+    public static LoadedMod resMod = mods != null ? mods.locateMod(internalMod) : null;
     /** Mindustry's Contributors taken from internal **/
     public static Seq<String> contributors = new Seq<>();
     SettingsMenuDialog.SettingsTable restorationSettings;
@@ -171,11 +173,18 @@ public class ClassicMod extends Mod {
     }
 
     public String pathFile() {
-        return resMod.file.path();
+        return resMod != null && resMod.file != null ? resMod.file.path() : "";
     }
 
     public void getContributors() {
-        contributors = Seq.with(Core.files.internal("contributors").readString("UTF-8").split("\n"));
+        Fi source = Core.files.internal("contributors");
+        if (!source.exists()) source = Core.files.internal("Credits.txt");
+        if (source.exists()) {
+            contributors = Seq.with(source.readString("UTF-8").split("\\R"));
+        } else {
+            contributors = Seq.with("Project: Restoration");
+            Log.warn("Project: Restoration contributor list is missing; using fallback.");
+        }
     }
 
     public static Func<String, String> getModBundle = value -> bundle.get("mod." + value);
@@ -197,9 +206,13 @@ public class ClassicMod extends Mod {
     }
 
     public void loadStaticImage() throws IOException {
+        if (resMod == null) resMod = mods.locateMod(internalMod);
+        if (resMod == null || resMod.file == null || !resMod.file.exists()) return;
         var dest = dataDirectory + "/";
         ZipFi zip = new ZipFi(Fi.get(resMod.file.absolutePath()));
-        zip.child("prjRes-background").walk(fi -> {
+        Fi bgDir = zip.child("prjRes-background");
+        if (!bgDir.exists()) return;
+        bgDir.walk(fi -> {
             Fi newDir = new Fi(dest + "/" + fi.path());
             if (fi.isDirectory()) {
                 newDir.mkdirs();
@@ -436,8 +449,8 @@ public class ClassicMod extends Mod {
     }
 
     public void registerConstructors() {
-        int jumperID = EntityMapping.register("jumper", JumpingUnit::new);
-        Log.info("registered jumper: " + jumperID);
+        JumpingUnit.classId = EntityMapping.register("jumper", JumpingUnit::new);
+        Log.info("registered jumper: " + JumpingUnit.classId);
     }
 
     @Override
@@ -446,6 +459,7 @@ public class ClassicMod extends Mod {
         NeoplasmAIController.initializeDeathMemory();
         NeoplasmDeathHeatmap.init();
         NeoplasmCordNetwork.init();
+        NeoplasmGrowthLimiter.init();
         NeoplasmPerfMonitor.init();
         NeoplasmResourceRouter.init();
 
@@ -467,8 +481,8 @@ public class ClassicMod extends Mod {
 
         RMusic.load();
 
-        // Wrap standard AI for rally behavior, but preserve Neoplasm's custom
-        // controllers: they contain the original remembered-death avoidance.
+        // Wrap standard AI for rally behavior, preserve Neoplasm's custom
+        // controllers, and equip vanilla Renale/Latum with Neoplasm death avoidance.
         Events.on(EventType.ContentInitEvent.class, event -> {
             for (UnitType type : content.units()) {
                 if (type.controller == null) continue;
@@ -478,10 +492,16 @@ public class ClassicMod extends Mod {
                     var controller = originalController.get(unit);
                     if (!unit.team.isAI()) return controller;
 
-                    // These two extend Mindustry's FlyingAI/GroundAI, so they
-                    // must be excluded before the generic wrappers below.
+                    if (type == UnitTypes.renale || type == UnitTypes.latum) {
+                        return new NeoplasmHugAI();
+                    }
+
+                    // Neoplasm controllers extend Mindustry's FlyingAI/GroundAI/HugAI,
+                    // so exclude them before the generic rally wrappers below.
                     if (controller instanceof NeoplasmFlyingAI
-                        || controller instanceof NeoplasmGroundAI) return controller;
+                            || controller instanceof NeoplasmGroundAI
+                            || controller instanceof NeoplasmHugAI
+                            || controller instanceof NeoplasmAIController) return controller;
 
                     if (controller instanceof FlyingAI) return new ReplacementFlyingAI();
                     if (controller instanceof GroundAI) return new ReplacementGroundAI();

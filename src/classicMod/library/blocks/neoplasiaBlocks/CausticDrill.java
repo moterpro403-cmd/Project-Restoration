@@ -1,26 +1,38 @@
 package classicMod.library.blocks.neoplasiaBlocks;
 
-import arc.Core;
 import arc.graphics.g2d.Draw;
 import arc.math.Mathf;
 import arc.struct.*;
 import arc.util.*;
 import arc.util.io.*;
 import mindustry.Vars;
+import mindustry.content.Blocks;
 import mindustry.content.Fx;
+import mindustry.content.Items;
 import mindustry.entities.Effect;
 import mindustry.game.Team;
+import mindustry.gen.Building;
 import mindustry.type.Item;
 import mindustry.world.Tile;
 
-import java.util.Iterator;
+import static classicMod.content.RVars.CordCanDrill;
 
 public class CausticDrill extends NeoplasmBlock {
 
     protected final ObjectIntMap<Item> oreCount = new ObjectIntMap<>();
     protected final Seq<Item> itemArray = new Seq<>();
 
+    /** Mindustry-style extraction timing in frames. */
+    public float drillTime = 240f;
+    public float hardnessDrillMultiplier = 45f;
+    public float warmupSpeed = 0.02f;
+    public float liquidBoostIntensity = 1.6f;
+    public float drillEffectChance = 0.25f;
+    public float updateEffectChance = 0.02f;
+    public int tier;
+
     public Effect drillEffect = Fx.mineHuge;
+    public Effect updateEffect = Fx.pulverizeSmall;
 
     @Nullable
     protected Item returnItem;
@@ -30,154 +42,210 @@ public class CausticDrill extends NeoplasmBlock {
         super(name);
 
         hasItems = true;
+        unloadable = true;
+        tier = Items.tungsten.hardness;
     }
 
+    private boolean canMineDrop(Item item) {
+        return item != null && item.hardness <= tier && CordCanDrill.contains(item);
+    }
+
+    /**
+     * Returns the drillable ore on a tile: wall deposits via wallDrop(),
+     * or floor deposits when unoccupied or covered only by a cord/this drill.
+     */
+    private Item mineableDrop(Tile tile) {
+        if (tile == null) return null;
+
+        Item wall = tile.wallDrop();
+        if (canMineDrop(wall)) return wall;
+
+        if (tile.block() == Blocks.air || tile.block() instanceof CausticCord || tile.block() == this) {
+            Item floor = tile.drop();
+            if (canMineDrop(floor)) return floor;
+        }
+        return null;
+    }
+
+    @Override
     public boolean canPlaceOn(Tile tile, Team team, int rotation) {
-
-        for (int r = 0; r < 4; r++) {
-            for (int i = 0; i < this.size; ++i) {
-                this.nearbySide(tile.x, tile.y, Mathf.mod(rotation + r, 4), i, Tmp.p1);
-                Tile other = Vars.world.tile(Tmp.p1.x, Tmp.p1.y);
-                if (other != null && other.solid()) {
-                    Item drop = other.wallDrop();
-                    if (drop != null) {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        if (this.isMultiblock()) {
-            Iterator<Tile> iterator = tile.getLinkedTilesAs(this, tempTiles).iterator();
-
-            Tile other;
-            do {
-                if (!iterator.hasNext()) {
-                    return false;
-                }
-
-                other = iterator.next();
-            } while (!this.canMine(other));
-
-            return true;
-        } else {
-            return this.canMine(tile);
-        }
+        countOre(tile, rotation);
+        return returnItem != null;
     }
 
     public boolean canMine(Tile tile) {
-        if (tile != null && !tile.block().isStatic()) {
-            Item drops = tile.drop();
-            return drops != null;
-        } else {
-            return false;
-        }
+        return mineableDrop(tile) != null;
     }
 
     public Item getDrop(Tile tile) {
-        return tile.drop();
-    }
-
-    protected void drillWall(Tile tile, int rotation) {
-        for (int r = 0; r < 4; r++) {
-            for (int i = 0; i < this.size; ++i) {
-                this.nearbySide(tile.x, tile.y, Mathf.mod(rotation + r, 4), i, Tmp.p1);
-                Tile other = Vars.world.tile(Tmp.p1.x, Tmp.p1.y);
-                if (other != null && other.solid()) {
-                    Item drop = other.wallDrop();
-                    if (drop != null) {
-                        returnItem = drop;
-                    }
-                }
-            }
-        }
+        return mineableDrop(tile);
     }
 
     protected void countOre(Tile tile) {
+        countOre(tile, 0);
+    }
+
+    protected void countOre(Tile tile, int drillRotation) {
         returnItem = null;
         returnCount = 0;
         oreCount.clear();
         itemArray.clear();
-        Iterator<Tile> iterator = tile.getLinkedTilesAs(this, tempTiles).iterator();
+        if (tile == null || Vars.world == null) return;
 
-        while (iterator.hasNext()) {
-            Tile other = iterator.next();
-            if (canMine(other)) {
-                oreCount.increment(getDrop(other), 0, 1);
+        // Floor ores covered by the drill footprint.
+        for (Tile other : tile.getLinkedTilesAs(this, tempTiles)) {
+            Item drop = getDrop(other);
+            if (drop != null) oreCount.increment(drop, 0, 1);
+        }
+
+        // Wall ores touching any of the four sides of the drill footprint.
+        for (int r = 0; r < 4; r++) {
+            for (int i = 0; i < size; i++) {
+                nearbySide(tile.x, tile.y, Mathf.mod(drillRotation + r, 4), i, Tmp.p1);
+                Tile other = Vars.world.tile(Tmp.p1.x, Tmp.p1.y);
+                if (other != null && other.solid()) {
+                    Item drop = other.wallDrop();
+                    if (canMineDrop(drop)) oreCount.increment(drop, 0, 1);
+                }
             }
         }
 
-        ObjectIntMap.Keys<Item> keys = oreCount.keys().iterator();
-
-        while (keys.hasNext()) {
-            Item item = keys.next();
+        for (Item item : oreCount.keys()) {
             itemArray.add(item);
         }
 
         itemArray.sort((item1, item2) -> {
             int type = Boolean.compare(!item1.lowPriority, !item2.lowPriority);
-            if (type != 0) {
-                return type;
-            } else {
-                int amounts = Integer.compare(oreCount.get(item1, 0), oreCount.get(item2, 0));
-                return amounts != 0 ? amounts : Integer.compare(item1.id, item2.id);
-            }
+            if (type != 0) return type;
+            int amounts = Integer.compare(oreCount.get(item1, 0), oreCount.get(item2, 0));
+            return amounts != 0 ? amounts : Integer.compare(item1.id, item2.id);
         });
-        if (itemArray.size != 0) {
+
+        if (itemArray.size > 0) {
             returnItem = itemArray.peek();
-            returnCount = oreCount.get(itemArray.peek(), 0);
+            returnCount = oreCount.get(returnItem, 0);
         }
+    }
+
+    public float getDrillTime(Item item) {
+        return drillTime + hardnessDrillMultiplier * item.hardness;
     }
 
     public class CausticDrillBuild extends NeoplasmBuilding {
 
+        public float progress;
+        public float warmup;
+        public float timeDrilled;
+        public float lastDrillSpeed;
+        public int dominantItems;
         public Item dominantItem;
 
-        public void onProximityUpdate() {
-            super.onProximityUpdate();
-            CausticDrill.this.countOre(this.tile);
-            if (CausticDrill.this.returnItem == null) CausticDrill.this.drillWall(tile, rotation);
-            dominantItem = CausticDrill.this.returnItem;
+        @Override
+        public boolean acceptItem(Building source, Item item) {
+            // Extractor is strictly an output organ; never accept items back from cords.
+            return false;
         }
 
+        @Override
+        public void onProximityUpdate() {
+            super.onProximityUpdate();
+            Item previous = dominantItem;
+            CausticDrill.this.countOre(this.tile, rotation);
+            dominantItem = CausticDrill.this.returnItem;
+            dominantItems = CausticDrill.this.returnCount;
+            if (previous != dominantItem) progress = 0f;
+        }
+
+        @Override
         public boolean shouldAmbientSound() {
-            return efficiency > 0.01F && items.total() < itemCapacity;
+            return efficiency > 0.01f && items.total() < itemCapacity && dominantItem != null;
+        }
+
+        @Override
+        public void update() {
+            super.update();
+
+            if (timer(timerDump, dumpTime)) {
+                dump(dominantItem != null && items.has(dominantItem) ? dominantItem : null);
+            }
+
+            if (dominantItem == null || dominantItems <= 0) {
+                lastDrillSpeed = 0f;
+                warmup = Mathf.approachDelta(warmup, 0f, warmupSpeed);
+                return;
+            }
+
+            timeDrilled += warmup * delta();
+            float delay = getDrillTime(dominantItem);
+
+            if (items.total() < itemCapacity && efficiency > 0f && enabled) {
+                float speed = Mathf.lerp(1f, liquidBoostIntensity, optionalEfficiency) * efficiency;
+                lastDrillSpeed = speed * dominantItems * warmup / delay;
+                warmup = Mathf.approachDelta(warmup, speed, warmupSpeed);
+                progress += delta() * dominantItems * speed * warmup;
+
+                if (Mathf.chanceDelta(updateEffectChance * warmup)) {
+                    updateEffect.at(x + Mathf.range(size * 2f), y + Mathf.range(size * 2f));
+                }
+            } else {
+                lastDrillSpeed = 0f;
+                warmup = Mathf.approachDelta(warmup, 0f, warmupSpeed);
+                return;
+            }
+
+            if (progress >= delay && items.total() < itemCapacity) {
+                int amount = (int) (progress / delay);
+                for (int i = 0; i < amount && items.total() < itemCapacity; i++) {
+                    offload(dominantItem);
+                }
+                progress %= delay;
+
+                if (wasVisible && Mathf.chance(drillEffectChance)) {
+                    drillEffect.at(x, y, dominantItem.color);
+                }
+            }
+        }
+
+        @Override
+        public float progress() {
+            return dominantItem == null ? 0f : Mathf.clamp(progress / getDrillTime(dominantItem));
+        }
+
+        @Override
+        public void drawCracks() {
         }
 
         @Override
         public void draw() {
             drawBeat(1f, 1f, 0.25f);
-            Draw.rect(Core.atlas.find(name), x, y);
-            Draw.color();
-
+            Draw.rect(region, x, y);
             Draw.reset();
         }
 
         @Override
-        public void updateBeat() {
-            if (timer(CausticDrill.this.timerDump, 5.0F)) {
-                dump(dominantItem != null && items.has(dominantItem) ? dominantItem : null);
-            }
-            if (items.total() < itemCapacity) {
-                if (Mathf.randomBoolean(0.75f) && dominantItem != null) {
-                    drillEffect.at(x, y, dominantItem.color);
-                    offload(dominantItem);
-                }
-            }
-            super.updateBeat();
+        public byte version() {
+            return 1;
         }
 
         @Override
         public void write(Writes write) {
             super.write(write);
-            write.i((dominantItem != null) ? dominantItem.id : -1);
+            write.i(dominantItem != null ? dominantItem.id : -1);
+            write.f(progress);
+            write.f(warmup);
+            write.f(timeDrilled);
         }
 
         @Override
         public void read(Reads read, byte revision) {
             super.read(read, revision);
             int id = read.i();
-            dominantItem = (id <= -1) ? null : Vars.content.item(id);
+            dominantItem = id <= -1 ? null : Vars.content.item(id);
+            if (revision >= 1) {
+                progress = read.f();
+                warmup = read.f();
+                timeDrilled = read.f();
+            }
         }
     }
 }

@@ -1,10 +1,8 @@
 package classicMod.library.blocks.neoplasiaBlocks;
 
-import arc.Core;
 import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
-import arc.struct.Seq;
-import arc.util.Log;
+import mindustry.content.Liquids;
 import mindustry.entities.*;
 import mindustry.gen.Unit;
 
@@ -14,6 +12,7 @@ public class CausticMine extends NeoplasmBlock {
     public Color explosionColor;
 
     public float damage;
+    public float radius = 60f;
 
     public CausticMine(String name) {
         super(name);
@@ -24,40 +23,41 @@ public class CausticMine extends NeoplasmBlock {
     }
 
     public class CausticMineBuild extends NeoplasmBuilding {
-        Seq<Unit> inRange = new Seq<>();
+        private boolean detonated;
 
         @Override
         public void unitOn(Unit unit) {
-            if (unit.team != this.team) {
-                triggered();
+            if (detonated || dead || unit == null || unit.team == this.team) return;
+            detonated = true;
+            triggered();
 
-                while (Units.closestEnemy(team, x, y, 60f, u -> !inRange.contains(u)) != null) {
-                    inRange.add(Units.closestEnemy(team, x, y, 60f, u -> !inRange.contains(u)));
+            Units.nearbyEnemies(team, x - radius, y - radius, radius * 2f, radius * 2f, u -> {
+                if (u != null && u.isValid() && u.hittable() && u.within(this, radius)) {
+                    u.damage(damage);
                 }
+            });
 
-                for (var uni : inRange){
-                    uni.damage(damage);
-                }
-
-                damage(health);
+            if (tile != null) {
+                Puddles.deposit(tile, Liquids.neoplasm, 40f);
             }
+
+            kill();
         }
 
         @Override
-        public void drawCracks(){
-            //no
+        public void drawCracks() {
         }
 
         public void triggered() {
-            if (explosionEffect != null) explosionEffect.at(this.x, this.y, (explosionColor != null) ? explosionColor : Color.white);
+            if (explosionEffect != null) {
+                explosionEffect.at(this.x, this.y, explosionColor != null ? explosionColor : Color.white);
+            }
         }
 
         @Override
         public void draw() {
             drawBeat(1f, 1f, 0.25f);
-            Draw.rect(Core.atlas.find(name), x, y);
-            Draw.color();
-
+            Draw.rect(region, x, y);
             Draw.reset();
         }
     }

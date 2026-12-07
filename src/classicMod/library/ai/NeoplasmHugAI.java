@@ -35,7 +35,7 @@ public class NeoplasmHugAI extends HugAI {
     @Override
     public void pathfind(int pathTarget) {
         deathMemory.unit(unit);
-        if (!deathMemory.applyDodgePathfind(pathTarget)) {
+        if (!deathMemory.applyStrategicPathfind(pathTarget, false)) {
             super.pathfind(pathTarget);
         }
     }
@@ -88,7 +88,11 @@ public class NeoplasmHugAI extends HugAI {
                 destination = world.tile(target.tileX(), target.tileY());
             }
 
-            boolean diverted = destination != null && deathMemory.avoidNearbyDanger(destination);
+            float hugDist = (unit.hitSize + (target instanceof Sized sized ? sized.hitSize() : 1f)) * 0.75f;
+            boolean diverted = destination != null && (
+                    deathMemory.applyStrategicTarget(destination, hugDist, unit.type.flowfieldPathType)
+                            || deathMemory.avoidNearbyDanger(destination)
+            );
 
             if (!diverted) {
                 if (unit.within(target, (unit.hitSize + (target instanceof Sized sized ? sized.hitSize() : 1f)) * 0.5f)) {
