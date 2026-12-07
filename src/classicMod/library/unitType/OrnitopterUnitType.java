@@ -21,7 +21,7 @@ public class OrnitopterUnitType extends NeoplasmUnitType {
     public final Seq<WingBlade> blades = new Seq<>();
     public float bladeDeathMoveSlowdown = 0.01f, fallDriftScl = 60f;
     public float fallSmokeX = 0f, fallSmokeY = 0f, fallSmokeChance = 0.1f;
-    public TextureRegion healthCellRegion, tuskRegion;
+    public TextureRegion healthCellRegion, tuskRegion, tuskOutlineRegion, healthOutlineRegion;
 
     public OrnitopterUnitType(String name) {
         super(name);
@@ -41,13 +41,14 @@ public class OrnitopterUnitType extends NeoplasmUnitType {
 
     @Override
     public void update(Unit unit) {
+        super.update(unit);
         OrnitopterUnitType type = (OrnitopterUnitType) unit.type;
         float rX = unit.x + Angles.trnsx(unit.rotation - 90, type.fallSmokeX, type.fallSmokeY);
         float rY = unit.y + Angles.trnsy(unit.rotation - 90, type.fallSmokeX, type.fallSmokeY);
 
         blades.each(wingBlade -> wingBlade.update(unit));
         // When dying
-        if (unit.dead || health <= 0) {
+        if (unit.dead || unit.health <= 0f) {
             if (Mathf.chanceDelta(type.fallSmokeChance)) {
                 Fx.fallSmoke.at(rX, rY);
                 Fx.burning.at(rX, rY);
@@ -93,7 +94,9 @@ public class OrnitopterUnitType extends NeoplasmUnitType {
     public void load() {
         super.load();
         tuskRegion = Core.atlas.find(name + "-tusk");
+        tuskOutlineRegion = Core.atlas.find(name + "-tusk-outline");
         healthCellRegion = Core.atlas.find(name + "-health");
+        healthOutlineRegion = Core.atlas.find(name + "-health-outline");
         for (WingBlade blade : blades()){
             blade.load();
         }
@@ -120,7 +123,9 @@ public class OrnitopterUnitType extends NeoplasmUnitType {
 
     public void drawTusk(Unit unit) {
         applyColor(unit);
-        Draw.rect(Core.atlas.find(name + "-tusk-outline"), unit.x, unit.y, unit.rotation - 90.0F);
+        if (tuskOutlineRegion != null && tuskOutlineRegion.found()) {
+            Draw.rect(tuskOutlineRegion, unit.x, unit.y, unit.rotation - 90.0F);
+        }
         Draw.rect(tuskRegion, unit.x, unit.y, unit.rotation - 90.0F);
         Draw.reset();
     }
@@ -133,7 +138,9 @@ public class OrnitopterUnitType extends NeoplasmUnitType {
     public void drawHealthCell(Unit unit){
         applyColor(unit);
         Draw.color(cellColor(unit, Color.white));
-        Draw.rect(Core.atlas.find(name + "-health-outline"), unit.x, unit.y, unit.rotation - 90.0F);
+        if (healthOutlineRegion != null && healthOutlineRegion.found()) {
+            Draw.rect(healthOutlineRegion, unit.x, unit.y, unit.rotation - 90.0F);
+        }
         Draw.rect(healthCellRegion, unit.x, unit.y, unit.rotation - 90.0F);
         Draw.reset();
     }

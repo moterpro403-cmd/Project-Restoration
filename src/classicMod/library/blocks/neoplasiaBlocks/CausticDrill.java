@@ -1,6 +1,5 @@
 package classicMod.library.blocks.neoplasiaBlocks;
 
-import arc.Core;
 import arc.graphics.g2d.Draw;
 import arc.math.Mathf;
 import arc.struct.*;
@@ -10,10 +9,11 @@ import mindustry.Vars;
 import mindustry.content.Fx;
 import mindustry.entities.Effect;
 import mindustry.game.Team;
+import mindustry.gen.Building;
 import mindustry.type.Item;
 import mindustry.world.Tile;
 
-import java.util.Iterator;
+import static classicMod.content.RVars.CordCanDrill;
 
 public class CausticDrill extends NeoplasmBlock {
 
@@ -32,15 +32,15 @@ public class CausticDrill extends NeoplasmBlock {
         hasItems = true;
     }
 
+    @Override
     public boolean canPlaceOn(Tile tile, Team team, int rotation) {
-
         for (int r = 0; r < 4; r++) {
             for (int i = 0; i < this.size; ++i) {
                 this.nearbySide(tile.x, tile.y, Mathf.mod(rotation + r, 4), i, Tmp.p1);
                 Tile other = Vars.world.tile(Tmp.p1.x, Tmp.p1.y);
                 if (other != null && other.solid()) {
                     Item drop = other.wallDrop();
-                    if (drop != null) {
+                    if (drop != null && CordCanDrill.contains(drop)) {
                         return true;
                     }
                 }
@@ -48,28 +48,19 @@ public class CausticDrill extends NeoplasmBlock {
         }
 
         if (this.isMultiblock()) {
-            Iterator var4 = tile.getLinkedTilesAs(this, tempTiles).iterator();
-
-            Tile other;
-            do {
-                if (!var4.hasNext()) {
-                    return false;
-                }
-
-                other = (Tile)var4.next();
-            } while(!this.canMine(other));
-
-            return true;
+            for (Tile other : tile.getLinkedTilesAs(this, tempTiles)) {
+                if (this.canMine(other)) return true;
+            }
+            return false;
         } else {
             return this.canMine(tile);
         }
     }
 
-
     public boolean canMine(Tile tile) {
         if (tile != null && !tile.block().isStatic()) {
             Item drops = tile.drop();
-            return drops != null;
+            return drops != null && CordCanDrill.contains(drops);
         } else {
             return false;
         }
@@ -79,15 +70,16 @@ public class CausticDrill extends NeoplasmBlock {
         return tile.drop();
     }
 
-    protected void drillWall(Tile tile, int rotation){
+    protected void drillWall(Tile tile, int rotation) {
         for (int r = 0; r < 4; r++) {
             for (int i = 0; i < this.size; ++i) {
                 this.nearbySide(tile.x, tile.y, Mathf.mod(rotation + r, 4), i, Tmp.p1);
                 Tile other = Vars.world.tile(Tmp.p1.x, Tmp.p1.y);
                 if (other != null && other.solid()) {
                     Item drop = other.wallDrop();
-                    if (drop != null) {
+                    if (drop != null && CordCanDrill.contains(drop)) {
                         returnItem = drop;
+                        return;
                     }
                 }
             }
@@ -99,19 +91,13 @@ public class CausticDrill extends NeoplasmBlock {
         returnCount = 0;
         oreCount.clear();
         itemArray.clear();
-        Iterator<Tile> var2 = tile.getLinkedTilesAs(this, tempTiles).iterator();
-
-        while(var2.hasNext()) {
-            Tile other = var2.next();
+        for (Tile other : tile.getLinkedTilesAs(this, tempTiles)) {
             if (canMine(other)) {
                 oreCount.increment(getDrop(other), 0, 1);
             }
         }
 
-        ObjectIntMap.Keys<Item> var4 = oreCount.keys().iterator();
-
-        while(var4.hasNext()) {
-            Item item = (Item)var4.next();
+        for (Item item : oreCount.keys()) {
             itemArray.add(item);
         }
 
@@ -125,8 +111,8 @@ public class CausticDrill extends NeoplasmBlock {
             }
         });
         if (itemArray.size != 0) {
-            returnItem = (Item)itemArray.peek();
-            returnCount = oreCount.get((Item)itemArray.peek(), 0);
+            returnItem = itemArray.peek();
+            returnCount = oreCount.get(itemArray.peek(), 0);
         }
     }
 
@@ -134,14 +120,31 @@ public class CausticDrill extends NeoplasmBlock {
 
         public Item dominantItem;
 
-        public void onProximityUpdate() {
-            super.onProximityUpdate();
+        private void refreshDominantItem() {
+            if (this.tile == null) return;
             CausticDrill.this.countOre(this.tile);
             if (CausticDrill.this.returnItem == null) CausticDrill.this.drillWall(tile, rotation);
             dominantItem = CausticDrill.this.returnItem;
-            //this.dominantItems = Drill.this.returnCount;
         }
 
+        @Override
+        public void created() {
+            super.created();
+            refreshDominantItem();
+        }
+
+        @Override
+        public void onProximityUpdate() {
+            super.onProximityUpdate();
+            refreshDominantItem();
+        }
+
+        @Override
+        public boolean acceptItem(Building source, Item item) {
+            return false;
+        }
+
+        @Override
         public boolean shouldAmbientSound() {
             return efficiency > 0.01F && items.total() < itemCapacity;
         }
@@ -149,16 +152,15 @@ public class CausticDrill extends NeoplasmBlock {
         @Override
         public void draw() {
             drawBeat(1f, 1f, 0.25f);
-            Draw.rect(Core.atlas.find(name), x, y);
-            Draw.color();
-
+            Draw.rect(region, x, y);
             Draw.reset();
         }
 
         @Override
         public void updateBeat() {
-            if (timer(CausticDrill.this.timerDump, 5.0F)) {
-                dump(dominantItem != null && items.has(dominantItem) ? dominantItem : null);
+            if (dominantItem == null) refreshDominantItem();
+            if (dominantItem != null && items.has(dominantItem)) {
+                dump(dominantItem);
             }
             if (items.total() < itemCapacity) {
                 if (Mathf.randomBoolean(0.75f) && dominantItem != null) {

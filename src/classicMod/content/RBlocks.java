@@ -522,16 +522,19 @@ heatReactor, //Heat Producers - Erekir - Prototype [v7-dev]
         }};
 
         //Projectors
-                        barrierProjector = new ForceProjector("barrier-projector"){{
+        barrierProjector = new DirectionalForceProjectorLegacy("barrier-projector"){{
             requirements(Category.effect, with(Items.tungsten, 100, Items.silicon, 125));
             size = 3;
-            radius = 50f;
+            width = 50f;
+            length = 36;
             shieldHealth = 2000f;
             cooldownNormal = 3f;
             cooldownBrokenBase = 0.35f;
             envEnabled |= Env.space;
+
             consumePower(4f);
         }
+
             @Override
             public TextureRegion[] icons() {
                 return new TextureRegion[]{region, Core.atlas.find(name + "-team-sharded")};

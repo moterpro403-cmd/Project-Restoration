@@ -1,49 +1,42 @@
 package classicMod.library.ui.menu;
 
-import arc.Core;
-import arc.graphics.Color;
-import arc.graphics.g2d.*;
-import arc.graphics.gl.FrameBuffer;
-import arc.math.geom.Vec3;
-import arc.scene.ui.Image;
+import arc.graphics.Texture;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.TextureRegion;
 import arc.struct.*;
-import arc.util.Timer;
 
 import static arc.Core.*;
-import static classicMod.library.ui.UIExtended.fdelta;
-import static mindustry.Vars.*;
 
+/**
+ * Static menu image background.
+ * Draws the source texture directly and tracks loaded file textures so
+ * replaced images can be disposed cleanly on desktop and Android.
+ */
 public class StaticImageBackground extends MenuBackground {
-
-    public static FrameBuffer menuBuffer;
-    public TextureRegion frame = new TextureRegion();
-    public Image menuBG = new Image(frame);
     public ObjectMap<String, TextureRegion> imageData = new ObjectMap<>();
     public Seq<String> image = new Seq<>();
+    public Seq<Texture> ownedTextures = new Seq<>();
+
+    public void disposeImages() {
+        for (Texture texture : ownedTextures) {
+            if (texture != null) {
+                texture.dispose();
+            }
+        }
+        ownedTextures.clear();
+    }
 
     @Override
     public void render() {
-        int size = Math.max(graphics.getWidth(), graphics.getHeight());
+        if (image.isEmpty()) return;
 
-        if (menuBuffer == null) {
-            menuBuffer = new FrameBuffer(size, size);
-        }
+        int selected = Math.max(0, Math.min(settings.getInt("staticimage"), image.size - 1));
+        TextureRegion region = imageData.get(image.get(selected));
+        if (region == null) return;
 
-        menuBuffer.begin(Color.clear);
-
-        menuBG.setFillParent(true);
-
-        int select = (settings.getInt("staticimage") >= image.size) ? settings.getInt("staticimage") - 1 : settings.getInt("staticimage");
-        frame.set(imageData.get(image.get(select)));
-        menuBG.getRegion().set(frame);
-
-        Draw.flush();
-
-        Draw.rect(frame, (float) graphics.getWidth() / 2, (float) graphics.getHeight() / 2, graphics.getWidth(), graphics.getHeight());
-
-        menuBuffer.end();
-        TextureRegion buffer = Draw.wrap(menuBuffer.getTexture());
-        buffer.flip(false, true);
-        Draw.rect(buffer, (float) graphics.getWidth() / 2, (float) graphics.getHeight() / 2, graphics.getWidth(), graphics.getHeight());
+        Draw.color();
+        Draw.rect(region, graphics.getWidth() / 2f, graphics.getHeight() / 2f,
+                graphics.getWidth(), graphics.getHeight());
+        Draw.color();
     }
 }

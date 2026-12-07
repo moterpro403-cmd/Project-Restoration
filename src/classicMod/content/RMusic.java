@@ -34,15 +34,16 @@ public class RMusic {
         }
     }
 
-    public static Music loadMusic(String musicName, Seq<Music> to){
+    public static Music loadMusic(String musicName, @Nullable Seq<Music> to){
         var music = tree.loadMusic(musicName);
-        to.add(music);
+        if(to != null && music != null) to.add(music);
         return music;
     }
 
     public static void load() {
+        if (tree == null) return;
         seq = loadMusic("seq", ostMusic);
-        day4 = loadMusic("day4", control.sound.ambientMusic);
+        day4 = loadMusic("day4", (control != null && control.sound != null) ? control.sound.ambientMusic : null);
         credits = loadMusic("credits", ostMusic);
         bleepsgalore = loadMusic("bleepsgalore", ostMusic);
         aprilmenu = loadMusic("aprilmenu", ostMusic);

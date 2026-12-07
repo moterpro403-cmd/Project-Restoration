@@ -19,7 +19,7 @@ import classicMod.library.ui.dialog.*;
 import classicMod.library.ui.menu.*;
 import classicMod.library.unitType.unit.JumpingUnit;
 import mindustry.Vars;
-import mindustry.ai.types.CommandAI;
+import mindustry.ai.types.*;
 import mindustry.game.EventType;
 import mindustry.game.EventType.ClientLoadEvent;
 import mindustry.gen.*;
@@ -52,7 +52,7 @@ public class ClassicMod extends Mod {
     public static final String BuildVer = "16";
     /** Mod's internal name **/
     public static String internalMod = "restored-mind";
-    public static LoadedMod resMod = mods.locateMod(internalMod);
+    public static LoadedMod resMod = mods != null ? mods.locateMod(internalMod) : null;
     /** Mindustry's Contributors taken from internal **/
     public static Seq<String> contributors = new Seq<>();
     SettingsMenuDialog.SettingsTable restorationSettings;
@@ -168,11 +168,18 @@ public class ClassicMod extends Mod {
     }
 
     public String pathFile() {
-        return resMod.file.path();
+        return resMod != null && resMod.file != null ? resMod.file.path() : "";
     }
 
     public void getContributors() {
-        contributors = Seq.with(Core.files.internal("contributors").readString("UTF-8").split("\n"));
+        Fi source = Core.files.internal("contributors");
+        if (!source.exists()) source = Core.files.internal("Credits.txt");
+        if (source.exists()) {
+            contributors = Seq.with(source.readString("UTF-8").split("\\R"));
+        } else {
+            contributors = Seq.with("Project: Restoration");
+            Log.warn("Project: Restoration contributor list is missing; using fallback.");
+        }
     }
 
     public static Func<String, String> getModBundle = value -> bundle.get("mod." + value);
@@ -180,6 +187,7 @@ public class ClassicMod extends Mod {
     public static Func<String, String> getStatBundle = value -> bundle.get("stat." + value);
 
     public static void rebuildStaticImage(StaticImageBackground staticImageBackground) {
+        staticImageBackground.disposeImages();
         staticImageBackground.image.clear();
         staticImageBackground.imageData.clear();
 
@@ -187,6 +195,7 @@ public class ClassicMod extends Mod {
         dataDirectory.child("prjRes-background").walk(fi -> {
             staticImageBackground.image.add(fi.nameWithoutExtension());
             Texture image = new Texture(fi);
+            staticImageBackground.ownedTextures.add(image);
             staticImageBackground.imageData.put(fi.nameWithoutExtension(), new TextureRegion(image));
         });
         rebuildManager();
@@ -194,9 +203,13 @@ public class ClassicMod extends Mod {
     }
 
     public void loadStaticImage() throws IOException {
+        if (resMod == null && mods != null) resMod = mods.locateMod(internalMod);
+        if (resMod == null || resMod.file == null || !resMod.file.exists()) return;
         var dest = dataDirectory + "/";
         ZipFi zip = new ZipFi(Fi.get(resMod.file.absolutePath()));
-        zip.child("prjRes-background").walk(fi -> {
+        Fi bgDir = zip.child("prjRes-background");
+        if (!bgDir.exists()) return;
+        bgDir.walk(fi -> {
             Fi newDir = new Fi(dest + "/" + fi.path());
             if (fi.isDirectory()) {
                 newDir.mkdirs();
@@ -431,8 +444,8 @@ public class ClassicMod extends Mod {
     }
 
     public void registerConstructors() {
-        int jumperID = EntityMapping.register("jumper", JumpingUnit::new);
-        Log.info("registered jumper: " + jumperID);
+        JumpingUnit.classId = EntityMapping.register("jumper", JumpingUnit::new);
+        Log.info("registered jumper: " + JumpingUnit.classId);
     }
 
     @Override
@@ -456,11 +469,23 @@ public class ClassicMod extends Mod {
 
         RMusic.load();
 
-        for (UnitType a : content.units()) {
-            if (a.controller instanceof CommandAI) {
-                if (a.flying) a.controller = u -> new ReplacementFlyingAI();
-                if (!a.flying) a.controller = u -> new ReplacementGroundAI();
+        // Wrap standard AI for classic command center rally behavior while keeping
+        // custom mod and Neoplasm AI controllers untouched.
+        Events.on(EventType.ContentInitEvent.class, event -> {
+            for (UnitType type : content.units()) {
+                if (type.controller == null) continue;
+
+                var originalController = type.controller;
+                type.controller = unit -> {
+                    var controller = originalController.get(unit);
+                    if (!unit.team.isAI()) return controller;
+                    if (controller instanceof NeoplasmAIController) return controller;
+
+                    if (controller instanceof FlyingAI) return new ReplacementFlyingAI();
+                    if (controller instanceof GroundAI) return new ReplacementGroundAI();
+                    return controller;
+                };
             }
-        }
+        });
     }
 }

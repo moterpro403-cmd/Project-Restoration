@@ -1,0 +1,250 @@
+package classicMod.library.blocks.legacyBlocks;
+
+import arc.Core;
+import arc.func.*;
+import arc.graphics.*;
+import arc.graphics.g2d.*;
+import arc.math.*;
+import arc.math.geom.*;
+import arc.util.*;
+
+import mindustry.content.*;
+import mindustry.entities.*;
+import mindustry.gen.*;
+import mindustry.graphics.*;
+import mindustry.ui.*;
+import mindustry.world.*;
+import mindustry.world.meta.*;
+
+import static mindustry.Vars.*;
+
+/**
+ * Restored legacy DirectionalForceProjector from Mindustry v7-dev for 1:1
+ * Barrier Projector parity on Mindustry v160.7, with shield cooldown enabled.
+ */
+public class DirectionalForceProjectorLegacy extends Block {
+    protected static final Vec2 intersectOut = new Vec2(), p1 = new Vec2(), p2 = new Vec2();
+    protected static DirectionalForceProjectorBuild paramEntity;
+    protected static Effect paramEffect;
+    protected static final Cons<Bullet> dirShieldConsumer = b -> {
+        if (b.team != paramEntity.team && b.type.absorbable) {
+            float deltaAdd = 1.1f;
+
+            if (Intersector.intersectSegments(b.x, b.y,
+                    b.x + b.vel.x * (Time.delta + deltaAdd),
+                    b.y + b.vel.y * (Time.delta + deltaAdd), p1.x, p1.y, p2.x, p2.y, intersectOut)) {
+                b.set(intersectOut);
+                b.absorb();
+                paramEffect.at(b);
+                paramEntity.hit = 1f;
+                paramEntity.buildup += b.damage();
+            }
+        }
+    };
+
+    public float width = 30f;
+    public float shieldHealth = 3000f;
+    public float cooldownNormal = 1.75f;
+    public float cooldownLiquid = 1.5f;
+    public float cooldownBrokenBase = 0.35f;
+
+    public Effect absorbEffect = Fx.absorb;
+    public Effect shieldBreakEffect = Fx.shieldBreak;
+    public TextureRegion topRegion;
+
+    public float length = 40f;
+    public float padSize = 40f;
+
+    public DirectionalForceProjectorLegacy(String name) {
+        super(name);
+
+        rotate = true;
+        rotateDraw = false;
+
+        update = true;
+        solid = true;
+        group = BlockGroup.projectors;
+        envEnabled |= Env.space;
+        ambientSound = Sounds.loopShield;
+        ambientSoundVolume = 0.08f;
+    }
+
+    @Override
+    public void load() {
+        super.load();
+        topRegion = Core.atlas.find(name + "-top");
+    }
+
+    @Override
+    public void init() {
+        updateClipRadius(width + 3f);
+
+        super.init();
+
+        if (length < 0) {
+            length = size * tilesize / 2f;
+        }
+    }
+
+    @Override
+    public void setBars() {
+        super.setBars();
+        addBar("shield", (DirectionalForceProjectorBuild entity) -> new Bar(
+                "stat.shieldhealth",
+                Pal.accent,
+                () -> entity.broken ? 0f : 1f - entity.buildup / shieldHealth
+        ).blink(Color.white));
+    }
+
+    @Override
+    public boolean outputsItems() {
+        return false;
+    }
+
+    @Override
+    public void setStats() {
+        super.setStats();
+        stats.add(Stat.shieldHealth, shieldHealth, StatUnit.none);
+        stats.add(Stat.cooldownTime, (int) (shieldHealth / cooldownBrokenBase / 60f), StatUnit.seconds);
+    }
+
+    @Override
+    public void drawPlace(int x, int y, int rotation, boolean valid) {
+        drawPotentialLinks(x, y);
+
+        x *= tilesize;
+        y *= tilesize;
+
+        Tmp.v1.set(length - size / 2f, (width + size / 2f)).rotate(rotation * 90).add(x, y);
+        Tmp.v2.set(length - size / 2f, -(width + size / 2f)).rotate(rotation * 90).add(x, y);
+
+        Drawf.dashLine(Color.lightGray, x, y, Tmp.v1.x, Tmp.v1.y);
+        Drawf.dashLine(Color.lightGray, x, y, Tmp.v2.x, Tmp.v2.y);
+        Drawf.dashLine(Pal.accent, Tmp.v1.x, Tmp.v1.y, Tmp.v2.x, Tmp.v2.y);
+    }
+
+    public class DirectionalForceProjectorBuild extends Building {
+        public boolean broken = true;
+        public float buildup, hit, warmup, shieldRadius;
+
+        @Override
+        public boolean shouldAmbientSound() {
+            return !broken && shieldRadius > 1f;
+        }
+
+        @Override
+        public void pickedUp() {
+            super.pickedUp();
+            shieldRadius = warmup = 0f;
+        }
+
+        @Override
+        public void updateTile() {
+            shieldRadius = Mathf.lerpDelta(shieldRadius, broken ? 0f : warmup * width, 0.05f);
+
+            if (Mathf.chanceDelta(buildup / shieldHealth * 0.1f)) {
+                Fx.reactorsmoke.at(x + Mathf.range(tilesize / 2f), y + Mathf.range(tilesize / 2f));
+            }
+
+            warmup = Mathf.lerpDelta(warmup, efficiency, 0.1f);
+
+            if (buildup > 0f) {
+                float scale = !broken ? cooldownNormal : cooldownBrokenBase;
+                buildup = Math.max(0f, buildup - delta() * scale);
+            }
+
+            if (broken && buildup <= 0f) {
+                broken = false;
+            }
+
+            if (buildup >= shieldHealth && !broken) {
+                broken = true;
+                buildup = shieldHealth;
+                shieldBreakEffect.at(x, y, shieldRadius, team.color);
+            }
+
+            if (hit > 0f) {
+                hit -= 1f / 5f * Time.delta;
+            }
+
+            deflectBullets();
+        }
+
+        public void deflectBullets() {
+            if (shieldRadius > 0f && !broken) {
+                paramEntity = this;
+                paramEffect = absorbEffect;
+
+                p1.set(length, shieldRadius).rotate(rotdeg());
+                p2.set(length, -shieldRadius).rotate(rotdeg());
+
+                Tmp.r1.set(p2.x, p2.y, p1.x - p2.x, p1.y - p2.y).normalize().grow(padSize);
+
+                p1.add(x, y);
+                p2.add(x, y);
+
+                Groups.bullet.intersect(x + Tmp.r1.x, y + Tmp.r1.y, Tmp.r1.width, Tmp.r1.height, dirShieldConsumer);
+            }
+        }
+
+        @Override
+        public void draw() {
+            super.draw();
+
+            if (buildup > 0f && topRegion != null && topRegion.found()) {
+                Draw.alpha(buildup / shieldHealth * 0.75f);
+                Draw.z(Layer.blockAdditive);
+                Draw.blend(Blending.additive);
+                Draw.rect(topRegion, x, y);
+                Draw.blend();
+                Draw.z(Layer.block);
+                Draw.reset();
+            }
+
+            drawShield();
+        }
+
+        public void drawShield() {
+            if (!broken && shieldRadius > 0f) {
+                float rot = rotdeg();
+
+                p1.set(length, shieldRadius).rotate(rot).add(this);
+                p2.set(length, -shieldRadius).rotate(rot).add(this);
+                float halfWidth = 4f;
+                Tmp.r1.set(p2.x, p2.y, p1.x - p2.x, p1.y - p2.y).normalize().grow(halfWidth);
+
+                Draw.z(Layer.shields);
+                Draw.color(team.color, Color.white, Mathf.clamp(hit));
+
+                if (renderer.animateShields) {
+                    Fill.rect(Tmp.r1);
+
+                    Tmp.v1.set(length - halfWidth / 2f, (shieldRadius + halfWidth / 2f)).rotate(rot).add(this);
+                    Tmp.v2.set(length - halfWidth / 2f, -(shieldRadius + halfWidth / 2f)).rotate(rot).add(this);
+
+                    Lines.stroke(3f);
+                    Lines.line(x, y, Tmp.v1.x, Tmp.v1.y);
+                    Lines.line(x, y, Tmp.v2.x, Tmp.v2.y);
+
+                    Draw.z(Layer.shields);
+
+                    for (int i : Mathf.signs) {
+                        Tmp.v1.set(length - halfWidth / 2f, (shieldRadius + halfWidth / 2f) * i).rotate(rot).add(this);
+                        Tmp.v3.set(length + halfWidth / 2f, (shieldRadius + halfWidth / 2f) * i).rotate(rot).add(this);
+                        Tmp.v2.set(length, (shieldRadius + halfWidth) * i).rotate(rot).add(this);
+                        Fill.tri(Tmp.v1.x, Tmp.v1.y, Tmp.v2.x, Tmp.v2.y, Tmp.v3.x, Tmp.v3.y);
+                    }
+                } else {
+                    Lines.stroke(1.5f);
+                    Draw.alpha(0.09f + Mathf.clamp(0.08f * hit));
+                    Fill.rect(Tmp.r1);
+                    Draw.alpha(1f);
+                    Lines.rect(Tmp.r1);
+                    Draw.reset();
+                }
+
+                Draw.reset();
+            }
+        }
+    }
+}

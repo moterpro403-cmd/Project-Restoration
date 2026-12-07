@@ -1,6 +1,5 @@
 package classicMod.library.ai;
 
-import arc.math.geom.Geometry;
 import arc.struct.Seq;
 import arc.util.*;
 import classicMod.content.RUnitTypes;
@@ -15,86 +14,118 @@ import static arc.util.Time.delta;
 
 public class HelperBlobAI extends NeoplasmAIController {
 
-    int stage;
+    int stage = 2;
     float timer = 0;
+    @Nullable
+    Tile landingTile;
 
     Seq<Unit> queue = new Seq<>();
 
-    @Override
-    public void updateUnit() {
-        stage = 0;
-        if(unit instanceof PayloadUnit payloadUnit){
-            for (var payload : payloadUnit.payloads()){
-                if (payload instanceof UnitPayload unitPayload) {
-                    if (unitPayload.content() == RUnitTypes.blob) stage = 1;
-                }
+    private boolean carryingBlob(PayloadUnit payloadUnit) {
+        for (var payload : payloadUnit.payloads()) {
+            if (payload instanceof UnitPayload unitPayload && unitPayload.content() == RUnitTypes.blob) {
+                return true;
             }
         }
-        if (stage == 0) stage = 2;
+        return false;
+    }
+
+    @Override
+    public void updateUnit() {
+        if (unit instanceof PayloadUnit payloadUnit) {
+            boolean hasBlob = carryingBlob(payloadUnit);
+            if (!hasBlob) {
+                stage = 2;
+                landingTile = null;
+            } else if (stage == 0 || stage == 2) {
+                stage = 1;
+            }
+        }
         super.updateUnit();
     }
 
     @Nullable
     public Tile getEmptyLand(int range) {
+        int maxRadius = Math.min(Math.max(range, 1), 18);
+        int cx = unit.tileX();
+        int cy = unit.tileY();
 
-        int r = (range % 2 == 1) ? range + 1 : range;
-        int mid = r/2;
-        Seq<Tile> avaliableLand = new Seq<>();
-
-        for (int y = -mid; y < r; y++){
-            for (int x = -mid; x < r; x++){
-                Tile tile = Vars.world.tile(unit.tileX() + x, unit.tileY() + y);
-                if (
-                        tile != null
-                        && tile.block() == Blocks.air
-                        && tile.floor() != null
-                        && !tile.floor().isLiquid
-                ) avaliableLand.add(tile);
+        for (int r = 0; r <= maxRadius; r++) {
+            Tile best = null;
+            float bestDst2 = Float.MAX_VALUE;
+            for (int dy = -r; dy <= r; dy++) {
+                for (int dx = -r; dx <= r; dx++) {
+                    if (Math.abs(dx) != r && Math.abs(dy) != r) continue;
+                    Tile tile = Vars.world.tile(cx + dx, cy + dy);
+                    if (tile != null
+                            && tile.block() == Blocks.air
+                            && tile.floor() != null
+                            && !tile.floor().isLiquid
+                            && !tile.floor().isDeep()) {
+                        float dst2 = unit.dst2(tile.worldx(), tile.worldy());
+                        if (dst2 < bestDst2) {
+                            bestDst2 = dst2;
+                            best = tile;
+                        }
+                    }
+                }
             }
+            if (best != null) return best;
         }
-
-        if (avaliableLand.size <= 0) return null;
-        return Geometry.findClosest(this.unit.x, this.unit.y, avaliableLand);
+        return null;
     }
 
     @Override
     public void updateMovement() {
-        Unit blob = Units.closest(unit.team, unit.x, unit.y, u -> u.controller() instanceof SteamHugAI hug && hug.stucked);
-        Tile targetTile = getClosestVent(true);
-        if(unit instanceof PayloadUnit payloadUnit && timer <= 0) {
-            int range = 160;
-            if (stage == 2 && blob != null){
-                unit.movePref(vec.trns(this.unit.angleTo(blob.x(), blob.y()), this.unit.speed()));
-                if (unit.within(blob, unit.hitSize)) {
-                    payloadUnit.pickup(blob);
-                }
-            }
-            if (stage == 1 && targetTile != null){
+        if (timer > 0f) {
+            timer -= delta;
+            super.updateMovement();
+            return;
+        }
 
-                if (!unit.within(targetTile, range)) unit.movePref(vec.trns(this.unit.angleTo(targetTile.worldx(), targetTile.worldy()), this.unit.speed()));
-                else stage = 3;
-                //if (unit.within(vent, unit.hitSize)) payloadUnit.pickup(vent);
-            }
-            if (stage == 3 && payloadUnit.payloads.size > 0 && payloadUnit.payloads.first() instanceof UnitPayload blobPayload){
-                if (unit.tileOn() != null
-                        && unit.tileOn().block() == Blocks.air
-                        && !unit.tileOn().floor().isLiquid
-                ){
+        if (unit instanceof PayloadUnit payloadUnit) {
+            int dropRange = 160;
+            if (stage == 2) {
+                Unit blob = Units.closest(unit.team, unit.x, unit.y, u -> u.controller() instanceof SteamHugAI hug && hug.stucked);
+                if (blob != null) {
+                    unit.movePref(vec.trns(this.unit.angleTo(blob.x(), blob.y()), this.unit.speed()));
+                    if (unit.within(blob, unit.hitSize)) {
+                        payloadUnit.pickup(blob);
+                    }
+                }
+            } else if (stage == 1) {
+                Tile targetTile = getClosestVent(true);
+                if (targetTile != null) {
+                    if (!unit.within(targetTile, dropRange)) {
+                        unit.movePref(vec.trns(this.unit.angleTo(targetTile.worldx(), targetTile.worldy()), this.unit.speed()));
+                    } else {
+                        stage = 3;
+                    }
+                }
+            } else if (stage == 3 && payloadUnit.payloads.size > 0 && payloadUnit.payloads.first() instanceof UnitPayload) {
+                Tile on = unit.tileOn();
+                if (on != null
+                        && on.block() == Blocks.air
+                        && on.floor() != null
+                        && !on.floor().isLiquid
+                        && !on.floor().isDeep()) {
                     payloadUnit.dropLastPayload();
                     timer = 10f;
+                    stage = 2;
+                    landingTile = null;
                 } else {
-                    targetTile = getEmptyLand(range);
-                    if (targetTile != null) stage = 4;
+                    landingTile = getEmptyLand(16);
+                    if (landingTile != null) stage = 4;
+                }
+            } else if (stage == 4) {
+                if (landingTile == null || landingTile.block() != Blocks.air) {
+                    stage = 3;
+                } else if (!unit.within(landingTile, unit.hitSize)) {
+                    unit.movePref(vec.trns(this.unit.angleTo(landingTile.worldx(), landingTile.worldy()), this.unit.speed()));
+                } else {
+                    stage = 3;
                 }
             }
-            if (stage == 4 && targetTile != null){
-                if (!unit.within(targetTile, unit.hitSize)) unit.movePref(vec.trns(this.unit.angleTo(targetTile.worldx(), targetTile.worldy()), this.unit.speed()));
-                else stage = 3;
-                //if (unit.within(vent, unit.hitSize)) payloadUnit.pickup(vent);
-            }
-            //payloadUnit.addPayload(new UnitPayload(blobNear));
-        } else {
-            timer -= delta;
         }
         super.updateMovement();
     }

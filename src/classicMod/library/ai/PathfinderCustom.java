@@ -16,6 +16,7 @@ import classicMod.library.DirectionalGenerator;
 import classicMod.library.blocks.neoplasiaBlocks.CausticHeart;
 import mindustry.Vars;
 import mindustry.ai.Pathfinder;
+import mindustry.content.Blocks;
 import mindustry.core.World;
 import mindustry.game.*;
 import mindustry.gen.*;
@@ -25,6 +26,7 @@ import mindustry.world.blocks.storage.CoreBlock;
 import mindustry.world.meta.*;
 
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Iterator;
 
 import static classicMod.content.RVars.pathfinderCustom;
@@ -78,7 +80,7 @@ public class PathfinderCustom implements Runnable {
 
             //neoplasm veins
             (team, tile) ->
-                    (PathTile.deep(tile) || (PathTile.team(tile) == 0 && PathTile.solid(tile))) ? impassable : 1 +
+                    (PathTile.deep(tile) || PathTile.liquid(tile) || (PathTile.team(tile) == 0 && PathTile.solid(tile))) ? impassable : 1 +
                             (PathTile.health(tile) * 3) +
                             (PathTile.nearSolid(tile) ? 2 : 0) +
                             (PathTile.nearLiquid(tile) ? 2 : 0),
@@ -117,11 +119,6 @@ public class PathfinderCustom implements Runnable {
                 this.tiles[i] = this.packTile(tile);
             }
 
-            for(int i = 0; i < tiles.length; i++){
-                Tile tile = world.tiles.geti(i);
-                tiles[i] = packTile(tile);
-            }
-
             //don't bother setting up paths unless necessary
             if(state.rules.waveTeam.needsFlowField() && !net.client()){
                 preloadPath(getField(state.rules.waveTeam, costGround, fieldCore));
@@ -154,7 +151,7 @@ public class PathfinderCustom implements Runnable {
 
                         int arr;
                         for(arr = 0; arr < 4; ++arr) {
-                            Tile othernear = other.nearby(i);
+                            Tile othernear = other.nearby(arr);
                             if (othernear != null && othernear.solid()) {
                                 otherNearSolid = true;
                                 break;
@@ -353,7 +350,7 @@ public class PathfinderCustom implements Runnable {
 
         //uninitialized flowfields are not applicable
         //also ignore paths with no targets, there is no destination
-        if(!path.initialized || path.targets.size == 0){
+        if(path == null || !path.initialized || path.targets.size == 0){
             return tile;
         }
 
@@ -374,9 +371,11 @@ public class PathfinderCustom implements Runnable {
 
         //use complete weights if possible; these contain a complete flow field that is not being updated
         int[] values = path.hasComplete ? path.completeWeights : path.weights;
+        if(values == null) return tile;
         int res = path.resolution;
         int ww = path.width;
         int apos = tile.x/res + tile.y/res * ww;
+        if(apos < 0 || apos >= values.length) return tile;
         int value = values[apos];
 
         var points = diagonals ? Geometry.d8 : Geometry.d4;
@@ -391,6 +390,7 @@ public class PathfinderCustom implements Runnable {
             if(other == null) continue;
 
             int packed = dx/res + dy/res * ww;
+            if(packed < 0 || packed >= values.length) continue;
             int avoidance = avoid == null ? 0 : avoid[packed] > Integer.MAX_VALUE - avoidanceId ? 1 : 0;
             int cost = values[packed] + avoidance;
 
@@ -410,7 +410,7 @@ public class PathfinderCustom implements Runnable {
     public Tile getTargetTileDodge(Tile tile, Flowfield path, Seq<Tile> dangerTile) {
         if (tile == null) {
             return null;
-        } else if (!path.initialized) {
+        } else if (path == null || !path.initialized) {
             return tile;
         } else {
             if (path.refreshRate > 0 && Time.timeSinceMillis(path.lastUpdateTime) > (long)path.refreshRate) {
@@ -428,15 +428,25 @@ public class PathfinderCustom implements Runnable {
             }
 
             int[] values = path.hasComplete ? path.completeWeights : path.weights;
+            if (values == null) return tile;
             int apos = tile.array();
+            if (apos < 0 || apos >= values.length) return tile;
             int value = values[apos];
             Tile current = null, danger = null;
             int tl = 0;
             Point2[] var8 = DirectionalGenerator.generateDirections(6, false);
             int var9 = var8.length;
 
-            if (dangerTile.size > 0){
-                danger = dangerTile.copy().sort(tile1 -> tile1.dst(tile)).get(0);
+            if (dangerTile != null && !dangerTile.isEmpty()) {
+                float nearestDst2 = Float.MAX_VALUE;
+                for (Tile candidate : dangerTile) {
+                    if (candidate == null) continue;
+                    float dst2 = candidate.dst2(tile);
+                    if (dst2 < nearestDst2) {
+                        nearestDst2 = dst2;
+                        danger = candidate;
+                    }
+                }
             }
 
             for(int var10 = 0; var10 < var9; ++var10) {
@@ -688,6 +698,15 @@ public class PathfinderCustom implements Runnable {
             return hasComplete && completeWeights != null;
         }
 
+        public int weightAt(Tile tile){
+            if(tile == null) return impassable;
+            int[] values = hasComplete && completeWeights != null ? completeWeights : weights;
+            if(values == null) return impassable;
+            int idx = tile.x / resolution + tile.y / resolution * width;
+            if(idx < 0 || idx >= values.length) return impassable;
+            return values[idx];
+        }
+
         public void updateTargetPositions(){
             targets.clear();
             getPositions(targets);
@@ -729,12 +748,15 @@ public class PathfinderCustom implements Runnable {
 
         protected void getPositions(IntSeq out) {
             for (Tile tile : SteamVents) {
-                if (tile.floor().attributes.get(Attribute.steam) <= 0f) continue;
+                if (tile == null || tile.floor() == null || tile.floor().attributes.get(Attribute.steam) <= 0f) continue;
+                if (tile.build != null && tile.build.team == team) continue;
                 float steam = 0f;
                 for (int dy = -1; dy < 2; dy++) {
                     for (int dx = -1; dx < 2; dx++) {
                         Tile vents = Vars.world.tile(tile.x + dx, tile.y + dy);
-                        if (vents == null || vents.build instanceof CausticHeart.HeartBuilding || vents.floor().attributes.get(Attribute.steam) <= 0f)
+                        if (vents == null || vents.floor() == null
+                                || (vents.build != null && vents.build.team == team)
+                                || vents.floor().attributes.get(Attribute.steam) <= 0f)
                             continue;
                         steam += vents.floor().attributes.get(Attribute.steam);
                     }
@@ -747,13 +769,34 @@ public class PathfinderCustom implements Runnable {
     }
 
     public static class OresField extends Flowfield {
-        //public Item OreTarget;
 
-        public OresField() {}
+        public OresField() {
+            refreshRate = 900;
+        }
 
         protected void getPositions(IntSeq out) {
+            HashSet<Integer> added = new HashSet<>();
             for (Tile tile : Ores) {
-                if (RVars.CordCanDrill.contains(tile.wallDrop())) out.add(tile.array());
+                if (tile == null || tile.floor() == null) continue;
+
+                // Floor ore tiles directly reachable by cords.
+                if (tile.build == null && tile.block() == Blocks.air
+                        && tile.drop() != null && RVars.CordCanDrill.contains(tile.drop())
+                        && !tile.floor().isDeep() && !tile.floor().isLiquid && tile.floor().liquidDrop == null) {
+                    if (added.add(tile.array())) out.add(tile.array());
+                }
+
+                // Wall ore tiles are mined from adjacent open tiles.
+                if (tile.build == null && tile.wallDrop() != null && RVars.CordCanDrill.contains(tile.wallDrop())) {
+                    for (Point2 dir : Geometry.d4) {
+                        Tile approach = Vars.world.tile(tile.x + dir.x, tile.y + dir.y);
+                        if (approach == null || approach.build != null
+                                || approach.block() != Blocks.air || approach.floor() == null
+                                || approach.floor().isDeep() || approach.floor().isLiquid
+                                || approach.floor().liquidDrop != null) continue;
+                        if (added.add(approach.array())) out.add(approach.array());
+                    }
+                }
             }
         }
     }

@@ -27,6 +27,7 @@ public class RVars extends Vars {
     public static Seq<Item> CordCanDrill = new Seq<>(
             new Item[]{
                     Items.beryllium,
+                    Items.graphite,
                     Items.tungsten,
             }
     );

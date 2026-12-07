@@ -2,8 +2,8 @@ package classicMod.library.blocks.neoplasiaBlocks;
 
 import arc.Events;
 import arc.graphics.Color;
-import arc.graphics.g2d.*;
-import arc.math.*;
+import arc.graphics.g2d.Draw;
+import arc.math.Mathf;
 import arc.math.geom.*;
 import arc.struct.Seq;
 import arc.util.*;
@@ -39,13 +39,38 @@ public class NeoplasmBlock extends Block {
         liquidPressure = 10f;
     }
 
+    /** Returns true if placing a cord at {@code candidate} would complete a 2x2 solid clump of cords. */
+    public static boolean wouldForm2x2Cord(Tile candidate) {
+        if (candidate == null) return false;
+        int x = candidate.x, y = candidate.y;
+        return (isCordTile(x + 1, y) && isCordTile(x, y + 1) && isCordTile(x + 1, y + 1))
+                || (isCordTile(x - 1, y) && isCordTile(x, y + 1) && isCordTile(x - 1, y + 1))
+                || (isCordTile(x + 1, y) && isCordTile(x, y - 1) && isCordTile(x + 1, y - 1))
+                || (isCordTile(x - 1, y) && isCordTile(x, y - 1) && isCordTile(x - 1, y - 1));
+    }
+
+    public static boolean isCordTile(int x, int y) {
+        Tile t = Vars.world.tile(x, y);
+        return t != null && t.build instanceof CausticCord.CordBuild;
+    }
+
+    /** Computes cardinal direction (0..3) pointing outward from {@code from} toward {@code to}. */
+    public static int outwardDirection(Tile from, Tile to) {
+        if (from == null || to == null) return 0;
+        int dx = to.x - from.x;
+        int dy = to.y - from.y;
+        if (Math.abs(dx) >= Math.abs(dy)) {
+            return dx >= 0 ? 0 : 2;
+        }
+        return dy >= 0 ? 1 : 3;
+    }
+
     public class NeoplasmBuilding extends Building {
         Block pipe = RBlocks.cord;
         Block core = RBlocks.heart;
         Block drill = RBlocks.neoplasiaDrill;
 
         float drain = 0.25f;
-
 
         public float previousBeat = 0f;
 
@@ -60,9 +85,10 @@ public class NeoplasmBlock extends Block {
         public void draw() {
             drawBeat(1, 1);
             super.draw();
+            Draw.reset();
         }
 
-        public boolean isSource(){
+        public boolean isSource() {
             return source;
         }
 
@@ -71,101 +97,103 @@ public class NeoplasmBlock extends Block {
             return liquid == blood;
         }
 
-        public void drawBeat(float xscl, float yscl){
+        public void drawBeat(float xscl, float yscl) {
             drawBeat(xscl, yscl, 1);
         }
 
-        public void drawBeat(float xscl, float yscl, float offsetSclBeat){
+        public void drawBeat(float xscl, float yscl, float offsetSclBeat) {
             float xs = (xscl > 0) ? xscl + ((beat - 1f) * offsetSclBeat) : xscl - ((beat - 1f) * offsetSclBeat);
             float ys = (yscl > 0) ? yscl + ((beat - 1f) * offsetSclBeat) : yscl - ((beat - 1f) * offsetSclBeat);
             Draw.scl(xs, ys);
-            Draw.color(new Color(1.0F, 1.0F, 1.0F, 1.0F).lerp(beatColor, (beat - 1)));
+            Draw.color(Tmp.c1.set(Color.white).lerp(beatColor, Mathf.clamp(beat - 1f)));
         }
 
-        public NeoplasmBuilding getNeoplasm(Building building){
-            if (building instanceof NeoplasmBuilding cordBuild){
+        public NeoplasmBuilding getNeoplasm(Building building) {
+            if (building instanceof NeoplasmBuilding cordBuild) {
                 return cordBuild;
             } else {
                 return null;
             }
         }
 
-
         public Tile nearbyXY(int dx, int dy) {
             return Vars.world.tile(this.tile.x + dx, this.tile.y + dy);
         }
 
         public Tile nearbyTile(int rotation, int offsetTrns) {
-            Tile var10000;
             int trns = block.size / 2 + 1 + offsetTrns;
             int dx = Geometry.d4(rotation).x * trns, dy = Geometry.d4(rotation).y * trns;
-            var10000 = Vars.world.tile(tile.x + dx, tile.y + dy);
-
-            return var10000;
+            return Vars.world.tile(tile.x + dx, tile.y + dy);
         }
 
         public Tile nearbyTile(int rotation) {
             return nearbyTile(rotation, 0);
         }
 
-        public boolean passable(Tile tile, boolean checkWall){
+        public boolean isPassableFloor(Tile tile) {
+            if (tile == null || tile.floor() == null) return false;
+            Floor floor = tile.floor();
+            return !floor.isDeep() && !floor.isLiquid && floor.liquidDrop == null;
+        }
+
+        public boolean passable(Tile tile, boolean checkWall) {
             return passable(tile, checkWall, false);
         }
 
-        public boolean passable(Tile tile, boolean checkWall, boolean checkOre){
-            if (tile == null) return false;
+        public boolean passable(Tile tile, boolean checkWall, boolean checkOre) {
+            if (tile == null || !isPassableFloor(tile)) return false;
 
             Block block = tile.block();
             if (block == null) return false;
-            if (tile.floor() != null && tile.floor().liquidDrop != null) return false;
+            // StaticWall extends Prop in Mindustry, so explicitly exclude walls and solid obstacles.
+            if (block instanceof StaticWall) return false;
+            if (block.solid && !(block instanceof NeoplasmBlock)) return false;
 
-            return !(
-                            (block instanceof StaticWall && checkWall && block.itemDrop == null)
-                            || (block instanceof StaticWall && checkOre && block.itemDrop != null)
-                            //|| block == pipe
-                    )
-                    && (
-                            block == Blocks.air
-                            || block instanceof SteamVent
-                            || block instanceof Prop
-                            || block instanceof NeoplasmBlock
-                    )
-            ;
+            return block == Blocks.air
+                    || block instanceof SteamVent
+                    || block instanceof Prop
+                    || block instanceof NeoplasmBlock;
         }
 
-        public boolean CantReplace(Block block){
-            return
-                    block instanceof NeoplasmBlock
-                    ;
+        public boolean CantReplace(Block block) {
+            return block == null
+                    || block instanceof NeoplasmBlock
+                    || block instanceof StaticWall
+                    || (block != Blocks.air && block.solid);
         }
 
-        public void coverVent(Block replacmentBlock, Block cordPlacement){
+        public void coverVent(Block replacmentBlock, Block cordPlacement) {
+            if (this.tile == null || this.tile.floor() == null) return;
             float steam = 0;
             if (this.tile.floor().attributes.get(Attribute.steam) >= 1) {
                 for (int dy = -1; dy < 2; dy++) {
                     for (int dx = -1; dx < 2; dx++) {
-                        Tile tile = Vars.world.tile(this.tile.x + dx, this.tile.y + dy);
-                        if (tile.floor() != null && (tile.build == null || tile.build instanceof CausticCord.CordBuild)) {
-                            steam += tile.floor().attributes.get(Attribute.steam);
-                            if (tile.floor().attributes.get(Attribute.steam) >= 1) {
-                                if (tile.build == null) tile.setBlock(cordPlacement, team, rotation);
+                        Tile other = Vars.world.tile(this.tile.x + dx, this.tile.y + dy);
+                        if (other != null && isPassableFloor(other) && (other.build == null || other.build instanceof CausticCord.CordBuild)
+                                && !(other.block() instanceof StaticWall) && !other.solid()) {
+                            steam += other.floor().attributes.get(Attribute.steam);
+                            if (other.floor().attributes.get(Attribute.steam) >= 1) {
+                                if (other.build == null) other.setBlock(cordPlacement, team, rotation);
                             }
                         }
                     }
                 }
             }
-            if (steam >= 9f){
+            if (steam >= 9f) {
                 Tile replacement = Vars.world.tile(this.tile.x, this.tile.y);
-                replacement.setBlock(replacmentBlock, team, rotation);
+                if (replacement != null) replacement.setBlock(replacmentBlock, team, rotation);
             }
         }
 
-        public int calculateSpaces(int size, short tileX, short tileY){
+        public int calculateSpaces(int size, short tileX, short tileY) {
             int spaceAvaliable = 0;
-            for (int dy = (2 - size); dy < 2; dy++) {
-                for (int dx = (2 - size); dx < 2; dx++) {
-                    Tile tile = Vars.world.tile(tileX + dx, tileY + dy);
-                    if (tile.floor() != null && (tile.build == null || tile.build instanceof CausticCord.CordBuild)) {
+            int offset = -(size - 1) / 2;
+            for (int dy = offset; dy < offset + size; dy++) {
+                for (int dx = offset; dx < offset + size; dx++) {
+                    Tile other = Vars.world.tile(tileX + dx, tileY + dy);
+                    if (other != null && isPassableFloor(other)
+                            && !(other.block() instanceof StaticWall) && !other.solid()
+                            && (other.build == null || other.build instanceof CausticCord.CordBuild)) {
                         spaceAvaliable += 1;
                     }
                 }
@@ -173,51 +201,83 @@ public class NeoplasmBlock extends Block {
             return spaceAvaliable;
         }
 
-        public void ReplaceTo(Block toBlock){
-            float spaceAvaliable = 0;
+        public boolean ReplaceTo(Block toBlock) {
+            if (toBlock == null || this.tile == null) return false;
             int size = toBlock.size;
-            int half = size / 2;
-            for (int dx = (tile.x - half) + (size % 2 == 0 ? 1 : 0); dx <= (tile.x + half); dx++){
-                for (int dy = (tile.y - half) + (size % 2 == 0 ? 1 : 0); dy <= (tile.y + half); dy++) {
-                    Tile target = Vars.world.tile(dx, dy);
-                    if (target != null && (target.block() instanceof AirBlock || target.block() instanceof CausticCord)) spaceAvaliable++;
+            int offset = -(size - 1) / 2;
+            int spaceAvaliable = 0;
+            for (int dx = offset; dx < offset + size; dx++) {
+                for (int dy = offset; dy < offset + size; dy++) {
+                    Tile target = Vars.world.tile(tile.x + dx, tile.y + dy);
+                    if (target != null && isPassableFloor(target)
+                            && !(target.block() instanceof StaticWall)
+                            && (target.block() instanceof AirBlock || target.block() instanceof CausticCord || (!target.solid() && target.build == null))) {
+                        spaceAvaliable++;
+                    }
                 }
             }
 
             if (spaceAvaliable >= size * size) {
                 Tile replacement = Vars.world.tile(this.tile.x, this.tile.y);
-                replacement.setBlock(toBlock, team, rotation);
+                if (replacement != null) {
+                    replacement.setBlock(toBlock, team, rotation);
+                    return replacement.block() == toBlock;
+                }
             }
+            return false;
         }
 
         public void coverOre(Block replacmentBlock) {
-            float ore = 0;
-            if (tile.drop() != null) {
-                for (int dy = 0; dy < 2; dy++) {
-                    for (int dx = 0; dx < 2; dx++) {
-                        Tile tile = Vars.world.tile(this.tile.x + dx, this.tile.y + dy);
-                        if (tile != null && tile.floor() != null && (tile.build == null || tile.build instanceof CausticCord.CordBuild)) {
-                            ore += (tile.drop() != null && CordCanDrill.contains(tile.drop())) ? 1 : 0;
-                        }
+            if (tile == null || tile.drop() == null || !CordCanDrill.contains(tile.drop())) return;
+            int size = replacmentBlock.size;
+            int offset = -(size - 1) / 2;
+            int ore = 0;
+            int clear = 0;
+            for (int dy = offset; dy < offset + size; dy++) {
+                for (int dx = offset; dx < offset + size; dx++) {
+                    Tile other = Vars.world.tile(this.tile.x + dx, this.tile.y + dy);
+                    if (other != null && isPassableFloor(other)
+                            && !(other.block() instanceof StaticWall) && !other.solid()
+                            && (other.build == null || other.build instanceof CausticCord.CordBuild)) {
+                        clear++;
+                        if (other.drop() != null && CordCanDrill.contains(other.drop())) ore++;
                     }
                 }
             }
-            if (ore >= 4f) {
+            if (clear >= size * size && ore >= size * size) {
                 Tile replacement = Vars.world.tile(this.tile.x, this.tile.y);
-                replacement.setBlock(replacmentBlock, team, rotation);
+                if (replacement != null) replacement.setBlock(replacmentBlock, team, rotation);
             }
         }
 
-        public void growCord(Block block){
-            if (!isCord){
-                int rand = Mathf.random(0, proximityTiles.size);
-                Tile tile = proximityTiles.get(rand % proximityTiles.size);
-                if (tile != null) {
-                    if (tile.build == null && passable(tile, true, true)) {
-                        tile.setBlock(block, team);
-                        if (tile.build != null && tile.build instanceof CausticCord.CordBuild cordBuild) {
-                            cordBuild.facingRot = cordBuild.relativeTo(this.tile);
+        public void growCord(Block block) {
+            if (!isCord && !proximityTiles.isEmpty()) {
+                int start = Mathf.random(0, proximityTiles.size - 1);
+                for (int i = 0; i < proximityTiles.size; i++) {
+                    Tile target = proximityTiles.get((start + i) % proximityTiles.size);
+                    if (target != null && target.build == null && !CantReplace(target.block())
+                            && passable(target, true, true) && !wouldForm2x2Cord(target)) {
+                        // Avoid sprouting directly side-by-side with an existing cord on the same edge.
+                        int adjCords = 0;
+                        for (int d = 0; d < 4; d++) {
+                            Tile adj = target.nearby(d);
+                            if (adj != null && adj.build instanceof CausticCord.CordBuild && adj.build.team == team) {
+                                adjCords++;
+                            }
                         }
+                        if (adjCords > 0) continue;
+
+                        target.setBlock(block, team);
+                        if (target.build instanceof CausticCord.CordBuild cordBuild) {
+                            int dir = outwardDirection(this.tile, target);
+                            cordBuild.facingRot = dir;
+                            // Spread initial tendrils cleanly across vents, ores, and enemy core.
+                            int pick = Mathf.random(0, 2);
+                            cordBuild.task = pick == 0 ? classicMod.library.ai.PathfinderCustom.fieldVent
+                                    : (pick == 1 ? classicMod.library.ai.PathfinderCustom.fieldOres
+                                    : classicMod.library.ai.PathfinderCustom.fieldCore);
+                        }
+                        break;
                     }
                 }
             }
@@ -229,7 +289,7 @@ public class NeoplasmBlock extends Block {
             proximityTiles.clear();
             Point2[] nearby = Edges.getEdges(size);
             for (Point2 point : nearby) {
-                Tile other = Vars.world.tile(this.tile.x + point.x, this.tile.y + point.y);
+                Tile other = Vars.world.tile(tile.x + point.x, tile.y + point.y);
                 if (other != null) {
                     proximityTiles.add(other);
                 }
@@ -238,41 +298,40 @@ public class NeoplasmBlock extends Block {
             super.updateProximity();
         }
 
-        public void updateBeat(){
+        public void updateBeat() {
             previousBeat = 0f;
         }
 
-        public void updateAfterBeat(){
+        public void updateAfterBeat() {
 
         }
 
-        public boolean deathImminent(){
+        public boolean deathImminent() {
             return previousBeat >= 600f;
         }
 
-        public void death(){
+        public void death() {
             Fx.neoplasiaSmoke.at(this.x + Mathf.random(1), this.y + Mathf.random(1));
-            Events.fire(new EventType.BlockDestroyEvent(this.tile));
+            if (this.tile != null) Events.fire(new EventType.BlockDestroyEvent(this.tile));
 
             if (this.block.hasLiquids && Vars.state.rules.damageExplosions) {
                 this.liquids.each((liquid, amountx) -> {
                     float splash = Mathf.clamp(liquidCapacity / 4.0F, 0.0F, 10.0F);
 
-                    for(int i = 0; (float)i < Mathf.clamp(amountx / 5.0F, 0.0F, 30.0F); ++i) {
-                        Time.run((float)i / 2.0F, () -> {
-                            Tile other = Vars.world.tileWorld(this.x + (float)Mathf.range(this.block.size * 8 / 2), this.y + (float)Mathf.range(this.block.size * 8 / 2));
+                    for (int i = 0; (float) i < Mathf.clamp(amountx / 5.0F, 0.0F, 30.0F); ++i) {
+                        Time.run((float) i / 2.0F, () -> {
+                            Tile other = Vars.world.tileWorld(this.x + (float) Mathf.range(this.block.size * 8 / 2), this.y + (float) Mathf.range(this.block.size * 8 / 2));
                             if (other != null) {
                                 Puddles.deposit(other, liquid, splash);
                             }
                         });
                     }
-
                 });
             }
 
             destroySound.at(this);
 
-            if (this.tile != Vars.emptyTile) {
+            if (this.tile != null && this.tile != Vars.emptyTile) {
                 this.tile.remove();
             }
 
@@ -329,47 +388,50 @@ public class NeoplasmBlock extends Block {
             }
         }
 
-        public void takeBlood(){
-            for(int i = 0; i <proximity.size; ++i) {
-                Building other = proximity.get((i) % proximity.size);
-                if (other instanceof NeoplasmBuilding neoplasmBuilding) {
+        public void takeBlood() {
+            for (int i = 0; i < proximity.size; ++i) {
+                Building other = proximity.get(i);
+                if (other instanceof NeoplasmBuilding neoplasmBuilding && other.team == team) {
                     if (!source && !neoplasmBuilding.deathImminent() && liquids.get(blood) < liquidCapacity) {
-                        float amount = Math.min(liquidCapacity, neoplasmBuilding.liquids.get(blood));
-                        neoplasmBuilding.liquids.remove(blood, amount);
-                        liquids.add(blood, amount);
+                        float needed = liquidCapacity - liquids.get(blood);
+                        float amount = Math.min(needed, neoplasmBuilding.liquids.get(blood));
+                        if (amount > 0f) {
+                            neoplasmBuilding.liquids.remove(blood, amount);
+                            liquids.add(blood, amount);
+                        }
                     }
                 }
             }
         }
 
-        public boolean isGrown(){
+        public boolean isGrown() {
             return grown;
         }
 
         @Override
         public void update() {
+            super.update();
 
             takeBlood();
             timer += delta();
             previousBeat += delta();
             if (timer >= 10f) {
                 timer = 0;
-                //liquids.remove(blood, drain); //TODO something
             }
 
-
-
             if (grown) {
-
-
-                if (deathImminent()) deathTimer += delta();
+                if (!source && deathImminent()) deathTimer += delta();
                 else deathTimer = 0;
-                if (deathTimer >= 5) death();
+                if (!source && deathTimer >= 5) {
+                    death();
+                    return;
+                }
 
-                for(int i = 0; i <proximity.size; ++i) {
-                    Building other = proximity.get((i) % proximity.size);
-                    if (other instanceof NeoplasmBuilding neoplasmBuilding) {
-                        if (neoplasmBuilding.beat >= 1.2f && !source && !alreadyBeat && !neoplasmBuilding.deathImminent() && isGrown() && neoplasmBuilding.isGrown()) {
+                for (int i = 0; i < proximity.size; ++i) {
+                    Building other = proximity.get(i);
+                    if (other instanceof NeoplasmBuilding neoplasmBuilding && other.team == team) {
+                        if (neoplasmBuilding.beat >= 1.18f && !source && !alreadyBeat && !ready
+                                && !neoplasmBuilding.deathImminent() && isGrown() && neoplasmBuilding.isGrown()) {
                             ready = true;
                             grow = true;
                         }
@@ -377,40 +439,51 @@ public class NeoplasmBlock extends Block {
                 }
 
                 if (ready && !alreadyBeat) {
-                    if (beatTimer >= 2) {
+                    if (beatTimer >= 2f) {
                         if (priority > 0) priority -= 1;
-                        updateBeat();
-                        beatTimer = 0;
+                        beatTimer = 0f;
                         ready = false;
                         alreadyBeat = true;
                         beat = 1.5f;
+                        updateBeat();
+                        if (!isValid() || tile == null || tile.build != this) return;
                     }
                 }
 
                 if (alreadyBeat) {
-                    if (beatTimer >= 10) {
+                    // Refractory period (12 ticks) outlasts neighbor pulse (~3.5 ticks) to stop echo loops,
+                    // while finishing before the fastest 15-tick Heart danger beat arrives.
+                    if (beatTimer >= 12f) {
                         alreadyBeat = false;
-                        beatTimer = 0;
+                        beatTimer = 0f;
                     }
                 }
-                if (ready || alreadyBeat && !source) beatTimer += delta() / 1.5f;
+                if ((ready || alreadyBeat) && !source) beatTimer += delta();
 
-                if (beat > 1.05f) {
-                    beat -= delta() / 10;
-                } else {
-                    if (beat > 1) {
+                if (beat > 1.06f) {
+                    beat -= delta() * 0.13f;
+                    if (beat <= 1.06f) {
+                        beat = 1f;
                         updateAfterBeat();
-                        beat = 1;
                     }
-                    if (beat < 1){
-                        beat = 1;
+                } else if (beat != 1f) {
+                    if (beat > 1f) {
+                        beat = 1f;
+                        updateAfterBeat();
+                    } else {
+                        beat = 1f;
                     }
                 }
-
             } else {
-                if ((this.tile.floor().attributes.get(Attribute.steam) >= 1 || tile.drop() != null) && this instanceof CausticCord.CordBuild) {
-                    if (isCord && tile.drop() != null) coverOre(drill);
-                    if (isCord && this.tile.floor().attributes.get(Attribute.steam) >= 1) coverVent(core, pipe);
+                if (this.tile != null && this.tile.floor() != null && this instanceof CausticCord.CordBuild) {
+                    if (isCord && tile.drop() != null) {
+                        coverOre(drill);
+                        if (!isValid() || tile.build != this) return;
+                    }
+                    if (isCord && this.tile.floor().attributes.get(Attribute.steam) >= 1) {
+                        coverVent(core, pipe);
+                        if (!isValid() || tile.build != this) return;
+                    }
                 }
                 if (!initalized) {
                     beat = (float) -block.size / (block.size + 1.25f);
