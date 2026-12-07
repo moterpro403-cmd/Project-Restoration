@@ -6,6 +6,8 @@ on: [push, pull_request, workflow_dispatch]
 jobs:
   buildJar:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - uses: actions/checkout@v2
@@ -23,3 +25,13 @@ jobs:
         with:
           name: ${{ github.event.repository.name }}
           path: build/libs/${{ github.event.repository.name }}.jar
+      - name: Publish release jar on tag push
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" "build/libs/${{ github.event.repository.name }}.jar" \
+            --prerelease \
+            --title "${GITHUB_REF_NAME}" \
+            --notes "Desktop + Android Mindustry v160.7 build from commit ${GITHUB_SHA}." \
+            || gh release upload "${GITHUB_REF_NAME}" "build/libs/${{ github.event.repository.name }}.jar" --clobber
