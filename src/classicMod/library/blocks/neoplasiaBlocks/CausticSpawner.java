@@ -163,9 +163,8 @@ public class CausticSpawner extends NeoplasmBlock {
             Draw.reset();
         }
 
-        public void updateEfficiency() {
+        private boolean hasRequiredInputs() {
             boolean hasAnyConsume = false;
-            boolean satisfied = true;
             for (var consume : consumeBuilder) {
                 if (consume instanceof ConsumeItems consumeItems) {
                     hasAnyConsume = true;
@@ -173,14 +172,16 @@ public class CausticSpawner extends NeoplasmBlock {
                         int tier = itemTier(itemStack.item);
                         int have = tier >= 0 ? countTier(tier) : items.get(itemStack.item);
                         if (have < itemStack.amount) {
-                            satisfied = false;
-                            break;
+                            return false;
                         }
                     }
-                    if (!satisfied) break;
                 }
             }
-            efficiency = (!hasAnyConsume || satisfied) ? 1f : 0f;
+            return hasAnyConsume;
+        }
+
+        public void updateEfficiency() {
+            efficiency = hasRequiredInputs() ? 1f : 0f;
         }
 
         @Override
@@ -201,6 +202,10 @@ public class CausticSpawner extends NeoplasmBlock {
             super.updateBeat();
             growCord(pipe);
             if (progress >= spawnTime && spawn != null) {
+                if (!hasRequiredInputs()) {
+                    progress = Math.min(progress, spawnTime * 0.99f);
+                    return;
+                }
                 if (!NeoplasmColonyManager.canSpawnUnit(team, spawn)) {
                     progress = spawnTime;
                     return;

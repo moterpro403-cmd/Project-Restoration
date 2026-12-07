@@ -213,11 +213,11 @@ public class RBlocks {
             consumeItems(with(Items.beryllium, 1));
             health = 220;
             size = 2;
-            spawnCount = 2;
+            spawnCount = 1;
             spawn = RUnitTypes.worm;
             spawnEffect = RFx.sporeHatch;
             spawnColor = Pal.neoplasm1;
-            spawnTime = 150f;
+            spawnTime = 130f;
         }};
 
         muleSpawner = new CausticSpawner("mule-spawner") {{

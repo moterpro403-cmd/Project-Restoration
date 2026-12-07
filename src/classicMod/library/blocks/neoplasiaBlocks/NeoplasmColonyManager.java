@@ -199,7 +199,7 @@ public class NeoplasmColonyManager {
                 // Slow organic adrenal build-up once colony reaches Stage 2+.
                 float passiveRate = state.stage >= 2 ? (0.00055f * state.stage) : 0.0002f;
                 state.adrenalCharge = Math.min(1f, state.adrenalCharge + dt * passiveRate);
-                if (state.adrenalCharge >= 1f && (state.spawners > 0 || state.turrets > 0)) {
+                if (state.adrenalCharge >= 1f && (state.spawners > 0 || state.drills > 0)) {
                     triggerAdrenalSurge(team, caller);
                 }
             }

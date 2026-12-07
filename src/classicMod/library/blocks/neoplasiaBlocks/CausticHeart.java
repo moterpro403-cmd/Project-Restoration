@@ -1,17 +1,14 @@
 package classicMod.library.blocks.neoplasiaBlocks;
 
 import arc.Core;
-import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
 import arc.math.Mathf;
 import arc.struct.EnumSet;
 import arc.util.Nullable;
 import classicMod.content.*;
 import classicMod.library.ai.PathfinderExtended;
-import classicMod.library.ai.SteamHugAI;
 import mindustry.Vars;
 import mindustry.content.*;
-import mindustry.entities.Units;
 import mindustry.game.Team;
 import mindustry.gen.*;
 import mindustry.graphics.Pal;
@@ -104,10 +101,6 @@ public class CausticHeart extends NeoplasmBlock {
             return best;
         }
 
-        private boolean hasStuckVesicle() {
-            return Units.closest(team, x, y, u -> u.controller() instanceof SteamHugAI hug && hug.isStucked()) != null;
-        }
-
         @Override
         public void damage(float damage) {
             super.damage(damage);
@@ -127,10 +120,12 @@ public class CausticHeart extends NeoplasmBlock {
             // Corrode any enemy blocks built directly against the Heart.
             corrodeAdjacentEnemies(12f);
 
+            // Match the original mod: Hearts ONLY spawn non-combat Vesicles to claim open Steam Vents.
+            // Combat troops must ALWAYS be grown and hatched from mined ore via CausticSpawners!
             Tile openVent = getClosestVent();
             var state = NeoplasmColonyManager.get(team);
             if (!Vars.net.client() && openVent != null) {
-                float blobChance = (state != null && state.hearts <= 1) ? 0.35f : 0.22f;
+                float blobChance = (state != null && state.hearts <= 1) ? 0.30f : 0.22f;
                 if (Mathf.chance(blobChance) && NeoplasmColonyManager.canSpawnUnit(team, unitType)) {
                     unit = unitType.create(team);
                     unit.set(this);
@@ -138,25 +133,6 @@ public class CausticHeart extends NeoplasmBlock {
                     unit.add();
                     RFx.sporeHatch.at(this.x, this.y, Pal.neoplasm1);
                 }
-
-                boolean needsAirlift = hasStuckVesicle() || Mathf.dst(x, y, openVent.worldx(), openVent.worldy()) > 260f;
-                if (needsAirlift && Mathf.chance(0.12f) && NeoplasmColonyManager.canSpawnUnit(team, RUnitTypes.matte)) {
-                    Unit carrier = RUnitTypes.matte.create(team);
-                    carrier.set(this);
-                    carrier.rotation(90f);
-                    carrier.add();
-                    RFx.sporeHatch.at(this.x, this.y, Pal.neoplasm2);
-                }
-            }
-
-            // Emergency biomass defense: if threatened or surging before brood pods exist, hatch defensive worms!
-            if (!Vars.net.client() && inDanger && (state == null || state.spawners == 0)
-                    && Mathf.chance(0.18f) && NeoplasmColonyManager.canSpawnUnit(team, RUnitTypes.worm)) {
-                Unit defender = RUnitTypes.worm.create(team);
-                defender.set(this.x + Mathf.range(8f), this.y + Mathf.range(8f));
-                defender.rotation(90f);
-                defender.add();
-                RFx.sporeHatch.at(this.x, this.y, Pal.neoplasm1);
             }
 
             super.updateBeat();
@@ -173,12 +149,12 @@ public class CausticHeart extends NeoplasmBlock {
             super.update();
 
             boolean adrenal = NeoplasmColonyManager.isAdrenalActive(team);
-            inDanger = (health < maxHealth) || adrenal;
+            inDanger = (health < maxHealth);
 
             if (grown && source) {
                 priority = 0;
                 beatTimer += delta();
-                float interval = (adrenal || health < maxHealth) ? 15f : 25f;
+                float interval = (adrenal || inDanger) ? 15f : 25f;
                 if (beatTimer >= interval) {
                     beat = 1.5f;
                     beatTimer = 0;

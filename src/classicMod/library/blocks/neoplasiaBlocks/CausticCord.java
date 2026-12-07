@@ -425,6 +425,9 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                         }
 
                         if (choice != null && ReplaceToNear(choice)) {
+                            current = null;
+                            lastItemSource = null;
+                            items.clear();
                             super.updateBeat();
                             return;
                         }
