@@ -321,10 +321,14 @@ public class NeoplasmColonyManager {
     /** Dynamic organic population budget scaling smoothly with colony infrastructure. */
     public static boolean canSpawnUnit(Team team, UnitType type) {
         if (team == null || type == null || type.isBanned()) return false;
-        if (type.useUnitCap && !Units.canCreate(team, type)) return false;
 
         ColonyState state = get(team);
-        if (state == null) return true;
+        if (state == null) return Units.canCreate(team, type);
+
+        // If the team has no Cardius Hearts, defer to vanilla Mindustry cap rules.
+        if (state.hearts <= 0 && type.useUnitCap && !Units.canCreate(team, type)) {
+            return false;
+        }
 
         int existing = team.data().countType(type);
         if (type == RUnitTypes.blob) {
@@ -334,13 +338,13 @@ public class NeoplasmColonyManager {
             return existing < Math.max(1, state.hearts);
         }
         if (type == RUnitTypes.pallium) {
-            return state.stage >= 3 && existing < Math.max(1, (state.hearts + 1) / 2);
+            return state.stage >= 2 && existing < Math.max(1, (state.hearts + 1) / 2);
         }
         if (type == RUnitTypes.hydroBomber) {
-            return existing < 3 + state.hearts * 2;
+            return existing < 4 + state.hearts * 2;
         }
 
-        // General combat brood budget
+        // General combat brood budget scaled by Hearts and Brood Pods.
         return team.data().unitCount < state.unitBudget();
     }
 }

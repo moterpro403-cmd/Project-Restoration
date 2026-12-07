@@ -5,7 +5,9 @@ import arc.graphics.Color;
 import arc.graphics.g2d.*;
 import arc.math.Mathf;
 import mindustry.Vars;
+import mindustry.content.Items;
 import mindustry.entities.*;
+import mindustry.gen.Building;
 import mindustry.type.*;
 import mindustry.world.Tile;
 import mindustry.world.consumers.ConsumeItems;
@@ -24,6 +26,8 @@ public class CausticSpawner extends NeoplasmBlock {
 
     public CausticSpawner(String name) {
         super(name);
+        hasItems = true;
+        itemCapacity = 10;
     }
 
     @Override
@@ -44,14 +48,95 @@ public class CausticSpawner extends NeoplasmBlock {
     public class CausticSpawnerBuild extends NeoplasmBuilding {
         public float progress, speedScl;
 
+        private int countTier(int tier) {
+            switch (tier) {
+                case TIER_BASE:
+                    return items.get(Items.beryllium) + items.get(Items.copper) + items.get(Items.lead);
+                case TIER_HEAVY:
+                    return items.get(Items.graphite) + items.get(Items.coal) + items.get(Items.titanium);
+                case TIER_OXIDE:
+                    return items.get(Items.oxide);
+                case TIER_APEX:
+                    return items.get(Items.tungsten) + items.get(Items.thorium);
+                default:
+                    return 0;
+            }
+        }
+
+        private void removeFromTier(Item preferred, int tier, int amount) {
+            int rem = amount;
+            if (preferred != null && items.has(preferred)) {
+                int take = Math.min(rem, items.get(preferred));
+                items.remove(preferred, take);
+                rem -= take;
+            }
+            if (rem <= 0) return;
+
+            Item[] fallbacks;
+            switch (tier) {
+                case TIER_BASE: fallbacks = new Item[]{Items.beryllium, Items.copper, Items.lead}; break;
+                case TIER_HEAVY: fallbacks = new Item[]{Items.graphite, Items.coal, Items.titanium}; break;
+                case TIER_OXIDE: fallbacks = new Item[]{Items.oxide}; break;
+                case TIER_APEX: fallbacks = new Item[]{Items.tungsten, Items.thorium}; break;
+                default: return;
+            }
+            for (Item alt : fallbacks) {
+                if (rem <= 0) break;
+                int avail = items.get(alt);
+                if (avail > 0) {
+                    int take = Math.min(rem, avail);
+                    items.remove(alt, take);
+                    rem -= take;
+                }
+            }
+        }
+
+        private void consumeTierInputs() {
+            for (var consume : consumeBuilder) {
+                if (consume instanceof ConsumeItems consumeItems) {
+                    for (var stack : consumeItems.items) {
+                        int tier = itemTier(stack.item);
+                        if (tier >= 0) {
+                            removeFromTier(stack.item, tier, stack.amount);
+                        } else {
+                            items.remove(stack.item, stack.amount);
+                        }
+                    }
+                }
+            }
+        }
+
+        @Override
+        public boolean acceptItem(Building source, Item item) {
+            if (item == null) return false;
+            int incomingTier = itemTier(item);
+            for (var consume : consumeBuilder) {
+                if (consume instanceof ConsumeItems consumeItems) {
+                    for (var stack : consumeItems.items) {
+                        int reqTier = itemTier(stack.item);
+                        if (item == stack.item || (incomingTier >= 0 && incomingTier == reqTier)) {
+                            int currentAmt = reqTier >= 0 ? countTier(reqTier) : items.get(stack.item);
+                            int limit = Math.min(itemCapacity, Math.max(stack.amount * 4, 4));
+                            return currentAmt < limit;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
         @Override
         public int getLocalDemandMask() {
             int mask = 0;
             for (var consume : consumeBuilder) {
                 if (consume instanceof ConsumeItems consumeItems) {
                     for (var stack : consumeItems.items) {
-                        if (items.get(stack.item) < Math.min(itemCapacity, stack.amount * 3)) {
-                            mask |= itemBit(stack.item);
+                        int tier = itemTier(stack.item);
+                        if (tier >= 0) {
+                            int limit = Math.min(itemCapacity, Math.max(stack.amount * 4, 4));
+                            if (countTier(tier) < limit) {
+                                mask |= (1 << tier);
+                            }
                         }
                     }
                 }
@@ -85,7 +170,9 @@ public class CausticSpawner extends NeoplasmBlock {
                 if (consume instanceof ConsumeItems consumeItems) {
                     hasAnyConsume = true;
                     for (var itemStack : consumeItems.items) {
-                        if (!items.has(itemStack.item, itemStack.amount)) {
+                        int tier = itemTier(itemStack.item);
+                        int have = tier >= 0 ? countTier(tier) : items.get(itemStack.item);
+                        if (have < itemStack.amount) {
                             satisfied = false;
                             break;
                         }
@@ -93,17 +180,17 @@ public class CausticSpawner extends NeoplasmBlock {
                     if (!satisfied) break;
                 }
             }
-            efficiency = (hasAnyConsume ? satisfied : true) ? 1f : 0f;
+            efficiency = (!hasAnyConsume || satisfied) ? 1f : 0f;
         }
 
         @Override
         public void update() {
             super.update();
             updateEfficiency();
-            if (efficiency > 0) {
+            if (efficiency > 0f) {
                 float surgeMult = NeoplasmColonyManager.isAdrenalActive(team) ? 1.45f : 1f;
-                progress += edelta() * speedScl * surgeMult;
-                speedScl = Mathf.lerpDelta(speedScl, 1f, 0.05f);
+                progress += delta() * efficiency * Math.max(0.35f, speedScl) * surgeMult;
+                speedScl = Mathf.lerpDelta(speedScl, 1f, 0.08f);
             } else {
                 speedScl = Mathf.lerpDelta(speedScl, 0f, 0.05f);
             }
@@ -119,8 +206,8 @@ public class CausticSpawner extends NeoplasmBlock {
                     return;
                 }
 
-                consume();
-                progress %= 1f;
+                consumeTierInputs();
+                progress = 0f;
                 speedScl = 0f;
 
                 if (!Vars.net.client()) {

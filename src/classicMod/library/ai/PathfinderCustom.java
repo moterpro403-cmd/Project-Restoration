@@ -747,6 +747,9 @@ public class PathfinderCustom implements Runnable {
         }
 
         protected void getPositions(IntSeq out) {
+            if (SteamVents.isEmpty() && Ores.isEmpty() && Vars.world != null && Vars.world.tiles != null) {
+                PathfinderExtended.refreshWorldTiles();
+            }
             for (Tile tile : SteamVents) {
                 if (tile == null || tile.floor() == null || tile.floor().attributes.get(Attribute.steam) <= 0f) continue;
                 if (tile.build != null && tile.build.team == team) continue;
@@ -775,6 +778,9 @@ public class PathfinderCustom implements Runnable {
         }
 
         protected void getPositions(IntSeq out) {
+            if (Ores.isEmpty() && Vars.world != null && Vars.world.tiles != null) {
+                PathfinderExtended.refreshWorldTiles();
+            }
             HashSet<Integer> added = new HashSet<>();
             for (Tile tile : Ores) {
                 if (tile == null || tile.floor() == null) continue;

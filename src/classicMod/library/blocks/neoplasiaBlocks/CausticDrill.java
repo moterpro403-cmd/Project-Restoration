@@ -29,6 +29,7 @@ public class CausticDrill extends NeoplasmBlock {
     public CausticDrill(String name) {
         super(name);
         hasItems = true;
+        itemCapacity = 10;
     }
 
     @Override
@@ -54,7 +55,7 @@ public class CausticDrill extends NeoplasmBlock {
     }
 
     public boolean canMine(Tile tile) {
-        if (tile != null && !tile.block().isStatic()) {
+        if (tile != null && !(tile.block() instanceof mindustry.world.blocks.environment.StaticWall)) {
             Item drops = tile.drop();
             return drops != null && CordCanDrill.contains(drops);
         }
@@ -147,19 +148,30 @@ public class CausticDrill extends NeoplasmBlock {
         }
 
         @Override
+        public void update() {
+            super.update();
+            // Continuously flush buffered ore onto any free adjacent cord/consumer so drills never stall.
+            if (grown && dominantItem != null && items.has(dominantItem) && timer(timerDump, 8f)) {
+                dump(dominantItem);
+            }
+        }
+
+        @Override
         public void updateBeat() {
             if (dominantItem == null) refreshDominantItem();
             if (dominantItem != null && items.has(dominantItem)) {
                 dump(dominantItem);
             }
             if (items.total() < itemCapacity && dominantItem != null) {
-                float chance = NeoplasmColonyManager.isAdrenalActive(team) ? 1f : 0.85f;
+                float chance = NeoplasmColonyManager.isAdrenalActive(team) ? 1f : 0.92f;
                 if (Mathf.randomBoolean(chance)) {
                     drillEffect.at(x, y, dominantItem.color);
                     offload(dominantItem);
                     NeoplasmColonyManager.chargeAdrenal(team, 0.008f);
                 }
             }
+            // Sprout an exit cord if needed so mined ore always has an open artery!
+            if (Mathf.chance(0.25f)) growCord(pipe);
             super.updateBeat();
         }
 

@@ -128,9 +128,8 @@ public class CausticHeart extends NeoplasmBlock {
             corrodeAdjacentEnemies(12f);
 
             Tile openVent = getClosestVent();
+            var state = NeoplasmColonyManager.get(team);
             if (!Vars.net.client() && openVent != null) {
-                // Spawn Vesicle scouts to colonize unclaimed Steam Vents.
-                var state = NeoplasmColonyManager.get(team);
                 float blobChance = (state != null && state.hearts <= 1) ? 0.35f : 0.22f;
                 if (Mathf.chance(blobChance) && NeoplasmColonyManager.canSpawnUnit(team, unitType)) {
                     unit = unitType.create(team);
@@ -140,7 +139,6 @@ public class CausticHeart extends NeoplasmBlock {
                     RFx.sporeHatch.at(this.x, this.y, Pal.neoplasm1);
                 }
 
-                // Automatically birth a Matte bio-carrier when a Vesicle gets stranded or vents are distant!
                 boolean needsAirlift = hasStuckVesicle() || Mathf.dst(x, y, openVent.worldx(), openVent.worldy()) > 260f;
                 if (needsAirlift && Mathf.chance(0.12f) && NeoplasmColonyManager.canSpawnUnit(team, RUnitTypes.matte)) {
                     Unit carrier = RUnitTypes.matte.create(team);
@@ -149,6 +147,16 @@ public class CausticHeart extends NeoplasmBlock {
                     carrier.add();
                     RFx.sporeHatch.at(this.x, this.y, Pal.neoplasm2);
                 }
+            }
+
+            // Emergency biomass defense: if threatened or surging before brood pods exist, hatch defensive worms!
+            if (!Vars.net.client() && inDanger && (state == null || state.spawners == 0)
+                    && Mathf.chance(0.18f) && NeoplasmColonyManager.canSpawnUnit(team, RUnitTypes.worm)) {
+                Unit defender = RUnitTypes.worm.create(team);
+                defender.set(this.x + Mathf.range(8f), this.y + Mathf.range(8f));
+                defender.rotation(90f);
+                defender.add();
+                RFx.sporeHatch.at(this.x, this.y, Pal.neoplasm1);
             }
 
             super.updateBeat();

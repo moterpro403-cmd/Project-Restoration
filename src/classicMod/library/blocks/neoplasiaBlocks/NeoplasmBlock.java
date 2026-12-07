@@ -13,6 +13,7 @@ import classicMod.library.ai.PathfinderCustom;
 import mindustry.Vars;
 import mindustry.content.*;
 import mindustry.entities.Puddles;
+import mindustry.entities.Units;
 import mindustry.game.EventType;
 import mindustry.gen.Building;
 import mindustry.type.Item;
@@ -21,14 +22,24 @@ import mindustry.world.*;
 import mindustry.world.blocks.environment.*;
 import mindustry.world.meta.Attribute;
 
+import java.util.Arrays;
+
 import static classicMod.content.RVars.CordCanDrill;
 
 public class NeoplasmBlock extends Block {
 
-    public static final int BIT_BERYLLIUM = 1;
-    public static final int BIT_GRAPHITE = 1 << 1;
-    public static final int BIT_OXIDE = 1 << 2;
-    public static final int BIT_TUNGSTEN = 1 << 3;
+    public static final int TIER_BASE = 0;     // beryllium, copper, lead
+    public static final int TIER_HEAVY = 1;    // graphite, coal, titanium
+    public static final int TIER_OXIDE = 2;    // oxide (refined by Oxide Vat)
+    public static final int TIER_APEX = 3;     // tungsten, thorium
+    public static final int TIER_COUNT = 4;
+
+    public static final int BIT_BERYLLIUM = 1 << TIER_BASE;
+    public static final int BIT_GRAPHITE = 1 << TIER_HEAVY;
+    public static final int BIT_OXIDE = 1 << TIER_OXIDE;
+    public static final int BIT_TUNGSTEN = 1 << TIER_APEX;
+
+    public static final byte NO_DEMAND = 120;
 
     public boolean source = false;
     public Color beatColor = Color.valueOf("cd6240");
@@ -40,6 +51,8 @@ public class NeoplasmBlock extends Block {
         super(name);
 
         update = true;
+        solid = true;
+        destructible = true;
         drawTeamOverlay = false;
         destroySound = breakSound = RSounds.splat;
         hasLiquids = true;
@@ -47,12 +60,19 @@ public class NeoplasmBlock extends Block {
         liquidPressure = 10f;
     }
 
+    /** Maps both Erekir and Serpulo ores to their Neoplasm biological tier (0..3), or -1 if unsupported. */
+    public static int itemTier(Item item) {
+        if (item == null) return -1;
+        if (item == Items.beryllium || item == Items.copper || item == Items.lead) return TIER_BASE;
+        if (item == Items.graphite || item == Items.coal || item == Items.titanium) return TIER_HEAVY;
+        if (item == Items.oxide) return TIER_OXIDE;
+        if (item == Items.tungsten || item == Items.thorium) return TIER_APEX;
+        return -1;
+    }
+
     public static int itemBit(Item item) {
-        if (item == Items.beryllium) return BIT_BERYLLIUM;
-        if (item == Items.graphite) return BIT_GRAPHITE;
-        if (item == Items.oxide) return BIT_OXIDE;
-        if (item == Items.tungsten) return BIT_TUNGSTEN;
-        return 0;
+        int tier = itemTier(item);
+        return tier >= 0 ? (1 << tier) : 0;
     }
 
     /** Returns true if placing a cord at {@code candidate} would complete a 2x2 solid clump of cords. */
@@ -91,8 +111,10 @@ public class NeoplasmBlock extends Block {
         public float previousBeat = 0f;
         /** Heartbeat hop distance from nearest living Cardius Heart. */
         public int hopDist = 999;
-        /** Bitmask of item types requested by downstream spawners/crafters. */
+        /** Bitmask of item tiers demanded anywhere in the connected network. */
         public int downstreamDemand = 0;
+        /** Omnidirectional shortest-hop distance (0..120) to nearest hungry consumer for each item tier. */
+        public final byte[] demandDist = new byte[]{NO_DEMAND, NO_DEMAND, NO_DEMAND, NO_DEMAND};
 
         Liquid blood = Liquids.neoplasm;
         public Seq<Tile> proximityTiles = new Seq<>();
@@ -101,22 +123,32 @@ public class NeoplasmBlock extends Block {
         float beat = 1, beatTimer = 0, priority = 0, deathTimer = 0, timer = 0, delayTimer = 0;
         boolean ready = false, alreadyBeat = false, grow = false, reset = false;
 
-        /** Override in consumers (CausticSpawner / CausticCrafter) to advertise wanted items. */
+        /** Override in consumers (CausticSpawner / CausticCrafter) to advertise wanted item tier bits. */
         public int getLocalDemandMask() {
             return 0;
         }
 
+        /** Updates omnidirectional shortest-hop demand gradient in O(1) per beat. */
         public void refreshDemandSignal() {
-            int mask = getLocalDemandMask();
-            for (int i = 0; i < proximity.size; i++) {
-                Building other = proximity.get(i);
-                if (other instanceof NeoplasmBuilding nb && nb.team == team) {
-                    int local = nb.getLocalDemandMask();
-                    if (local != 0) mask |= local;
-                    else if (nb.hopDist >= this.hopDist) mask |= nb.downstreamDemand;
+            int localMask = getLocalDemandMask();
+            int combinedMask = localMask;
+            for (int tier = 0; tier < TIER_COUNT; tier++) {
+                if ((localMask & (1 << tier)) != 0) {
+                    demandDist[tier] = 0;
+                } else {
+                    int best = NO_DEMAND;
+                    for (int i = 0; i < proximity.size; i++) {
+                        Building other = proximity.get(i);
+                        if (other instanceof NeoplasmBuilding nb && nb.team == team) {
+                            int d = nb.demandDist[tier] + 1;
+                            if (d < best) best = d;
+                        }
+                    }
+                    demandDist[tier] = (byte) Math.min(best, NO_DEMAND);
+                    if (best < NO_DEMAND) combinedMask |= (1 << tier);
                 }
             }
-            downstreamDemand = mask;
+            downstreamDemand = combinedMask;
         }
 
         @Override
@@ -257,71 +289,123 @@ public class NeoplasmBlock extends Block {
             }
         }
 
-        public int calculateSpaces(int size, short tileX, short tileY) {
-            int spaceAvaliable = 0;
+        public boolean canFitBlockAt(Tile anchor, Block toBlock) {
+            if (anchor == null || toBlock == null) return false;
+            int size = toBlock.size;
             int offset = -(size - 1) / 2;
-            for (int dy = offset; dy < offset + size; dy++) {
-                for (int dx = offset; dx < offset + size; dx++) {
-                    Tile other = Vars.world.tile(tileX + dx, tileY + dy);
-                    if (other != null && isPassableFloor(other)
-                            && !(other.block() instanceof StaticWall) && !other.solid()
-                            && (other.build == null || other.build instanceof CausticCord.CordBuild)) {
-                        spaceAvaliable += 1;
+            for (int dx = offset; dx < offset + size; dx++) {
+                for (int dy = offset; dy < offset + size; dy++) {
+                    Tile target = Vars.world.tile(anchor.x + dx, anchor.y + dy);
+                    if (target == null || !isPassableFloor(target)
+                            || target.block() instanceof StaticWall) {
+                        return false;
                     }
+                    boolean clear = target.block() instanceof AirBlock
+                            || target.block() instanceof CausticCord
+                            || (!target.solid() && target.build == null)
+                            || target.build == this;
+                    if (!clear) return false;
                 }
             }
-            return spaceAvaliable;
+            return true;
         }
 
         public boolean ReplaceTo(Block toBlock) {
             if (toBlock == null || this.tile == null) return false;
-            int size = toBlock.size;
-            int offset = -(size - 1) / 2;
-            int spaceAvaliable = 0;
-            for (int dx = offset; dx < offset + size; dx++) {
-                for (int dy = offset; dy < offset + size; dy++) {
-                    Tile target = Vars.world.tile(tile.x + dx, tile.y + dy);
-                    if (target != null && isPassableFloor(target)
-                            && !(target.block() instanceof StaticWall)
-                            && (target.block() instanceof AirBlock || target.block() instanceof CausticCord
-                            || (!target.solid() && target.build == null)
-                            || target.build == this)) {
-                        spaceAvaliable++;
-                    }
-                }
+            if (canFitBlockAt(this.tile, toBlock)) {
+                this.tile.setBlock(toBlock, team, rotation);
+                return this.tile.block() == toBlock;
             }
+            return false;
+        }
 
-            if (spaceAvaliable >= size * size) {
-                Tile replacement = Vars.world.tile(this.tile.x, this.tile.y);
-                if (replacement != null) {
-                    replacement.setBlock(toBlock, team, rotation);
-                    return replacement.block() == toBlock;
+        /**
+         * Places {@code toBlock} centered on this tile, or shifts by +-1 tile if the exact
+         * center overlaps a wall or adjacent organ (e.g., right beside a Caustic Extractor).
+         */
+        public boolean ReplaceToNear(Block toBlock) {
+            if (ReplaceTo(toBlock)) return true;
+            if (toBlock == null || this.tile == null) return false;
+            for (int r = 1; r <= 1; r++) {
+                for (Point2 p : Geometry.d8) {
+                    Tile candidate = Vars.world.tile(this.tile.x + p.x * r, this.tile.y + p.y * r);
+                    if (candidate != null && canFitBlockAt(candidate, toBlock)) {
+                        candidate.setBlock(toBlock, team, rotation);
+                        if (candidate.block() == toBlock) return true;
+                    }
                 }
             }
             return false;
         }
 
-        public void coverOre(Block replacmentBlock) {
-            if (tile == null || tile.drop() == null || !CordCanDrill.contains(tile.drop())) return;
-            int size = replacmentBlock.size;
-            int offset = -(size - 1) / 2;
-            int ore = 0;
-            int clear = 0;
-            for (int dy = offset; dy < offset + size; dy++) {
-                for (int dx = offset; dx < offset + size; dx++) {
-                    Tile other = Vars.world.tile(this.tile.x + dx, this.tile.y + dy);
-                    if (other != null && isPassableFloor(other)
-                            && !(other.block() instanceof StaticWall) && !other.solid()
-                            && (other.build == null || other.build instanceof CausticCord.CordBuild)) {
-                        clear++;
-                        if (other.drop() != null && CordCanDrill.contains(other.drop())) ore++;
+        /**
+         * Tries all 4 valid 2x2 drill anchors covering this cord tile to mine either a floor ore
+         * patch (even irregular/edge tiles!) OR a solid wall ore on ANY of the 4 sides (N/S/E/W).
+         */
+        public boolean tryPlaceDrillHere() {
+            if (this.tile == null) return false;
+            if (Units.closestBuilding(team, x, y, 24f, b -> b.block == RBlocks.neoplasiaDrill) != null) {
+                return false;
+            }
+
+            boolean hasFloorOre = tile.drop() != null && CordCanDrill.contains(tile.drop());
+            boolean hasWallOre = false;
+            for (int d = 0; d < 4; d++) {
+                Tile wall = tile.nearby(d);
+                if (wall != null && wall.solid() && wall.wallDrop() != null && CordCanDrill.contains(wall.wallDrop())) {
+                    hasWallOre = true;
+                    break;
+                }
+            }
+            if (!hasFloorOre && !hasWallOre) return false;
+
+            // A 2x2 drill placed at anchor (ax, ay) occupies (ax..ax+1, ay..ay+1).
+            // The 4 anchors that include (tile.x, tile.y) are (x,y), (x-1,y), (x,y-1), (x-1,y-1).
+            Tile bestAnchor = null;
+            int bestScore = 0;
+            for (int dy = 0; dy >= -1; dy--) {
+                for (int dx = 0; dx >= -1; dx--) {
+                    Tile anchor = Vars.world.tile(tile.x + dx, tile.y + dy);
+                    if (anchor == null || !canFitBlockAt(anchor, drill)) continue;
+
+                    int floorOreCount = 0;
+                    int wallOreCount = 0;
+                    for (int oy = 0; oy < 2; oy++) {
+                        for (int ox = 0; ox < 2; ox++) {
+                            Tile sub = Vars.world.tile(anchor.x + ox, anchor.y + oy);
+                            if (sub != null && sub.drop() != null && CordCanDrill.contains(sub.drop())) {
+                                floorOreCount++;
+                            }
+                        }
+                    }
+                    for (int r = 0; r < 4; r++) {
+                        for (int i = 0; i < 2; i++) {
+                            drill.nearbySide(anchor.x, anchor.y, r, i, Tmp.p1);
+                            Tile edge = Vars.world.tile(Tmp.p1.x, Tmp.p1.y);
+                            if (edge != null && edge.solid() && edge.wallDrop() != null
+                                    && CordCanDrill.contains(edge.wallDrop())) {
+                                wallOreCount++;
+                            }
+                        }
+                    }
+
+                    int score = floorOreCount * 2 + wallOreCount * 2;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestAnchor = anchor;
                     }
                 }
             }
-            if (clear >= size * size && ore >= size * size) {
-                Tile replacement = Vars.world.tile(this.tile.x, this.tile.y);
-                if (replacement != null) replacement.setBlock(replacmentBlock, team, rotation);
+
+            if (bestAnchor != null && bestScore > 0) {
+                bestAnchor.setBlock(drill, team, 0);
+                return bestAnchor.block() == drill;
             }
+            return false;
+        }
+
+        public void coverOre(Block replacmentBlock) {
+            tryPlaceDrillHere();
         }
 
         public void growCord(Block block) {
@@ -345,9 +429,10 @@ public class NeoplasmBlock extends Block {
                             int dir = outwardDirection(this.tile, target);
                             cordBuild.facingRot = dir;
                             cordBuild.hopDist = this.hopDist + 1;
-                            int pick = Mathf.random(0, 2);
-                            cordBuild.task = pick == 0 ? PathfinderCustom.fieldVent
-                                    : (pick == 1 ? PathfinderCustom.fieldOres
+                            // Bias initial tendrils heavily toward ores (50%) so mining & troop production start quickly!
+                            float r = Mathf.random();
+                            cordBuild.task = r < 0.50f ? PathfinderCustom.fieldOres
+                                    : (r < 0.80f ? PathfinderCustom.fieldVent
                                     : PathfinderCustom.fieldCore);
                         }
                         break;
@@ -375,7 +460,6 @@ public class NeoplasmBlock extends Block {
             previousBeat = 0f;
             refreshDemandSignal();
 
-            // Living tissue heals gently on every connected heartbeat (faster during Adrenal Surge).
             if (health < maxHealth) {
                 float healFrac = NeoplasmColonyManager.isAdrenalActive(team) ? 0.025f : 0.008f;
                 heal(maxHealth * healFrac);
@@ -482,7 +566,6 @@ public class NeoplasmBlock extends Block {
                     return;
                 }
 
-                // Propagate heartbeat wave & hop distance strictly outward from living Hearts.
                 for (int i = 0; i < proximity.size; ++i) {
                     Building other = proximity.get(i);
                     if (other instanceof NeoplasmBuilding neoplasmBuilding && other.team == team) {
@@ -531,9 +614,8 @@ public class NeoplasmBlock extends Block {
                 }
             } else {
                 if (this.tile != null && this.tile.floor() != null && this instanceof CausticCord.CordBuild) {
-                    if (isCord && tile.drop() != null) {
-                        coverOre(drill);
-                        if (!isValid() || tile.build != this) return;
+                    if (isCord && tryPlaceDrillHere()) {
+                        return;
                     }
                     if (isCord && this.tile.floor().attributes.get(Attribute.steam) >= 1) {
                         coverVent(core, pipe);
@@ -558,7 +640,6 @@ public class NeoplasmBlock extends Block {
         @Override
         public void write(Writes write) {
             super.write(write);
-
             write.bool(grown);
             write.bool(initalized);
         }
@@ -566,9 +647,9 @@ public class NeoplasmBlock extends Block {
         @Override
         public void read(Reads read, byte revision) {
             super.read(read, revision);
-
             grown = read.bool();
             initalized = read.bool();
+            Arrays.fill(demandDist, NO_DEMAND);
         }
     }
 }
