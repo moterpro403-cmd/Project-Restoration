@@ -86,6 +86,8 @@ public class NeoplasmColonyManager {
         public int crafters;
         public int spawners;
         public int turrets;
+        public int synapses;
+        public int carapaces;
         public int cords;
         public int totalOrgans;
         public int combatUnits;
@@ -130,7 +132,7 @@ public class NeoplasmColonyManager {
                 Arrays.fill(airThreat, 0f);
             }
             healHints.clear();
-            hearts = drills = crafters = spawners = turrets = cords = totalOrgans = combatUnits = 0;
+            hearts = drills = crafters = spawners = turrets = synapses = carapaces = cords = totalOrgans = combatUnits = 0;
             stage = 1;
             lastAnnouncedStage = 1;
             lastAnnouncedBias = 0;
@@ -162,7 +164,7 @@ public class NeoplasmColonyManager {
 
         public void syncFromTeam() {
             if (team == null || team.data() == null || team.data().buildings == null) return;
-            int h = 0, d = 0, cr = 0, sp = 0, tu = 0, co = 0, all = 0;
+            int h = 0, d = 0, cr = 0, sp = 0, tu = 0, sy = 0, ca = 0, co = 0, all = 0;
 
             Building enemyCore = null;
             if (Vars.indexer != null) {
@@ -207,6 +209,10 @@ public class NeoplasmColonyManager {
                         }
                     } else if (b instanceof CausticTurret.CausticTurretBuild) {
                         tu++;
+                    } else if (b instanceof CausticSynapse.CausticSynapseBuild) {
+                        sy++;
+                    } else if (b instanceof CausticCarapace.CausticCarapaceBuild) {
+                        ca++;
                     } else if (b instanceof CausticCord.CordBuild) {
                         co++;
                     }
@@ -217,6 +223,8 @@ public class NeoplasmColonyManager {
             crafters = cr;
             spawners = sp;
             turrets = tu;
+            synapses = sy;
+            carapaces = ca;
             cords = co;
             totalOrgans = all;
 
@@ -375,14 +383,17 @@ public class NeoplasmColonyManager {
             if (u == null || u.team == null) return;
             if (isNeoplasmTeam(u.team)) {
                 ColonyState state = get(u.team);
-                float weight = u.type == RUnitTypes.pallium ? 4.8f : (u.type == RUnitTypes.mule ? 3.2f : 2.4f);
+                float weight = (u.type == RUnitTypes.pallium || u.type == RUnitTypes.behemoth)
+                        ? 4.8f
+                        : (u.type == RUnitTypes.mule ? 3.2f : 2.4f);
                 if (u.isFlying()) {
                     addAirThreat(u.team, u.x, u.y, weight);
                     if (state != null) state.recentAirLosses = Math.min(30f, state.recentAirLosses + (u.type == RUnitTypes.pallium ? 2.5f : 1f));
                 } else {
                     addGroundThreat(u.team, u.x, u.y, weight);
                     if (state != null && u.type != RUnitTypes.blob) {
-                        state.recentGroundLosses = Math.min(30f, state.recentGroundLosses + (u.type == RUnitTypes.mule ? 1.8f : 1f));
+                        float loss = u.type == RUnitTypes.behemoth ? 2.5f : (u.type == RUnitTypes.mule ? 1.8f : 1f);
+                        state.recentGroundLosses = Math.min(30f, state.recentGroundLosses + loss);
                     }
                 }
                 chargeAdrenal(u.team, 0.045f * NeoplasmSettings.difficultyAdrenalMult());
@@ -641,8 +652,8 @@ public class NeoplasmColonyManager {
 
     private static void stampRadialThreat(float[] grid, float worldX, float worldY, float amount) {
         if (grid == null || amount <= 0f) return;
-        int cx = ((int) (worldX / Vars.tilesize)) >> CELL_SHIFT;
-        int cy = ((int) (worldY / Vars.tilesize)) >> CELL_SHIFT;
+        int cx = mindustry.core.World.toTile(worldX) >> CELL_SHIFT;
+        int cy = mindustry.core.World.toTile(worldY) >> CELL_SHIFT;
         int r = THREAT_RADIUS_CELLS;
         float maxDist = r + 0.5f;
 
@@ -1055,6 +1066,15 @@ public class NeoplasmColonyManager {
         }
         if (type == RUnitTypes.pallium) {
             return state.stage >= 3 && existing < Math.max(1, state.hearts / 2);
+        }
+        if (type == RUnitTypes.behemoth) {
+            return state.stage >= 3 && existing < Math.max(1, state.hearts / 2);
+        }
+        if (type == RUnitTypes.leech) {
+            return state.stage >= 2 && existing < 2 + state.hearts;
+        }
+        if (type == RUnitTypes.lancer) {
+            return state.stage >= 2 && existing < 3 + state.hearts * 2;
         }
         if (type == RUnitTypes.hydroBomber) {
             return existing < 2 + state.hearts;

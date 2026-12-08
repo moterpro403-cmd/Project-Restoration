@@ -41,17 +41,20 @@ public class CausticTurret extends NeoplasmBlock {
         }
 
         private void scanForTarget() {
-            if (preferTurrets) {
+            boolean canHitAir = bulletType == null || bulletType.collidesAir;
+            boolean canHitGround = bulletType == null || bulletType.collidesGround;
+            if (preferTurrets && canHitGround) {
                 Building enemyTurret = Units.findEnemyTile(team, x, y, range, b -> b.isValid() && b instanceof Turret.TurretBuild);
                 if (enemyTurret != null) {
                     target = enemyTurret;
                     return;
                 }
             }
-            Healthc enemyUnit = Units.closestEnemy(team, x, y, range, u -> u.type.killable && u.type.hittable);
+            Healthc enemyUnit = Units.closestEnemy(team, x, y, range, u ->
+                    u.type.killable && u.type.hittable && ((u.isFlying() && canHitAir) || (!u.isFlying() && canHitGround)));
             target = enemyUnit != null
                     ? enemyUnit
-                    : Units.findEnemyTile(team, x, y, range, Building::isValid);
+                    : (canHitGround ? Units.findEnemyTile(team, x, y, range, Building::isValid) : null);
         }
 
         @Override
@@ -81,14 +84,25 @@ public class CausticTurret extends NeoplasmBlock {
                 }
 
                 float targetAngle = angleTo(target);
+                float lifeScl = bulletType.scaleLife && bulletType.speed > 0.01f && bulletType.lifetime > 0.01f
+                        ? Mathf.clamp(dst(target) / (bulletType.speed * bulletType.lifetime), 0.12f, 1.05f)
+                        : 1f;
                 if (bulletCount > 1) {
                     float centerOffset = (bulletCount - 1) * 0.5f;
                     for (int i = 0; i < bulletCount; i++) {
                         float angle = targetAngle + (i - centerOffset) * bulletAnglePer;
-                        bulletType.create(this, x, y, angle);
+                        if (bulletType.scaleLife) {
+                            bulletType.create(this, team, x, y, angle, 1f, lifeScl);
+                        } else {
+                            bulletType.create(this, x, y, angle);
+                        }
                     }
                 } else if (bulletCount == 1) {
-                    bulletType.create(this, x, y, targetAngle);
+                    if (bulletType.scaleLife) {
+                        bulletType.create(this, team, x, y, targetAngle, 1f, lifeScl);
+                    } else {
+                        bulletType.create(this, x, y, targetAngle);
+                    }
                 }
 
                 // Natural organic maturation: veteran Tole spitters evolve into Bloom nests under sustained combat!

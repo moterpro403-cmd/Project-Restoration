@@ -15,7 +15,7 @@ import mindustry.world.meta.*;
 import static mindustry.type.ItemStack.with;
 
 /**
- * Pure standalone Neoplasm structure registry (16 biological organs using 100% native sprites).
+ * Pure standalone Neoplasm structure registry (23 biological organs using 100% native sprites).
  */
 public class RBlocks {
     public static Block
@@ -23,8 +23,11 @@ public class RBlocks {
             heart,
             neoplasiaDrill,
             oxideCrafter,
+            synapseNode,
+            carapaceWall,
             tole,
             bloom,
+            mortarSac,
             pore,
             neoplasiaBomb,
             renaleSpawner,
@@ -35,7 +38,10 @@ public class RBlocks {
             kalyxSpawner,
             hydroBomberSpawner,
             matteSpawner,
-            palliumSpawner;
+            leechSpawner,
+            lancerSpawner,
+            palliumSpawner,
+            behemothSpawner;
 
     public void load() {
         cord = new CausticCord("cord") {{
@@ -70,6 +76,28 @@ public class RBlocks {
             craftEffect = RFx.sporeHatch;
             perBeat = 3;
             size = 3;
+        }};
+
+        synapseNode = new CausticSynapse("neoplasm-synapse") {{
+            requirements(Category.effect, with(Items.beryllium, 1));
+            health = 320;
+            armor = 2f;
+            healRange = 96f;
+            buildingHealFraction = 0.06f;
+            unitHealFraction = 0.10f;
+            maxUnitHeal = 65f;
+            healPerBeat = 3;
+            relayHopDist = 6;
+            size = 2;
+        }};
+
+        carapaceWall = new CausticCarapace("neoplasm-carapace") {{
+            requirements(Category.defense, with(Items.beryllium, 1));
+            health = 760;
+            armor = 6f;
+            ruptureDamage = 38f;
+            ruptureRadius = 36f;
+            size = 2;
         }};
 
         tole = new CausticTurret("neoplasm-tole") {{
@@ -123,6 +151,36 @@ public class RBlocks {
                 trailWidth = 1.6f;
                 trailLength = 6;
                 hitEffect = despawnEffect = Fx.hitBulletColor;
+            }};
+            size = 3;
+        }};
+
+        mortarSac = new CausticTurret("neoplasm-mortar") {{
+            requirements(Category.turret, with(Items.beryllium, 1));
+            health = 460;
+            armor = 2f;
+            range = 280f;
+            perBeat = 4;
+            bulletCount = 1;
+            preferTurrets = true;
+            bulletType = new ArtilleryBulletType(3.2f, 28f) {{
+                width = 12f;
+                height = 14f;
+                lifetime = 88f;
+                splashDamage = 48f;
+                splashDamageRadius = 32f;
+                buildingDamageMultiplier = 1.25f;
+                collidesAir = false;
+                collidesGround = true;
+                status = StatusEffects.corroded;
+                statusDuration = 150f;
+                frontColor = Color.valueOf("9be55b");
+                backColor = trailColor = hitColor = Pal.neoplasm2;
+                puddleLiquid = Liquids.neoplasm;
+                puddles = 2;
+                puddleAmount = 12f;
+                puddleRange = 12f;
+                hitEffect = despawnEffect = RFx.mortarSplat;
             }};
             size = 3;
         }};
@@ -296,6 +354,32 @@ public class RBlocks {
             spawnTime = 420f;
         }};
 
+        leechSpawner = new CausticSpawner("neoplasm-leech-pod") {{
+            requirements(Category.units, with(Items.beryllium, 1));
+            consumeItems(with(Items.beryllium, 3, Items.oxide, 1));
+            health = 320;
+            armor = 1f;
+            size = 3;
+            spawnEffect = RFx.sporeHatch;
+            spawnColor = Color.valueOf("82e04b");
+            spawn = RUnitTypes.leech;
+            spawnTime = 480f;
+        }};
+
+        lancerSpawner = new CausticSpawner("neoplasm-lancer-pod") {{
+            requirements(Category.units, with(Items.beryllium, 1));
+            consumeItems(with(Items.graphite, 3, Items.oxide, 1));
+            health = 340;
+            armor = 2f;
+            size = 3;
+            sclOffset = 0.14f;
+            selfDestruct = true;
+            spawnEffect = RFx.sporeHatch;
+            spawnColor = Color.valueOf("c978df");
+            spawn = RUnitTypes.lancer;
+            spawnTime = 510f;
+        }};
+
         palliumSpawner = new CausticSpawner("neoplasm-agrili-pod") {{
             requirements(Category.units, with(Items.beryllium, 1));
             consumeItems(with(Items.oxide, 6, Items.tungsten, 5));
@@ -307,6 +391,20 @@ public class RBlocks {
             spawnEffect = RFx.adrenalPulse;
             spawnColor = Pal.neoplasm1;
             spawn = RUnitTypes.pallium;
+            spawnTime = 960f;
+        }};
+
+        behemothSpawner = new CausticSpawner("neoplasm-behemoth-pod") {{
+            requirements(Category.units, with(Items.beryllium, 1));
+            consumeItems(with(Items.graphite, 5, Items.tungsten, 5));
+            health = 860;
+            armor = 4f;
+            size = 4;
+            sclOffset = 0.12f;
+            selfDestruct = true;
+            spawnEffect = RFx.adrenalPulse;
+            spawnColor = Color.valueOf("ff6b3d");
+            spawn = RUnitTypes.behemoth;
             spawnTime = 960f;
         }};
     }

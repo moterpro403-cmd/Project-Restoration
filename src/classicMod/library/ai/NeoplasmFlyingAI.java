@@ -15,6 +15,27 @@ public class NeoplasmFlyingAI extends NeoplasmAIController {
     public void updateMovement() {
         unloadPayloads();
 
+        if (unit.type == classicMod.content.RUnitTypes.leech && !shouldRallyAtFront()) {
+            Unit injuredAlly = mindustry.entities.Units.closest(unit.team, unit.x, unit.y, 190f,
+                    a -> a != unit && a.isValid() && a.health < a.maxHealth * 0.92f
+                            && a.type != classicMod.content.RUnitTypes.blob
+                            && a.type.weapons.size > 0);
+            if (injuredAlly != null) {
+                if (!unit.within(injuredAlly, 48f)) {
+                    routeAirTo(injuredAlly.x, injuredAlly.y);
+                } else {
+                    vec.set(injuredAlly).sub(unit).rotate(90f).setLength(unit.speed() * 0.65f);
+                    unit.movePref(vec);
+                }
+                if (target != null && unit.within(target, unit.type.range)) {
+                    unit.lookAt(target);
+                } else {
+                    faceMovement();
+                }
+                return;
+            }
+        }
+
         if (target != null && unit.hasWeapons()) {
             if (shouldRallyAtFront()) {
                 if (!unit.within(rallyTmp.x, rallyTmp.y, 56f)) {

@@ -163,5 +163,43 @@ public class RFx extends Fx {
             float d = rand.random(7f) * e.finpow();
             Fill.circle(e.x + Angles.trnsx(a, d), e.y + Angles.trnsy(a, d), 1.8f * e.fout() + 0.2f);
         }
+    }),
+
+    synapseMend = new Effect(44f, 120f, e -> {
+        Color acid = Color.valueOf("82e04b");
+        color(acid, neoplasm1, e.fin());
+        stroke(e.fout() * 2.4f);
+        Lines.circle(e.x, e.y, 8f + e.finpow() * 88f);
+        rand.setSeed(e.id);
+        for (int i = 0; i < 10; i++) {
+            float a = rand.random(360f);
+            float d = rand.random(72f) * e.finpow();
+            Fill.circle(e.x + Angles.trnsx(a, d), e.y + Angles.trnsy(a, d), 2.5f * e.fout() + 0.3f);
+        }
+    }),
+
+    lancerBeamHit = new Effect(24f, e -> {
+        Color violet = Color.valueOf("c978df");
+        color(Color.white, violet, e.fin());
+        stroke(e.fout() * 1.8f);
+        Lines.circle(e.x, e.y, 2f + e.finpow() * 14f);
+        rand.setSeed(e.id);
+        for (int i = 0; i < 6; i++) {
+            float a = e.rotation + rand.range(55f);
+            float d = rand.random(16f) * e.finpow();
+            Lines.lineAngle(e.x + Angles.trnsx(a, d * 0.4f), e.y + Angles.trnsy(a, d * 0.4f), a, 5f * e.fout());
+        }
+    }),
+
+    mortarSplat = new Effect(38f, 80f, e -> {
+        color(neoplasm1, neoplasm2, e.fin());
+        stroke(e.fout() * 2.2f);
+        Lines.circle(e.x, e.y, 4f + e.finpow() * 32f);
+        rand.setSeed(e.id);
+        for (int i = 0; i < 12; i++) {
+            float a = rand.random(360f);
+            float d = rand.random(28f) * e.finpow();
+            Fill.circle(e.x + Angles.trnsx(a, d), e.y + Angles.trnsy(a, d), 3.6f * e.fout() + 0.4f);
+        }
     });
 }

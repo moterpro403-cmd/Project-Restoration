@@ -30,7 +30,10 @@ public class RUnitTypes {
             squid,
             kalyx,
             hydroBomber,
-            pallium;
+            pallium,
+            leech,
+            lancer,
+            behemoth;
 
     public static boolean useColonyAI(Unit u) {
         if (u == null || u.team == null) return true;
@@ -540,6 +543,211 @@ public class RUnitTypes {
                     blurAlpha = 1f;
                 }});
             }
+        }};
+
+        // Flying bioluminescent bio-medic & sap skirmisher (Stage 2+)
+        leech = new NeoplasmUnitType("neoplasm-leech") {{
+            flying = true;
+            lowAltitude = true;
+            constructor = UnitEntity::create;
+            aiController = NeoplasmFlyingAI::new;
+            controller = u -> useColonyAI(u) ? new NeoplasmFlyingAI() : new mindustry.ai.types.CommandAI();
+            health = 190f;
+            armor = 1f;
+            speed = 1.65f;
+            accel = 0.12f;
+            drag = 0.05f;
+            rotateSpeed = 3.2f;
+            hitSize = 11f;
+            engineSize = 0f;
+            range = 115f;
+
+            abilities.add(
+                    new RepairFieldAbility(35f, 180f, 88f),
+                    new LiquidExplodeAbility() {{
+                        liquid = Liquids.neoplasm;
+                        amount = 28f;
+                    }}
+            );
+
+            weapons.add(new Weapon() {{
+                x = 0f;
+                y = 4f;
+                mirror = false;
+                reload = 28f;
+                ejectEffect = Fx.none;
+                shootSound = RSounds.lasershoot;
+                bullet = new SapBulletType() {{
+                    length = 115f;
+                    damage = 14f;
+                    sapStrength = 0.65f;
+                    width = 0.55f;
+                    color = hitColor = Color.valueOf("82e04b");
+                    knockback = -0.5f;
+                    lifetime = 18f;
+                    status = StatusEffects.corroded;
+                    statusDuration = 90f;
+                }};
+            }});
+        }};
+
+        // Four-legged crystalline piercing ground+air sniper walker (Stage 2+)
+        lancer = new NeoplasmUnitType("neoplasm-lancer") {{
+            constructor = LegsUnit::create;
+            aiController = NeoplasmHugAI::new;
+            controller = u -> useColonyAI(u) ? new NeoplasmHugAI() : new mindustry.ai.types.CommandAI();
+            health = 240f;
+            armor = 2f;
+            speed = 0.95f;
+            drag = 0.1f;
+            hitSize = 11f;
+            range = 215f;
+            targetAir = true;
+            targetGround = true;
+
+            legCount = 4;
+            legMoveSpace = 1.1f;
+            legLength = 19f;
+            legExtension = -2.2f;
+            legBaseOffset = 3.5f;
+            stepShake = 0f;
+            legLengthScl = 1f;
+            rippleScale = 1.8f;
+            legSpeed = 0.18f / 4f;
+            legSplashDamage = 8f;
+            legSplashRange = 10f;
+
+            abilities.add(new LiquidExplodeAbility() {{
+                liquid = Liquids.neoplasm;
+                amount = 30f;
+            }});
+
+            weapons.add(new Weapon() {{
+                x = 0f;
+                y = 6f;
+                mirror = false;
+                reload = 78f;
+                ejectEffect = Fx.none;
+                shootSound = RSounds.lasershoot;
+                inaccuracy = 1.5f;
+
+                bullet = new BasicBulletType(9.5f, 38f) {{
+                    width = 5.5f;
+                    height = 16f;
+                    lifetime = 23f;
+                    pierce = true;
+                    pierceCap = 3;
+                    pierceBuilding = false;
+                    status = StatusEffects.corroded;
+                    statusDuration = 150f;
+                    frontColor = Color.white;
+                    backColor = trailColor = hitColor = Color.valueOf("c978df");
+                    trailWidth = 2.2f;
+                    trailLength = 9;
+                    hitEffect = despawnEffect = RFx.lancerBeamHit;
+                }};
+            }});
+        }};
+
+        // Apex six-legged ground siege juggernaut counterpart to aerial Pallium (Stage 3-4)
+        behemoth = new NeoplasmUnitType("neoplasm-behemoth") {{
+            constructor = LegsUnit::create;
+            aiController = NeoplasmHugAI::new;
+            controller = u -> useColonyAI(u) ? new NeoplasmHugAI() : new mindustry.ai.types.CommandAI();
+            health = 2200f;
+            armor = 7f;
+            speed = 0.58f;
+            drag = 0.12f;
+            rotateSpeed = 1.6f;
+            hitSize = 30f;
+            range = 245f;
+            targetAir = false;
+            targetGround = true;
+
+            legCount = 6;
+            legMoveSpace = 1.0f;
+            legLength = 28f;
+            legExtension = -4f;
+            legBaseOffset = 6f;
+            stepShake = 0.5f;
+            legLengthScl = 1f;
+            rippleScale = 2.5f;
+            legSpeed = 0.16f / 4f;
+            legSplashDamage = 24f;
+            legSplashRange = 20f;
+
+            abilities.add(
+                    new RegenAbility() {{
+                        percentAmount = 1f / 150f;
+                    }},
+                    new LiquidExplodeAbility() {{
+                        liquid = Liquids.neoplasm;
+                        amount = 110f;
+                        radAmountScale = 8f;
+                    }}
+            );
+
+            // Primary maw: close-range incendiary magma-bile burst
+            weapons.add(new Weapon() {{
+                x = 0f;
+                y = 16f;
+                mirror = false;
+                reload = 36f;
+                inaccuracy = 10f;
+                ejectEffect = Fx.none;
+                shootSound = RSounds.splat;
+                shoot = new ShootPattern() {{
+                    shots = 3;
+                    shotDelay = 3f;
+                }};
+                bullet = new BasicBulletType(4.5f, 22f) {{
+                    width = 10f;
+                    height = 12f;
+                    lifetime = 28f;
+                    splashDamage = 18f;
+                    splashDamageRadius = 18f;
+                    makeFire = true;
+                    buildingDamageMultiplier = 1.25f;
+                    status = StatusEffects.corroded;
+                    statusDuration = 150f;
+                    frontColor = Color.valueOf("ffb347");
+                    backColor = trailColor = hitColor = Pal.neoplasm2;
+                    puddleLiquid = Liquids.neoplasm;
+                    puddles = 1;
+                    puddleAmount = 10f;
+                    puddleRange = 8f;
+                    hitEffect = despawnEffect = Fx.neoplasmSplat;
+                }};
+            }});
+
+            // Twin dorsal caustic siege mortars
+            weapons.add(new Weapon() {{
+                x = 14f;
+                y = -6f;
+                mirror = true;
+                alternate = true;
+                reload = 95f;
+                inaccuracy = 5f;
+                ejectEffect = Fx.none;
+                shootSound = RSounds.pewc;
+                bullet = new ArtilleryBulletType(3.3f, 26f) {{
+                    width = 13f;
+                    height = 15f;
+                    lifetime = 75f;
+                    splashDamage = 42f;
+                    splashDamageRadius = 28f;
+                    buildingDamageMultiplier = 1.2f;
+                    status = StatusEffects.corroded;
+                    statusDuration = 180f;
+                    frontColor = Pal.neoplasm1;
+                    backColor = trailColor = hitColor = Pal.neoplasm2;
+                    puddleLiquid = Liquids.neoplasm;
+                    puddles = 2;
+                    puddleAmount = 12f;
+                    puddleRange = 12f;
+                    hitEffect = despawnEffect = RFx.mortarSplat;
+                }};
+            }});
         }};
     }
 }
