@@ -13,7 +13,7 @@ import mindustry.gen.Building;
 import mindustry.type.Item;
 import mindustry.world.Tile;
 
-import static classicMod.content.RVars.CordCanDrill;
+import classicMod.content.RVars;
 
 public class CausticDrill extends NeoplasmBlock {
 
@@ -40,7 +40,7 @@ public class CausticDrill extends NeoplasmBlock {
                 Tile other = Vars.world.tile(Tmp.p1.x, Tmp.p1.y);
                 if (other != null && other.solid()) {
                     Item drop = other.wallDrop();
-                    if (drop != null && CordCanDrill.contains(drop)) return true;
+                    if (drop != null && RVars.canDrill(drop)) return true;
                 }
             }
         }
@@ -57,7 +57,7 @@ public class CausticDrill extends NeoplasmBlock {
     public boolean canMine(Tile tile) {
         if (tile != null && !(tile.block() instanceof mindustry.world.blocks.environment.StaticWall)) {
             Item drops = tile.drop();
-            return drops != null && CordCanDrill.contains(drops);
+            return drops != null && RVars.canDrill(drops);
         }
         return false;
     }
@@ -73,7 +73,7 @@ public class CausticDrill extends NeoplasmBlock {
                 Tile other = Vars.world.tile(Tmp.p1.x, Tmp.p1.y);
                 if (other != null && other.solid()) {
                     Item drop = other.wallDrop();
-                    if (drop != null && CordCanDrill.contains(drop)) {
+                    if (drop != null && RVars.canDrill(drop)) {
                         returnItem = drop;
                         return;
                     }

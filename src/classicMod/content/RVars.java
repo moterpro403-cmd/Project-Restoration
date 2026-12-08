@@ -12,21 +12,37 @@ public class RVars extends Vars {
     /**
      * Raw deposits that Caustic Extractors can mine (both Erekir and Serpulo floor/wall ores,
      * intentionally excluding sand and scrap).
+     * IMPORTANT: Populated inside loadOres() / loadContent() AFTER Mindustry creates vanilla Items,
+     * because Mod constructors run BEFORE Vars.content.createBaseContent()!
      */
-    public static Seq<Item> CordCanDrill = new Seq<>(
-            new Item[]{
-                    // Erekir ores
-                    Items.beryllium,
-                    Items.graphite,
-                    Items.tungsten,
-                    // Serpulo ores
-                    Items.copper,
-                    Items.lead,
-                    Items.coal,
-                    Items.titanium,
-                    Items.thorium,
-            }
-    );
+    public static final Seq<Item> CordCanDrill = new Seq<>();
+
+    public static void loadOres() {
+        CordCanDrill.clear();
+        Item[] ores = new Item[]{
+                // Erekir ores
+                Items.beryllium,
+                Items.graphite,
+                Items.tungsten,
+                // Serpulo ores
+                Items.copper,
+                Items.lead,
+                Items.coal,
+                Items.titanium,
+                Items.thorium,
+        };
+        for (Item item : ores) {
+            if (item != null) CordCanDrill.add(item);
+        }
+    }
+
+    public static boolean canDrill(Item item) {
+        if (item == null) return false;
+        if (CordCanDrill.isEmpty() && Items.beryllium != null) {
+            loadOres();
+        }
+        return CordCanDrill.contains(item);
+    }
 
     @Override
     public void loadAsync() {
@@ -35,6 +51,8 @@ public class RVars extends Vars {
     }
 
     public static void init_RVars() {
-        pathfinderCustom = new PathfinderCustom();
+        if (pathfinderCustom == null) {
+            pathfinderCustom = new PathfinderCustom();
+        }
     }
 }

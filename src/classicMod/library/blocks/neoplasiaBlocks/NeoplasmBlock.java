@@ -24,8 +24,6 @@ import mindustry.world.meta.Attribute;
 
 import java.util.Arrays;
 
-import static classicMod.content.RVars.CordCanDrill;
-
 public class NeoplasmBlock extends Block {
 
     public static final int TIER_BASE = 0;     // beryllium, copper, lead
@@ -110,10 +108,10 @@ public class NeoplasmBlock extends Block {
     /** Returns true if this tile has a drillable floor ore or touches a drillable solid wall ore. */
     public static boolean hasDrillableOreAtOrAdjacent(Tile tile) {
         if (tile == null) return false;
-        if (tile.drop() != null && CordCanDrill.contains(tile.drop())) return true;
+        if (tile.drop() != null && RVars.canDrill(tile.drop())) return true;
         for (int d = 0; d < 4; d++) {
             Tile wall = tile.nearby(d);
-            if (wall != null && wall.solid() && wall.wallDrop() != null && CordCanDrill.contains(wall.wallDrop())) {
+            if (wall != null && wall.solid() && wall.wallDrop() != null && RVars.canDrill(wall.wallDrop())) {
                 return true;
             }
         }
@@ -370,11 +368,11 @@ public class NeoplasmBlock extends Block {
                 return false;
             }
 
-            boolean hasFloorOre = tile.drop() != null && CordCanDrill.contains(tile.drop());
+            boolean hasFloorOre = tile.drop() != null && RVars.canDrill(tile.drop());
             boolean hasWallOre = false;
             for (int d = 0; d < 4; d++) {
                 Tile wall = tile.nearby(d);
-                if (wall != null && wall.solid() && wall.wallDrop() != null && CordCanDrill.contains(wall.wallDrop())) {
+                if (wall != null && wall.solid() && wall.wallDrop() != null && RVars.canDrill(wall.wallDrop())) {
                     hasWallOre = true;
                     break;
                 }
@@ -395,7 +393,7 @@ public class NeoplasmBlock extends Block {
                     for (int oy = 0; oy < 2; oy++) {
                         for (int ox = 0; ox < 2; ox++) {
                             Tile sub = Vars.world.tile(anchor.x + ox, anchor.y + oy);
-                            if (sub != null && sub.drop() != null && CordCanDrill.contains(sub.drop())) {
+                            if (sub != null && sub.drop() != null && RVars.canDrill(sub.drop())) {
                                 floorOreCount++;
                             }
                         }
@@ -405,7 +403,7 @@ public class NeoplasmBlock extends Block {
                             drill.nearbySide(anchor.x, anchor.y, r, i, Tmp.p1);
                             Tile edge = Vars.world.tile(Tmp.p1.x, Tmp.p1.y);
                             if (edge != null && edge.solid() && edge.wallDrop() != null
-                                    && CordCanDrill.contains(edge.wallDrop())) {
+                                    && RVars.canDrill(edge.wallDrop())) {
                                 wallOreCount++;
                             }
                         }

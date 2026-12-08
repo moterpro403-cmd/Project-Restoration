@@ -69,13 +69,13 @@ public class PathfinderExtended extends Pathfinder {
                 if (ore == null || ore.floor() == null) continue;
 
                 if (ore.build == null && (!ore.solid() || ore.block() == Blocks.air)
-                        && ore.drop() != null && RVars.CordCanDrill.contains(ore.drop())
+                        && ore.drop() != null && RVars.canDrill(ore.drop())
                         && !ore.floor().isDeep() && !ore.floor().isLiquid && ore.floor().liquidDrop == null) {
                     if (added.add(ore.array())) out.add(ore.array());
                 }
 
                 if (ore.build == null && ore.wallDrop() != null
-                        && RVars.CordCanDrill.contains(ore.wallDrop())) {
+                        && RVars.canDrill(ore.wallDrop())) {
                     for (var dir : Geometry.d4) {
                         Tile approach = Vars.world.tile(ore.x + dir.x, ore.y + dir.y);
                         if (approach == null || approach.build != null
@@ -96,8 +96,8 @@ public class PathfinderExtended extends Pathfinder {
 
         for (Tile tile : Vars.world.tiles) {
             if (tile == null || tile.floor() == null) continue;
-            if ((tile.drop() != null && RVars.CordCanDrill.contains(tile.drop()))
-                    || (tile.wallDrop() != null && RVars.CordCanDrill.contains(tile.wallDrop()))) {
+            if ((tile.drop() != null && RVars.canDrill(tile.drop()))
+                    || (tile.wallDrop() != null && RVars.canDrill(tile.wallDrop()))) {
                 Ores.add(tile);
             }
             if (tile.block() == Blocks.air && tile.floor().attributes.get(Attribute.steam) >= 1f) {

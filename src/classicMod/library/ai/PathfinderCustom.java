@@ -797,13 +797,13 @@ public class PathfinderCustom implements Runnable {
 
                 // Floor ore tiles directly reachable by cords (including tiles with non-solid boulders/props).
                 if (tile.build == null && !tile.solid()
-                        && tile.drop() != null && RVars.CordCanDrill.contains(tile.drop())
+                        && tile.drop() != null && RVars.canDrill(tile.drop())
                         && !tile.floor().isDeep() && !tile.floor().isLiquid && tile.floor().liquidDrop == null) {
                     if (added.add(tile.array())) out.add(tile.array());
                 }
 
                 // Wall ore tiles are mined from adjacent open tiles.
-                if (tile.build == null && tile.wallDrop() != null && RVars.CordCanDrill.contains(tile.wallDrop())) {
+                if (tile.build == null && tile.wallDrop() != null && RVars.canDrill(tile.wallDrop())) {
                     for (Point2 dir : Geometry.d4) {
                         Tile approach = Vars.world.tile(tile.x + dir.x, tile.y + dir.y);
                         if (approach == null || approach.build != null

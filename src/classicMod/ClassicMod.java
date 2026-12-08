@@ -19,11 +19,13 @@ public class ClassicMod extends Mod {
     public static final String internalMod = "restored-mind";
 
     public ClassicMod() {
-        RVars.init_RVars();
+        // Keep constructor empty: Mindustry instantiates Mod classes BEFORE Vars.content.createBaseContent()!
     }
 
     @Override
     public void loadContent() {
+        RVars.loadOres();
+        RVars.init_RVars();
         NeoplasmColonyManager.init();
 
         RUnitTypes.load();

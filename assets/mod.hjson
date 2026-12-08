@@ -3,6 +3,6 @@ name: "restored-mind"
 author: "VvSeanGtvV"
 main: "classicMod.ClassicMod"
 description: "Standalone living Neoplasm faction overhaul for Mindustry v160.7 — adaptive vascular cord networks, multi-stage colony maturity, shared threat avoidance, living creep corrosion, and coordinated biological assaults."
-version: "1.1.2"
+version: "1.1.3"
 minGameVersion: "160.7"
 java: true
