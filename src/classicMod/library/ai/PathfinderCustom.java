@@ -109,6 +109,7 @@ public class PathfinderCustom implements Runnable {
             this.stop();
             PathfinderExtended.refreshWorldTiles();
             this.lastTargetRefreshMs = 0L;
+            this.lastThreatDirtyMs = 0L;
             this.tiles = new int[Vars.world.width() * Vars.world.height()];
             wwidth = Vars.world.width();
             wheight = Vars.world.height();
@@ -294,6 +295,27 @@ public class PathfinderCustom implements Runnable {
                 });
             }
         }
+    }
+
+    private long lastThreatDirtyMs = 0L;
+
+    /**
+     * Marks flowfields for {@code team} dirty on a 1.2s throttle when fresh combat killzones form,
+     * letting units and cords globally reroute around fortified choke points with zero main-thread lag.
+     */
+    public void markThreatDirty(Team team) {
+        if (Vars.net.client() || team == null) return;
+        long now = Time.millis();
+        if (now - lastThreatDirtyMs < 1200L) return;
+        lastThreatDirtyMs = now;
+        this.queue.post(() -> {
+            for (int i = 0; i < this.threadList.size; i++) {
+                Flowfield data = this.threadList.get(i);
+                if (data != null && data.team == team) {
+                    data.dirty = true;
+                }
+            }
+        });
     }
 
     public void run() {
@@ -599,10 +621,15 @@ public class PathfinderCustom implements Runnable {
                     if (dx >= 0 && dy >= 0 && dx < wwidth && dy < wheight) {
                         int newPos = tile + point.x + point.y * wwidth;
                         int otherCost = path.cost.getCost(path.team.id, this.tiles[newPos]);
-                        if ((path.weights[newPos] > cost + otherCost || path.searches[newPos] < path.search) && otherCost != -1) {
-                            path.frontier.addFirst(newPos);
-                            path.weights[newPos] = cost + otherCost;
-                            path.searches[newPos] = (short)path.search;
+                        if (otherCost != -1) {
+                            boolean isCordField = path.cost == costTypes.items[costNeoplasm];
+                            otherCost += classicMod.library.blocks.neoplasiaBlocks.NeoplasmColonyManager.getGlobalFlowPenalty(
+                                    path.team.id, dx, dy, isCordField);
+                            if (path.weights[newPos] > cost + otherCost || path.searches[newPos] < path.search) {
+                                path.frontier.addFirst(newPos);
+                                path.weights[newPos] = cost + otherCost;
+                                path.searches[newPos] = (short)path.search;
+                            }
                         }
                     }
                 }

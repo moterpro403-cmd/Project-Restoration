@@ -38,6 +38,18 @@ public class CausticSpawner extends NeoplasmBlock {
     }
 
     @Override
+    public void setBars() {
+        super.setBars();
+        addBar("incubate", (CausticSpawnerBuild e) -> new mindustry.ui.Bar(
+                () -> e.efficiency > 0f
+                        ? Core.bundle.format("bar.neoplasm-incubate", Math.round(e.fraction() * 100f))
+                        : Core.bundle.get("bar.neoplasm-need-ore", "Waiting for ore"),
+                () -> spawnColor != null ? spawnColor : mindustry.graphics.Pal.neoplasm1,
+                e::fraction
+        ));
+    }
+
+    @Override
     protected TextureRegion[] icons() {
         if (Core.atlas.find(name + "-top").found()) {
             return new TextureRegion[]{Core.atlas.find(name), Core.atlas.find(name + "-top")};

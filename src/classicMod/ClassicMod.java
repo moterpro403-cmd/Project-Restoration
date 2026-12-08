@@ -24,6 +24,7 @@ public class ClassicMod extends Mod {
 
     @Override
     public void loadContent() {
+        NeoplasmSettings.init();
         RVars.loadOres();
         RVars.init_RVars();
         NeoplasmColonyManager.init();
@@ -39,7 +40,7 @@ public class ClassicMod extends Mod {
             for (UnitType type : new UnitType[]{UnitTypes.renale, UnitTypes.latum}) {
                 if (type == null || type.controller == null) continue;
                 var original = type.controller;
-                type.controller = unit -> unit.team.isAI() ? new NeoplasmHugAI() : original.get(unit);
+                type.controller = unit -> RUnitTypes.useColonyAI(unit) ? new NeoplasmHugAI() : original.get(unit);
             }
         });
     }

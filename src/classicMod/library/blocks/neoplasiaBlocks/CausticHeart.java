@@ -63,9 +63,15 @@ public class CausticHeart extends NeoplasmBlock {
                 () -> {
                     var state = NeoplasmColonyManager.get(e.team);
                     int cap = state != null ? state.unitBudget() : 16;
+                    if (NeoplasmSettings.coordinatedAssaults && state != null) {
+                        String mode = state.isAssaultActive()
+                                ? Core.bundle.get("bar.neoplasm-assault", "Assault")
+                                : Core.bundle.get("bar.neoplasm-rally", "Rally");
+                        return Core.bundle.format("bar.neoplasm-pop-mode", e.team.data().unitCount, cap, mode);
+                    }
                     return Core.bundle.format("bar.neoplasm-pop", e.team.data().unitCount, cap);
                 },
-                () -> Pal.neoplasmMid,
+                () -> NeoplasmColonyManager.isAssaulting(e.team) ? Pal.neoplasm1 : Pal.neoplasmMid,
                 () -> {
                     var state = NeoplasmColonyManager.get(e.team);
                     int cap = state != null ? Math.max(1, state.unitBudget()) : 16;
@@ -105,7 +111,7 @@ public class CausticHeart extends NeoplasmBlock {
         public void damage(float damage) {
             super.damage(damage);
             if (damage > 0f) {
-                NeoplasmColonyManager.chargeAdrenal(team, 0.08f);
+                NeoplasmColonyManager.chargeAdrenal(team, 0.08f * NeoplasmSettings.difficultyAdrenalMult());
                 var state = NeoplasmColonyManager.get(team);
                 if (state != null && !state.isAdrenalActive() && health < maxHealth * 0.7f) {
                     NeoplasmColonyManager.triggerAdrenalSurge(team, this);
@@ -118,7 +124,7 @@ public class CausticHeart extends NeoplasmBlock {
             hopDist = 0;
 
             // Corrode any enemy blocks built directly against the Heart.
-            corrodeAdjacentEnemies(12f);
+            corrodeAdjacentEnemies(12f * NeoplasmSettings.difficultyCorrosionMult());
 
             // Match the original mod: Hearts ONLY spawn non-combat Vesicles to claim open Steam Vents.
             // Combat troops must ALWAYS be grown and hatched from mined ore via CausticSpawners!
@@ -154,7 +160,8 @@ public class CausticHeart extends NeoplasmBlock {
             if (grown && source) {
                 priority = 0;
                 beatTimer += delta();
-                float interval = (adrenal || inDanger) ? 15f : 25f;
+                float baseInterval = (adrenal || inDanger) ? 15f : 25f;
+                float interval = Mathf.clamp(baseInterval / NeoplasmSettings.infectionSpeed, 8f, 60f);
                 if (beatTimer >= interval) {
                     int waveId = allocateWaveId();
                     lastWaveId = waveId;
@@ -174,6 +181,22 @@ public class CausticHeart extends NeoplasmBlock {
 
         @Override
         public void draw() {
+            int stage = NeoplasmColonyManager.getStage(team);
+            boolean adrenal = NeoplasmColonyManager.isAdrenalActive(team);
+            if (stage >= 2 || adrenal) {
+                float pulse = Mathf.clamp(beat - 1f);
+                float rad = size * 4.5f + stage * 2.5f + pulse * 6f;
+                arc.graphics.g2d.Lines.stroke(adrenal ? 1.8f : 1.1f);
+                Draw.color(adrenal ? Pal.redLight : Pal.neoplasm1, (adrenal ? 0.45f : 0.22f) + pulse * 0.25f);
+                arc.graphics.g2d.Lines.circle(x, y, rad);
+                if (stage >= 3 || adrenal) {
+                    arc.graphics.g2d.Lines.stroke(0.9f);
+                    Draw.color(adrenal ? Pal.neoplasm1 : Pal.neoplasm2, 0.18f + pulse * 0.18f);
+                    arc.graphics.g2d.Lines.circle(x, y, rad + 5f + pulse * 4f);
+                }
+                Draw.reset();
+            }
+
             drawBeat(1f, 1f, 0.25f);
             Draw.rect(region, x, y);
             Draw.reset();

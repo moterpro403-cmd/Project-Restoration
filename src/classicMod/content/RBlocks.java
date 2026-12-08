@@ -34,6 +34,7 @@ public class RBlocks {
             walkySpawner,
             kalyxSpawner,
             hydroBomberSpawner,
+            matteSpawner,
             palliumSpawner;
 
     public void load() {
@@ -279,6 +280,20 @@ public class RBlocks {
             spawnColor = Liquids.hydrogen.color;
             spawn = RUnitTypes.hydroBomber;
             spawnTime = 110f;
+        }};
+
+        matteSpawner = new CausticSpawner("neoplasm-matte-pod") {{
+            requirements(Category.units, with(Items.beryllium, 1));
+            consumeItems(with(Items.graphite, 1));
+            health = 360;
+            armor = 1f;
+            size = 3;
+            sclOffset = 0.14f;
+            selfDestruct = true;
+            spawnEffect = RFx.sporeHatch;
+            spawnColor = Pal.neoplasm2;
+            spawn = RUnitTypes.matte;
+            spawnTime = 120f;
         }};
 
         palliumSpawner = new CausticSpawner("neoplasm-agrili-pod") {{

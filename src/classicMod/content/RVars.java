@@ -19,20 +19,25 @@ public class RVars extends Vars {
 
     public static void loadOres() {
         CordCanDrill.clear();
-        Item[] ores = new Item[]{
-                // Erekir ores
+        Item[] erekirOres = new Item[]{
                 Items.beryllium,
                 Items.graphite,
                 Items.tungsten,
-                // Serpulo ores
-                Items.copper,
-                Items.lead,
-                Items.coal,
-                Items.titanium,
-                Items.thorium,
         };
-        for (Item item : ores) {
+        for (Item item : erekirOres) {
             if (item != null) CordCanDrill.add(item);
+        }
+        if (NeoplasmSettings.mineSerpuloOres) {
+            Item[] serpuloOres = new Item[]{
+                    Items.copper,
+                    Items.lead,
+                    Items.coal,
+                    Items.titanium,
+                    Items.thorium,
+            };
+            for (Item item : serpuloOres) {
+                if (item != null) CordCanDrill.add(item);
+            }
         }
     }
 

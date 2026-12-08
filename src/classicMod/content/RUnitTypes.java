@@ -32,6 +32,13 @@ public class RUnitTypes {
             hydroBomber,
             pallium;
 
+    public static boolean useColonyAI(Unit u) {
+        if (u == null || u.team == null) return true;
+        return u.team.isAI()
+                || (mindustry.Vars.state != null && u.team != mindustry.Vars.state.rules.defaultTeam)
+                || classicMod.library.blocks.neoplasiaBlocks.NeoplasmColonyManager.isNeoplasmTeam(u.team);
+    }
+
     public static void load() {
         // Apex heavy aerial superorganism (Stage 3-4)
         pallium = new NeoplasmUnitType("pallium") {{
@@ -39,6 +46,7 @@ public class RUnitTypes {
             lowAltitude = true;
             constructor = UnitEntity::create;
             aiController = NeoplasmFlyingAI::new;
+            controller = u -> useColonyAI(u) ? new NeoplasmFlyingAI() : new mindustry.ai.types.CommandAI();
             health = 2400f;
             armor = 7f;
             hitSize = 36f;
@@ -155,6 +163,7 @@ public class RUnitTypes {
         miserable = new NeoplasmUnitType("walky") {{
             constructor = LegsUnit::create;
             aiController = NeoplasmHugAI::new;
+            controller = u -> useColonyAI(u) ? new NeoplasmHugAI() : new mindustry.ai.types.CommandAI();
             drag = 0.1f;
             speed = 1.15f;
             hitSize = 9f;
@@ -212,6 +221,7 @@ public class RUnitTypes {
         hydroBomber = new BomberUnitType("hydro-bomber") {{
             constructor = UnitEntity::create;
             aiController = SuicideBomberAI::new;
+            controller = u -> useColonyAI(u) ? new SuicideBomberAI() : new mindustry.ai.types.CommandAI();
             smokeTrail = RFx.smokeTrailColor;
             smokeColor = Liquids.hydrogen.color;
             trailChance = 0.55f;
@@ -262,6 +272,7 @@ public class RUnitTypes {
         kalyx = new NeoplasmUnitType("kalyx") {{
             constructor = UnitEntity::create;
             aiController = NeoplasmFlyingAI::new;
+            controller = u -> useColonyAI(u) ? new NeoplasmFlyingAI() : new mindustry.ai.types.CommandAI();
 
             health = 320f;
             armor = 2f;
@@ -317,6 +328,7 @@ public class RUnitTypes {
         mule = new NeoplasmUnitType("mule") {{
             constructor = CrawlUnit::create;
             aiController = NeoplasmHugAI::new;
+            controller = u -> useColonyAI(u) ? new NeoplasmHugAI() : new mindustry.ai.types.CommandAI();
 
             health = 520f;
             armor = 4f;
@@ -369,6 +381,7 @@ public class RUnitTypes {
         worm = new NeoplasmUnitType("worm") {{
             constructor = CrawlUnit::create;
             aiController = NeoplasmHugAI::new;
+            controller = u -> useColonyAI(u) ? new NeoplasmHugAI() : new mindustry.ai.types.CommandAI();
 
             health = 220f;
             armor = 1.5f;
@@ -418,6 +431,7 @@ public class RUnitTypes {
             {
                 constructor = UnitEntity::create;
                 aiController = NeoplasmFlyingAI::new;
+                controller = u -> useColonyAI(u) ? new NeoplasmFlyingAI() : new mindustry.ai.types.CommandAI();
                 speed = 1.65f;
                 accel = 0.15f;
                 drag = 0.06f;
@@ -473,6 +487,7 @@ public class RUnitTypes {
             constructor = CrawlUnit::create;
             useUnitCap = false;
             aiController = SteamHugAI::new;
+            controller = u -> new SteamHugAI();
             health = 35f;
             speed = 1.05f;
             segments = 0;

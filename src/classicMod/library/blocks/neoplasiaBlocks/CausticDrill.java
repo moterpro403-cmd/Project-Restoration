@@ -33,6 +33,18 @@ public class CausticDrill extends NeoplasmBlock {
     }
 
     @Override
+    public void setBars() {
+        super.setBars();
+        addBar("extract", (CausticDrillBuild e) -> new mindustry.ui.Bar(
+                () -> e.dominantItem != null
+                        ? arc.Core.bundle.format("bar.neoplasm-extract", e.dominantItem.localizedName)
+                        : arc.Core.bundle.get("bar.neoplasm-no-ore", "No ore"),
+                () -> e.dominantItem != null ? e.dominantItem.color : mindustry.graphics.Pal.neoplasmMid,
+                () -> e.dominantItem != null ? Mathf.clamp((float) e.items.total() / Math.max(1, itemCapacity)) : 0f
+        ));
+    }
+
+    @Override
     public boolean canPlaceOn(Tile tile, Team team, int rotation) {
         for (int r = 0; r < 4; r++) {
             for (int i = 0; i < this.size; ++i) {

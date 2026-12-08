@@ -364,20 +364,24 @@ public class NeoplasmBlock extends Block {
          */
         public boolean tryPlaceDrillHere() {
             if (this.tile == null) return false;
-            if (Units.closestBuilding(team, x, y, 16f, b -> b.block == RBlocks.neoplasiaDrill) != null) {
-                return false;
-            }
 
+            // Fast O(1) check FIRST before any spatial quadtree lookup!
             boolean hasFloorOre = tile.drop() != null && RVars.canDrill(tile.drop());
             boolean hasWallOre = false;
-            for (int d = 0; d < 4; d++) {
-                Tile wall = tile.nearby(d);
-                if (wall != null && wall.solid() && wall.wallDrop() != null && RVars.canDrill(wall.wallDrop())) {
-                    hasWallOre = true;
-                    break;
+            if (!hasFloorOre) {
+                for (int d = 0; d < 4; d++) {
+                    Tile wall = tile.nearby(d);
+                    if (wall != null && wall.solid() && wall.wallDrop() != null && RVars.canDrill(wall.wallDrop())) {
+                        hasWallOre = true;
+                        break;
+                    }
                 }
             }
             if (!hasFloorOre && !hasWallOre) return false;
+
+            if (Units.closestBuilding(team, x, y, 16f, b -> b.block == RBlocks.neoplasiaDrill) != null) {
+                return false;
+            }
 
             // A 2x2 drill placed at anchor (ax, ay) occupies (ax..ax+1, ay..ay+1).
             // The 4 anchors that include (tile.x, tile.y) are (x,y), (x-1,y), (x,y-1), (x-1,y-1).
@@ -585,11 +589,13 @@ public class NeoplasmBlock extends Block {
         }
 
         public void takeBlood() {
+            if (source || liquids.get(blood) >= liquidCapacity - 0.5f) return;
             for (int i = 0; i < proximity.size; ++i) {
                 Building other = proximity.get(i);
                 if (other instanceof NeoplasmBuilding neoplasmBuilding && other.team == team) {
-                    if (!source && !neoplasmBuilding.deathImminent() && liquids.get(blood) < liquidCapacity) {
+                    if (!neoplasmBuilding.deathImminent()) {
                         float needed = liquidCapacity - liquids.get(blood);
+                        if (needed <= 0.5f) return;
                         float amount = Math.min(needed, neoplasmBuilding.liquids.get(blood));
                         if (amount > 0f) {
                             neoplasmBuilding.liquids.remove(blood, amount);
@@ -608,12 +614,14 @@ public class NeoplasmBlock extends Block {
         public void update() {
             super.update();
 
-            takeBlood();
             float dt = delta();
             timer += dt;
             previousBeat += dt;
             sinceLastBeat += dt;
-            if (timer >= 10f) timer = 0;
+            if (timer >= 8f) {
+                timer = 0f;
+                takeBlood();
+            }
 
             if (grown) {
                 if (deathImminent()) deathTimer += dt;
@@ -626,7 +634,8 @@ public class NeoplasmBlock extends Block {
                 boolean pulsedThisFrame = false;
                 if (ready && !source) {
                     beatTimer += dt;
-                    if (beatTimer >= 2f) {
+                    float hopDelay = Mathf.clamp(2f / NeoplasmSettings.infectionSpeed, 1f, 4f);
+                    if (beatTimer >= hopDelay) {
                         if (priority > 0) priority -= 1;
                         beatTimer = 0f;
                         ready = false;

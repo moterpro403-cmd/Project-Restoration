@@ -16,7 +16,15 @@ public class NeoplasmFlyingAI extends NeoplasmAIController {
         unloadPayloads();
 
         if (target != null && unit.hasWeapons()) {
-            if (unit.type.circleTarget) {
+            if (shouldRallyAtFront()) {
+                if (!unit.within(rallyTmp.x, rallyTmp.y, 56f)) {
+                    routeAirTo(rallyTmp.x, rallyTmp.y);
+                } else {
+                    vec.set(rallyTmp.x, rallyTmp.y).sub(unit).rotate(90f).setLength(unit.speed() * 0.55f);
+                    unit.movePref(vec);
+                }
+                faceMovement();
+            } else if (unit.type.circleTarget) {
                 circleAttack(115f);
             } else {
                 float holdDist = unit.type.range * 0.72f;

@@ -51,7 +51,16 @@ public class NeoplasmHugAI extends NeoplasmAIController {
                 unit.movePref(vec.set(target).sub(unit).limit(unit.speed()));
             }
         } else if (move) {
-            pathfind(PathfinderCustom.fieldCore);
+            if (shouldRallyAtFront()) {
+                if (!unit.within(rallyTmp.x, rallyTmp.y, 44f)) {
+                    unit.movePref(vec.set(rallyTmp.x, rallyTmp.y).sub(unit).limit(unit.speed()));
+                } else {
+                    // Gently mill around rally point so pack doesn't clump on one tile
+                    unit.movePref(vec.set(rallyTmp.x, rallyTmp.y).sub(unit).rotate(90f).setLength(unit.speed() * 0.35f));
+                }
+            } else {
+                pathfind(PathfinderCustom.fieldCore);
+            }
         }
 
         if (unit.type.canBoost && unit.elevation > 0.001f && !unit.onSolid()) {
