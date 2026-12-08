@@ -1,0 +1,52 @@
+name: Build Mod (Project Restoration 1.6.0)
+
+on:
+  push:
+    branches:
+      - codex/project-restoration-1.6.0
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+jobs:
+  buildJar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android build tools
+        run: echo "${ANDROID_HOME}/build-tools/34.0.0" >> "$GITHUB_PATH"
+      - name: Apply 1.6.0 source patch
+        run: |
+          mkdir -p /tmp/project-restoration-patch
+          gzip -dc ci/Project-Restoration-1.6.0.patch.gz > /tmp/project-restoration-patch/changes.patch
+          git apply --check /tmp/project-restoration-patch/changes.patch
+          git apply /tmp/project-restoration-patch/changes.patch
+      - name: Build desktop and Android mod JAR
+        run: ./gradlew --no-daemon clean deploy
+      - name: Verify combined JAR
+        run: |
+          test -s build/libs/Project-Restoration.jar
+          unzip -l build/libs/Project-Restoration.jar | grep -q 'classes.dex'
+          unzip -p build/libs/Project-Restoration.jar mod.hjson | grep -q 'version: "1.6.0"'
+      - name: Package patched source
+        run: |
+          mkdir -p build/libs
+          zip -qr build/libs/Project-Restoration-1.6.0-source.zip . \
+            -x './.git/*' './.gradle/*' './build/*' './ci/*'
+      - name: Upload Android JAR and source
+        uses: actions/upload-artifact@v4
+        with:
+          name: Project-Restoration-1.6.0-Android
+          path: |
+            build/libs/Project-Restoration.jar
+            build/libs/Project-Restoration-1.6.0-source.zip
+          if-no-files-found: error
+          retention-days: 30
