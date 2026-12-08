@@ -203,5 +203,21 @@ public class RFx extends Fx {
             float d = rand.random(28f) * e.finpow();
             Fill.circle(e.x + Angles.trnsx(a, d), e.y + Angles.trnsy(a, d), 3.6f * e.fout() + 0.4f);
         }
+    }),
+
+    heartDeathThroe = new Effect(56f, 160f, e -> {
+        Color moss = Color.valueOf("92dd7e");
+        color(neoplasm1, neoplasm2, e.fin());
+        stroke(e.fout() * 3.8f);
+        Lines.circle(e.x, e.y, 10f + e.finpow() * 68f);
+        color(moss, neoplasm2, e.fin());
+        stroke(e.fout() * 2.2f);
+        Lines.circle(e.x, e.y, 4f + e.finpow() * 48f);
+        rand.setSeed(e.id);
+        for (int i = 0; i < 18; i++) {
+            float a = rand.random(360f);
+            float d = rand.random(62f) * e.finpow();
+            Fill.circle(e.x + Angles.trnsx(a, d), e.y + Angles.trnsy(a, d), 4.2f * e.fout() + 0.5f);
+        }
     });
 }

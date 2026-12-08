@@ -24,62 +24,56 @@
 
 ---
 
-## Key Features (`v1.4.0` — Bio-Evolution Expansion)
+## Key Features (`v1.5.0` — Living Intelligence & Playable Outbreak)
 
-### 1. New Bio-Evolution Content (`v1.4.0`)
-- **6 New Biological Structures (23 total):**
-  - **`Synapse Node`** *(2×2 Living Vascular Relay)* — Grows along extended Stage 2+ arteries to refresh heartbeat pressure (`relayHopDist = 6`) and emit periodic bioluminescent mend pulses healing nearby Neoplasm structures & troops.
-  - **`Chitin Carapace`** *(2×2 Armored Bio-Wall)* — Mutates along high-threat frontlines; absorbs lasers, regenerates on heartbeats, corrodes adjacent enemy blocks, and ruptures into a caustic neoplasm splash when broken.
-  - **`Mortar Sac`** *(3×3 Caustic Artillery)* — Stage 2+ siege organ that arcs corrosive bile shells over walls with automatic range scaling to bombard enemy turrets and ground defenses.
-  - **3 Strictly Ore-Fed Brood Pods:** `Spore Leech Pod` (`beryllium + oxide`), `Spire Lancer Pod` (`graphite + oxide`), and `Apex Behemoth Incubator` (`graphite + tungsten`).
-- **3 New Biological Units (13 total):**
-  - **`Spore Leech`** *(Stage 2+ Flying Bio-Medic)* — Escorts wounded assault broods with a `RepairFieldAbility` pulse while draining hostiles with a caustic `SapBulletType` beam.
-  - **`Spire Lancer`** *(Stage 2+ Four-Legged Piercing Sniper)* — Long-range ground-and-air crystalline walker firing piercing violet needles (`pierceCap = 3`) that punish clustered formations and flyers.
-  - **`Goliath Behemoth`** *(Stage 3–4 Six-Legged Ground Apex Juggernaut)* — Heavily armored ground counterpart to aerial `Pallium`, featuring twin dorsal caustic siege mortars, close-range incendiary magma-bile bursts, leg trample splash, and adaptive Apex counter-picking when AA shreds aerial swarms.
+### 1. Extreme-Yet-Balanced 5-Axis Adaptation, Bio-Strains & Live Intel HUD (`v1.5.0`)
+- **5-Axis Tactical Adaptation (Zero Unfair Stat Inflation):** Instead of inflating HP or spamming free units, Neoplasm colonies track real-time player counterplay across 5 axes and adapt their strictly ore-fed brood mix with fair counterable trade-offs:
+  - **Air Pivot** *(heavy ground losses)* → shifts to `Rift Squid`, `Kalyx`, `Spore Leech`, and `Pallium`.
+  - **Ground Siege** *(heavy AA losses)* → shifts to `Mire Mule`, `Spire Lancer`, `Chitin Carapace`, and `Goliath Behemoth`.
+  - **Anti-Turret** *(dense turret killbox)* → shifts to `Hydroclast` busters, `Mortar Sacs`, `Pore Nests`, `Chitin Carapaces`, and `Goliath Behemoths`.
+  - **Anti-Water** *(heavy Water/Cryo sprayers)* → grows forward `Synapse Nodes` earlier and shifts to long-range `Spire Lancers` & `Mortar Sacs` that outrange sprayers.
+  - **Anti-Fire** *(heavy Fire/Slag firebreaks)* → detours cords around scorched firebreaks and mutates aerial broods to soar straight over thermal trenches.
+- **4 Balanced Bio-Strains (Mod Settings):** **Adaptive** *(default dynamic stance)*, **Mycelial Swarm** *(+10% spread / +1 spawner cap / −2 carapace cap)*, **Armored Chitin** *(+2 carapace cap / −8% spread)*, and **Spore Plague** *(+1 Oxide Vat cap / aerial & mortar focus)*.
+- **Collapsible Live Colony Intel HUD:** Compact top-left panel (toggleable live in Settings, auto-hides on non-Neoplasm maps) displaying Colony Stage, Bio-Strain, active Adaptation stance, Cardius Hearts, organ count, and Assault Wave / Adrenal timer.
+- **Stage 3–4 Heart Death-Throe:** Destroying a mature Cardius Heart triggers a dramatic `64px` corrosive shockwave and pushes surviving Hearts into a frenzy surge — with strictly zero free combat spawns.
 
-### 2. Fair & Balanced Pacing (Normal / Hard / Nightmare)
+### 2. Play-As-Neoplasm Hivemind Directives & 5th Bundled Map (`v1.5.0`)
+- **Configurable Cardius Hearts & Forward Synapse Rally Beacons:** When playing as the Neoplasm team (on **`Neoplasm: Containment Breach`** or in Sandbox/Custom), tap any **Cardius Heart** to toggle **Auto-Spread (`ON / HOLD`)**, steer **Assault Waves (`AUTO / HOLD / ASSAULT`)**, override **Brood Focus (`Adaptive / Siege / Air / Anti-Turret`)**, or pin a custom **Rally Point** — and tap any forward **Synapse Node** to shift your swarm's rally point straight to the frontline!
+
+### 3. 1-to-1 Native Neoplasm Artstyle & Full Living Animations (`v1.4.1–v1.5.0`)
+- **Every Single Organ & Unit Animated:** All 23 biological structures (including `Synapse Node`, `Chitin Carapace`, `Mortar Sac`, `Oxide Vat`, `Tole`, `Bloom`, `Pore`, all 11 Brood Pods, and directional nutrient flow along active `Caustic Cords`) and all new units (`Spore Leech` flapping fins + pulsing healing sac, `Spire Lancer` recoiling crystal spire, `Goliath Behemoth` snapping mandibles + pulsing dorsal mortars) are rendered in the exact 16-color lineless native Mindustry Neoplasm pixel-art style.
+
+### 4. Fair & Balanced Pacing (Normal / Hard / Nightmare)
 - **Playable Early-Game Window:** Balanced Cardius heartbeat tempo (`52f` base / `34f` adrenal), biological **refractory period** (multi-Heart colonies expand reach and resilience without multiplying pulse speed by $N\times$), and **vascular pressure falloff** with distance give players a real early-game window to build drills, walls, and turrets.
 - **Realistic Ore Economy & Organ Caps:** Extractors mine at a fair 2-beat cadence with clean 4-tile spacing; brood pods consume realistic ore amounts (`2–6` ore) with proper incubation times (`5s–16s`), and per-Heart organ/brood caps keep swarms challenging yet beatable.
 - **Meaningful Difficulty Tiers:** **Normal** (fair balanced strategy), **Hard** (`1.2×` tempo, `1.25×` brood cap), and **Nightmare** (`1.45×` tempo, `1.55×` brood cap) plus live speed/cap sliders in Settings.
 
-### 3. True Global Ground & Air Death Avoidance
+### 5. True Global Ground & Air Death Avoidance
 - **Split Threat Memory:** Colonies maintain separate `groundThreat` and `airThreat` killzone grids (`160px` diameter radial falloff) so fortified ground chokes don't deter flyers and anti-air nests don't stall ground armor.
 - **Global Flowfield Rerouting:** Ground death killzones feed directly into custom colony flowfields, rerouting swarms, Vesicles, and spreading cords around fortified lanes from across the map.
 - **Multi-Probe AA Flanking:** Flying units (`Rift Squid`, `Kalyx`, `Spore Leech`, `Pallium`, `Matte`) sample a 7-angle × 2-depth probe fan to weave around anti-air clusters.
-- **Live Tactical Threat Overlay:** Toggleable in Mod Settings to visualize live Ground vs. Air heatmaps, assault rally beacons, and brood adaptation tags right on the map.
+- **Live Tactical Threat Overlay:** Toggleable in Mod Settings to visualize live Ground vs. Air heatmaps, assault rally beacons, and 5-axis adaptation badges right on the map.
 
-### 4. Strictly Ore-Fed Biological Economy
+### 6. Strictly Ore-Fed Biological Economy & Elemental Counterplay
 - **Zero Free Combat Spawns:** Hearts only produce non-combat **Vesicles** (paced by a colonization cooldown) to claim open Steam Vents. Every combat unit — and every **Matte Carrier** — requires mined ore pumped through vascular cords into brood pods.
 - **Floor & 4-Side Wall Ore Drilling:** **Caustic Extractors** automatically grow on and mine both floor ores (`beryllium`, `tungsten`, `copper`, `lead`, `coal`, `titanium`, `thorium`) and solid wall ores (`graphiticWall`, etc.).
-- **Omnidirectional Demand Routing:** Cords propagate shortest-hop demand gradients across all 4 biological tiers (**Base**, **Heavy**, **Oxide**, **Apex**) and swap deadlocked items cleanly.
-
-### 5. Adaptive Colony Intelligence & Tactics
-- **4-Stage Colony Evolution:** Colonies mature organically from Stage 1 (T1 skirmishers & Tole spitters) to Stage 2 (Synapse Nodes, Mortar Sacs, Bloom Nests, Spore Leeches, Spire Lancers, Kalyx, Hydroclast), Stage 3 (Pore Missile Nests, Apex Pallium & Goliath Behemoth Incubators), and Stage 4 as real infrastructure scales up.
-- **Coordinated Assault Waves:** Skirmishers rally at a forward frontier point and push together in synchronized waves instead of trickling in solo.
-- **Adaptive Brood Counter-Picking:** Heavy ground casualties pivot mutations toward air and anti-turret broods (`Rift Squid`, `Kalyx`, `Spore Leech`, `Hydroclast`, `Pallium`); heavy AA casualties pivot toward armored ground siege (`Mire Mule`, `Spire Lancer`, `Immitis Stalker`, `Goliath Behemoth`).
-- **Ore-Fed `Matte` Airlifts:** When distant or cliff/water-blocked Steam Vents exist, colonies mutate a **Matte Airlift Pod** from mined heavy ore to ferry stranded Vesicles over barriers.
-- **Adrenal Surges & Artery Self-Healing:** Combat damage charges Adrenal Surges that spike heartbeat tempo, brood aggression, and regeneration; destroyed cord arteries leave heal hints that stitch back once threat subsides.
-
-### 6. Elemental Counterplay & Living-World Mechanics
-- **Water & Cryofluid Caustic Reactions:** Water/cryofluid puddles and Wave/Tsunami turrets trigger caustic reactions on Neoplasm structures, dealing bonus damage and slowing pulse & incubation speed.
-- **Fire & Slag Thermal Cauterization:** Destroying Neoplasm with fire, slag, or burning weapons cauterizes the scorched tile for 15 seconds, visibly blocking instant cord regrowth and steering cord flowfields around firebreaks.
-- **Vein Severing Necrosis:** Cutting a supply cord visibly darkens and withers starved downstream branches before they die off, rewarding surgical strikes on ore arteries.
+- **Water/Cryo Caustic Reactions & Fire/Slag Thermal Cauterization:** Water/cryofluid puddles and turrets slow and damage Neoplasm organs; destroying Neoplasm with fire/slag cauterizes tiles for 15 seconds to block regrowth; severing supply veins visibly darkens and withers downstream branches.
 
 ### 7. Mobile-Optimized Performance, Save/Load & Multiplayer Sync
-- **Frame-Rate-Independent Heartbeats:** Monotonic pulse-wave handoff keeps colonies thriving even at low mobile FPS (tested down to 10 FPS).
-- **Android-Ready CPU Budget:** Staggered radar scans, O(1) ore checks, 5Hz throttled turret targeting, and cached rendering keep **3,000+ active cords under `0.6 ms/tick`**.
-- **Full Save/Load & Multiplayer Support:** Persists colony stage, threat grids, adrenal/assault timers, cauterized tiles, incubation progress, Synapse heal cycles, and turret veteran combat beats via Mindustry's native `CustomChunk` & building serializers, plus live host→client binary sync.
+- **Frame-Rate-Independent Heartbeats & Android-Ready CPU Budget:** Staggered radar scans, O(1) ore checks, 5Hz throttled turret targeting, and cached rendering keep **1,800+ active cords at `~0.23 ms/tick`** (tested down to 10 FPS).
+- **Full Save/Load (v2) & Multiplayer Sync:** Persists colony stage, threat grids, all 5 adaptation telemetry channels, player hivemind directives, adrenal/assault timers, cauterized tiles, incubation progress, Synapse heal cycles, and turret veteran combat beats via Mindustry's native `CustomChunk` & building serializers.
 
 ---
 
 ## Bundled Playable Maps
 
-All 4 maps are bundled inside the mod JAR and work out of the box in **Attack**, **Survival**, and **Sandbox** modes:
+All 5 maps are bundled inside the mod JAR and work out of the box in **Attack**, **Survival**, and **Sandbox** modes:
 
 1. **`Neoplasm: Canyon Containment`** *(Erekir, 140×110)* — Twin canyon corridors + northern flank ridge designed to showcase global death-avoidance rerouting and assault waves.
 2. **`Neoplasm: Shattered Atolls`** *(Erekir, 140×120)* — Volcanic island archipelago separated by deep water and slag trenches showcasing ore-fed **Matte** airlifts across barriers.
 3. **`Neoplasm: Serpulo Outbreak`** *(Serpulo, 140×120)* — Classic Serpulo river valley showcasing Serpulo ore mining, river water caustic turrets, and thermal firebreaks.
-4. **`Neoplasm: Obsidian Caldera`** *(Erekir, 150×130)* — Massive volcanic caldera ring with a central tungsten crater, dual arterial land bridges, slag moats, and long-range siege lanes designed to showcase `Synapse Nodes`, `Chitin Carapaces`, `Mortar Sacs`, `Spire Lancers`, `Spore Leeches`, and Stage 3–4 `Goliath Behemoth` / `Pallium` apex clashes.
+4. **`Neoplasm: Obsidian Caldera`** *(Erekir, 150×130)* — Massive volcanic caldera ring with a central tungsten crater, slag moats, and long siege lanes showcasing Stage 3–4 `Goliath Behemoth` & `Pallium` clashes.
+5. **`Neoplasm: Containment Breach`** *(Erekir, 140×120 — Play-As-Neoplasm!)* — Reverse-outbreak scenario where **YOU command the Neoplasm** breaking out of a fortified human quarantine basin using Cardius Heart directives, forward Synapse rally beacons, and living vascular arteries!
 
 ---
 
@@ -89,10 +83,12 @@ Open **Settings → Neoplasm: Living Infection** in-game to tune everything live
 - **Infection Speed** (`50% – 200%`)
 - **Brood Cap Multiplier** (`50% – 200%`)
 - **Infection Aggression** (`Normal / Hard / Nightmare`)
+- **Biological Strain** (`Adaptive / Mycelial Swarm / Armored Chitin / Spore Plague`)
 - **Global Death Avoidance** (`ON / OFF`)
 - **Coordinated Assault Waves** (`ON / OFF`)
 - **Elemental Counterplay** (`ON / OFF`)
 - **Mine Serpulo Ores** (`ON / OFF`)
+- **Colony Intel HUD** (`ON / OFF`)
 - **Tactical Threat Overlay** (`ON / OFF`)
 - **Colony Event Alerts** (`ON / OFF`)
 

@@ -6,11 +6,13 @@ import arc.graphics.g2d.Draw;
 import arc.graphics.g2d.Lines;
 import arc.graphics.g2d.TextureRegion;
 import arc.math.Mathf;
+import arc.scene.ui.layout.Table;
 import arc.util.Time;
 import arc.util.io.*;
 import classicMod.content.RFx;
 import mindustry.entities.Units;
 import mindustry.ui.Bar;
+import mindustry.ui.Styles;
 
 /**
  * Synapse Node: Living vascular ganglion & colony support organ.
@@ -18,6 +20,8 @@ import mindustry.ui.Bar;
  * and emits periodic bioluminescent repair pulses that mend nearby Neoplasm structures and units.
  */
 public class CausticSynapse extends NeoplasmBlock {
+    public static final int CMD_SET_RALLY = 1;
+
     public TextureRegion coreRegion, tendrilRegion;
     public float healRange = 96f;
     public float buildingHealFraction = 0.06f;
@@ -28,6 +32,21 @@ public class CausticSynapse extends NeoplasmBlock {
 
     public CausticSynapse(String name) {
         super(name);
+        configurable = true;
+
+        config(Integer.class, (CausticSynapseBuild build, Integer cmd) -> {
+            if (build == null || cmd == null || cmd != CMD_SET_RALLY) return;
+            var state = NeoplasmColonyManager.get(build.team);
+            if (state == null) return;
+            boolean alreadyHere = state.customRally && Mathf.within(state.rallyX, state.rallyY, build.x, build.y, 16f);
+            if (alreadyHere) {
+                state.customRally = false;
+            } else {
+                state.customRally = true;
+                state.rallyX = build.x;
+                state.rallyY = build.y;
+            }
+        });
     }
 
     @Override
@@ -58,6 +77,22 @@ public class CausticSynapse extends NeoplasmBlock {
     public class CausticSynapseBuild extends NeoplasmBuilding {
         public int healBeat = 0;
         public float mendPulseAnim = 0f;
+
+        @Override
+        public void buildConfiguration(Table table) {
+            var state = NeoplasmColonyManager.get(team);
+            if (state == null) return;
+            table.background(Styles.black6);
+            table.margin(6f);
+            table.button("", Styles.flatTogglet, () -> configure(CMD_SET_RALLY))
+                    .update(b -> {
+                        boolean here = state.customRally && Mathf.within(state.rallyX, state.rallyY, x, y, 16f);
+                        b.setText(here
+                                ? Core.bundle.get("cmd.neoplasm-rally-clear", "Clear Custom Rally")
+                                : Core.bundle.get("cmd.neoplasm-rally-forward", "Set Forward Rally"));
+                    })
+                    .checked(b -> state.customRally && Mathf.within(state.rallyX, state.rallyY, x, y, 16f)).width(164f).height(34f);
+        }
 
         @Override
         public void update() {

@@ -569,12 +569,14 @@ public class NeoplasmBlock extends Block {
 
                 if (isThermal) {
                     lastThermalHitTime = Time.time;
+                    NeoplasmColonyManager.recordThermalHit(team, 1.4f);
                     if (bullet.damage > 0f) {
                         damage(bullet.damage * 0.25f);
                     }
                 }
                 if (isWater) {
                     elementalSlowTimer = Math.max(elementalSlowTimer, 180f);
+                    NeoplasmColonyManager.recordWaterHit(team, 1.4f);
                     float extra = Math.max(4f, bullet.damage * 0.35f);
                     damage(extra);
                     if (Mathf.chance(0.4f)) {
@@ -592,6 +594,7 @@ public class NeoplasmBlock extends Block {
             if (puddle != null && puddle.liquid != null && puddle.amount > 1.5f) {
                 if (puddle.liquid == Liquids.water || puddle.liquid == Liquids.cryofluid) {
                     elementalSlowTimer = Math.max(elementalSlowTimer, 120f);
+                    NeoplasmColonyManager.recordWaterHit(team, 0.7f);
                     float reactDmg = puddle.liquid == Liquids.cryofluid ? 8f : 6f;
                     puddle.amount = Math.max(0f, puddle.amount - 2.5f);
                     if (Mathf.chance(0.35f)) {
@@ -601,6 +604,7 @@ public class NeoplasmBlock extends Block {
                     if (!isValid() || tile == null || tile.build != this) return;
                 } else if (puddle.liquid == Liquids.slag) {
                     lastThermalHitTime = Time.time;
+                    NeoplasmColonyManager.recordThermalHit(team, 0.8f);
                     damage(12f);
                     if (!isValid() || tile == null || tile.build != this) return;
                 }
@@ -608,6 +612,7 @@ public class NeoplasmBlock extends Block {
 
             if (Fires.has(tile.x, tile.y)) {
                 lastThermalHitTime = Time.time;
+                NeoplasmColonyManager.recordThermalHit(team, 0.8f);
                 damage(10f);
             }
         }

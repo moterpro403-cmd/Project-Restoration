@@ -46,9 +46,21 @@ public class NeoplasmColonyManager {
     private static final float HEAL_HINT_TTL = 60f * 20f;    // 20 seconds
     private static final int MAX_HEAL_HINTS = 48;
     private static final int MAX_CAUTERIZED = 512;
-    private static final int SNAPSHOT_VERSION = 1;
+    private static final int SNAPSHOT_VERSION = 2;
     private static final String CHUNK_NAME = "neoplasm-colony-state";
     private static final String NET_PACKET = "neoplasm-sync";
+
+    public static final int STRAIN_ADAPTIVE = 0;
+    public static final int STRAIN_SWARM = 1;
+    public static final int STRAIN_CHITIN = 2;
+    public static final int STRAIN_PLAGUE = 3;
+
+    public static final int ADAPT_BALANCED = 0;
+    public static final int ADAPT_AIR = 1;
+    public static final int ADAPT_SIEGE = 2;
+    public static final int ADAPT_ANTI_TURRET = 3;
+    public static final int ADAPT_ANTI_WATER = 4;
+    public static final int ADAPT_ANTI_FIRE = 5;
 
     private static boolean initialized = false;
     private static volatile int gridW = 1, gridH = 1;
@@ -76,6 +88,29 @@ public class NeoplasmColonyManager {
         }
     }
 
+    /** Returns the primary Neoplasm colony to show on the Live Colony Intel HUD (player's own colony if playing Neoplasm, else largest active colony). */
+    public static ColonyState getPrimaryTrackedColony() {
+        Team playerTeam = (Vars.player != null && Vars.player.team() != null)
+                ? Vars.player.team()
+                : (Vars.state != null && Vars.state.rules != null ? Vars.state.rules.defaultTeam : null);
+        if (playerTeam != null && playerTeam.id >= 0 && playerTeam.id < teamStates.length) {
+            ColonyState own = teamStates[playerTeam.id];
+            if (own != null && (own.hearts > 0 || own.totalOrgans > 0)) {
+                return own;
+            }
+        }
+        ColonyState best = null;
+        for (int i = 0; i < teamStates.length; i++) {
+            ColonyState s = teamStates[i];
+            if (s != null && (s.hearts > 0 || s.totalOrgans > 0)) {
+                if (best == null || s.totalOrgans > best.totalOrgans) {
+                    best = s;
+                }
+            }
+        }
+        return best;
+    }
+
     public static class ColonyState {
         public final Team team;
         public volatile float[] groundThreat;
@@ -98,13 +133,26 @@ public class NeoplasmColonyManager {
         public float assaultTime = 0f;
         public float lastSyncTime = -999f;
 
-        /** Rolling combat losses for adaptive brood counter-picking (air vs. armored ground). */
+        /** Multi-axis rolling combat & elemental telemetry for extreme yet fair adaptability. */
         public float recentGroundLosses = 0f;
         public float recentAirLosses = 0f;
+        public float recentWaterHits = 0f;
+        public float recentThermalHits = 0f;
+        public float recentTurretLosses = 0f;
+
+        /** Play-As-Neoplasm tactical hivemind directives (configured on Cardius Hearts / Synapse Nodes). */
+        public boolean autoExpand = true;
+        /** 0 = Auto waves, 1 = Hold & Rally, 2 = Force Assault. */
+        public int waveDirective = 0;
+        /** 0 = Adaptive, 1 = Ground Siege, 2 = Air & Support, 3 = Anti-Turret. */
+        public int broodFocus = 0;
+        /** When true, syncFromTeam() preserves the player-set rallyX/rallyY coordinates. */
+        public boolean customRally = false;
 
         /** Alert deduplication state so players get crisp, non-spammy notifications. */
         public int lastAnnouncedStage = 1;
         public int lastAnnouncedBias = 0;
+        public int lastAnnouncedAdapt = 0;
 
         /** Forward frontier rally point for coordinated assault waves. */
         public float rallyX = -1f, rallyY = -1f;
@@ -136,11 +184,19 @@ public class NeoplasmColonyManager {
             stage = 1;
             lastAnnouncedStage = 1;
             lastAnnouncedBias = 0;
+            lastAnnouncedAdapt = 0;
             adrenalCharge = 0f;
             adrenalTime = 0f;
             assaultTime = 0f;
             recentGroundLosses = 0f;
             recentAirLosses = 0f;
+            recentWaterHits = 0f;
+            recentThermalHits = 0f;
+            recentTurretLosses = 0f;
+            autoExpand = true;
+            waveDirective = 0;
+            broodFocus = 0;
+            customRally = false;
             rallyX = rallyY = -1f;
             lastSyncTime = -999f;
         }
@@ -150,6 +206,8 @@ public class NeoplasmColonyManager {
         }
 
         public boolean isAssaultActive() {
+            if (waveDirective == 2) return true;
+            if (waveDirective == 1) return adrenalTime > 0f;
             return !NeoplasmSettings.coordinatedAssaults || adrenalTime > 0f || assaultTime > 0f;
         }
 
@@ -241,19 +299,21 @@ public class NeoplasmColonyManager {
             }
             combatUnits = combat;
 
-            if (rx >= 0f) {
-                if (enemyCore != null) {
-                    // Rally ~80px forward of the forward-most brood pod toward the enemy core.
-                    float ang = Mathf.angle(enemyCore.x - rx, enemyCore.y - ry);
-                    rallyX = Mathf.clamp(rx + arc.math.Angles.trnsx(ang, 80f), 16f, Vars.world.unitWidth() - 16f);
-                    rallyY = Mathf.clamp(ry + arc.math.Angles.trnsy(ang, 80f), 16f, Vars.world.unitHeight() - 16f);
-                } else {
-                    rallyX = rx;
-                    rallyY = ry;
+            if (!customRally) {
+                if (rx >= 0f) {
+                    if (enemyCore != null) {
+                        // Rally ~80px forward of the forward-most brood pod toward the enemy core.
+                        float ang = Mathf.angle(enemyCore.x - rx, enemyCore.y - ry);
+                        rallyX = Mathf.clamp(rx + arc.math.Angles.trnsx(ang, 80f), 16f, Vars.world.unitWidth() - 16f);
+                        rallyY = Mathf.clamp(ry + arc.math.Angles.trnsy(ang, 80f), 16f, Vars.world.unitHeight() - 16f);
+                    } else {
+                        rallyX = rx;
+                        rallyY = ry;
+                    }
+                } else if (fallbackHeartX >= 0f) {
+                    rallyX = fallbackHeartX;
+                    rallyY = fallbackHeartY;
                 }
-            } else if (fallbackHeartX >= 0f) {
-                rallyX = fallbackHeartX;
-                rallyY = fallbackHeartY;
             }
 
             // Organic colony maturation stages 1 -> 4 (smooth early -> mid -> late progression)
@@ -275,21 +335,25 @@ public class NeoplasmColonyManager {
                 );
             }
 
-            int bias = getCounterBias(team);
-            if (bias != 0 && bias != lastAnnouncedBias && hearts > 0) {
-                lastAnnouncedBias = bias;
-                if (bias > 0) {
-                    NeoplasmOverlay.notifyEvent(
-                            team,
-                            bundleText("alert.neoplasm-adapt-air", "Neoplasm adapting: mutating aerial & anti-turret broods!"),
-                            false
-                    );
-                } else {
-                    NeoplasmOverlay.notifyEvent(
-                            team,
-                            bundleText("alert.neoplasm-adapt-siege", "Neoplasm adapting: mutating armored ground siege broods!"),
-                            false
-                    );
+            int adapt = getAdaptationMode(team);
+            if (adapt != ADAPT_BALANCED && adapt != lastAnnouncedAdapt && hearts > 0 && broodFocus == 0) {
+                lastAnnouncedAdapt = adapt;
+                lastAnnouncedBias = getCounterBias(team);
+                if (adapt == ADAPT_ANTI_FIRE) {
+                    NeoplasmOverlay.notifyEvent(team,
+                            bundleText("alert.neoplasm-adapt-fire", "Neoplasm adapting: mutating aerial broods to soar over thermal firebreaks!"), false);
+                } else if (adapt == ADAPT_ANTI_WATER) {
+                    NeoplasmOverlay.notifyEvent(team,
+                            bundleText("alert.neoplasm-adapt-water", "Neoplasm adapting: growing long-range Lancers & Synapses to outrange water defenses!"), false);
+                } else if (adapt == ADAPT_ANTI_TURRET) {
+                    NeoplasmOverlay.notifyEvent(team,
+                            bundleText("alert.neoplasm-adapt-turret", "Neoplasm adapting: mutating siege breakers & Carapaces against turret walls!"), false);
+                } else if (adapt == ADAPT_AIR) {
+                    NeoplasmOverlay.notifyEvent(team,
+                            bundleText("alert.neoplasm-adapt-air", "Neoplasm adapting: mutating aerial & anti-turret broods!"), false);
+                } else if (adapt == ADAPT_SIEGE) {
+                    NeoplasmOverlay.notifyEvent(team,
+                            bundleText("alert.neoplasm-adapt-siege", "Neoplasm adapting: mutating armored ground siege broods!"), false);
                 }
             }
         }
@@ -395,6 +459,11 @@ public class NeoplasmColonyManager {
                         float loss = u.type == RUnitTypes.behemoth ? 2.5f : (u.type == RUnitTypes.mule ? 1.8f : 1f);
                         state.recentGroundLosses = Math.min(30f, state.recentGroundLosses + loss);
                     }
+                }
+                if (state != null && u.type != RUnitTypes.blob
+                        && Units.findEnemyTile(u.team, u.x, u.y, 140f,
+                        b -> b.isValid() && b instanceof mindustry.world.blocks.defense.turrets.Turret.TurretBuild) != null) {
+                    state.recentTurretLosses = Math.min(25f, state.recentTurretLosses + 1.35f);
                 }
                 chargeAdrenal(u.team, 0.045f * NeoplasmSettings.difficultyAdrenalMult());
             }
@@ -509,7 +578,7 @@ public class NeoplasmColonyManager {
 
                 if (state.assaultTime > 0f) {
                     state.assaultTime = Math.max(0f, state.assaultTime - dt);
-                } else if (NeoplasmSettings.coordinatedAssaults && state.combatUnits >= state.rallyThreshold()) {
+                } else if (NeoplasmSettings.coordinatedAssaults && state.waveDirective == 0 && state.combatUnits >= state.rallyThreshold()) {
                     launchAssaultWave(team, caller);
                 }
             }
@@ -531,7 +600,7 @@ public class NeoplasmColonyManager {
             }
         }
 
-        // Decay threat grids, loss counters, and expired cauterized tiles globally every ~1 second.
+        // Decay threat grids, multi-axis telemetry counters, and expired cauterized tiles globally every ~1 second.
         if (now - lastDecayTime >= 60f) {
             lastDecayTime = now;
             for (int t = 0; t < teamStates.length; t++) {
@@ -541,6 +610,9 @@ public class NeoplasmColonyManager {
                 decayArray(c.airThreat);
                 c.recentGroundLosses = c.recentGroundLosses > 0.05f ? c.recentGroundLosses * 0.94f : 0f;
                 c.recentAirLosses = c.recentAirLosses > 0.05f ? c.recentAirLosses * 0.94f : 0f;
+                c.recentWaterHits = c.recentWaterHits > 0.05f ? c.recentWaterHits * 0.94f : 0f;
+                c.recentThermalHits = c.recentThermalHits > 0.05f ? c.recentThermalHits * 0.94f : 0f;
+                c.recentTurretLosses = c.recentTurretLosses > 0.05f ? c.recentTurretLosses * 0.94f : 0f;
             }
             pruneCauterizedTiles(now);
         }
@@ -608,6 +680,32 @@ public class NeoplasmColonyManager {
         state.adrenalCharge = Mathf.clamp(state.adrenalCharge + amount);
     }
 
+    public static void recordWaterHit(Team team, float amount) {
+        ColonyState state = get(team);
+        if (state == null || amount <= 0f) return;
+        state.recentWaterHits = Math.min(25f, state.recentWaterHits + amount);
+    }
+
+    public static void recordThermalHit(Team team, float amount) {
+        ColonyState state = get(team);
+        if (state == null || amount <= 0f) return;
+        state.recentThermalHits = Math.min(25f, state.recentThermalHits + amount);
+    }
+
+    /** Stage 3+ Heart Death-Throe: charges surviving Hearts into frenzy & broadcasts urgent alert (zero free spawns!). */
+    public static void onHeartDeathThroe(Team team, float x, float y) {
+        ColonyState state = get(team);
+        if (state == null) return;
+        chargeAdrenal(team, 0.50f * NeoplasmSettings.difficultyAdrenalMult());
+        state.assaultTime = Math.max(state.assaultTime, ASSAULT_DURATION * 0.75f);
+        RFx.heartDeathThroe.at(x, y);
+        NeoplasmOverlay.notifyEvent(
+                team,
+                bundleText("alert.neoplasm-heart-throe", "Cardius Heart ruptured! Surviving colony surging in death-throe frenzy!"),
+                true
+        );
+    }
+
     public static boolean isAdrenalActive(Team team) {
         if (team == null || team.id < 0 || team.id >= teamStates.length) return false;
         ColonyState state = teamStates[team.id];
@@ -615,7 +713,6 @@ public class NeoplasmColonyManager {
     }
 
     public static boolean isAssaulting(Team team) {
-        if (!NeoplasmSettings.coordinatedAssaults) return true;
         if (team == null || team.id < 0 || team.id >= teamStates.length) return true;
         ColonyState state = teamStates[team.id];
         return state == null || state.isAssaultActive();
@@ -629,6 +726,61 @@ public class NeoplasmColonyManager {
         return true;
     }
 
+    public static int getEffectiveStrain(Team team) {
+        return Mathf.clamp(NeoplasmSettings.strain, STRAIN_ADAPTIVE, STRAIN_PLAGUE);
+    }
+
+    public static String getStrainLabel(int strain) {
+        switch (strain) {
+            case STRAIN_SWARM: return bundleText("setting.neoplasm.strain.swarm", "Mycelial Swarm");
+            case STRAIN_CHITIN: return bundleText("setting.neoplasm.strain.chitin", "Armored Chitin");
+            case STRAIN_PLAGUE: return bundleText("setting.neoplasm.strain.plague", "Spore Plague");
+            default: return bundleText("setting.neoplasm.strain.adaptive", "Adaptive");
+        }
+    }
+
+    /**
+     * 5-axis real-time tactical adaptation solver (honors manual player broodFocus when set).
+     * Shifts composition & defensive growth dynamically with fair trade-offs (zero unfair stat inflation).
+     */
+    public static int getAdaptationMode(Team team) {
+        if (team == null || team.id < 0 || team.id >= teamStates.length) return ADAPT_BALANCED;
+        ColonyState state = teamStates[team.id];
+        if (state == null) return ADAPT_BALANCED;
+
+        if (state.broodFocus == 1) return ADAPT_SIEGE;
+        if (state.broodFocus == 2) return ADAPT_AIR;
+        if (state.broodFocus == 3) return ADAPT_ANTI_TURRET;
+
+        if (state.recentThermalHits >= 6.0f && state.recentThermalHits >= state.recentWaterHits) {
+            return ADAPT_ANTI_FIRE;
+        }
+        if (state.recentWaterHits >= 6.0f) {
+            return ADAPT_ANTI_WATER;
+        }
+        if (state.recentTurretLosses >= 4.5f) {
+            return ADAPT_ANTI_TURRET;
+        }
+        if (state.recentGroundLosses >= state.recentAirLosses + 2.5f) {
+            return ADAPT_AIR;
+        }
+        if (state.recentAirLosses >= state.recentGroundLosses + 2.5f) {
+            return ADAPT_SIEGE;
+        }
+        return ADAPT_BALANCED;
+    }
+
+    public static String getAdaptationLabel(int adapt) {
+        switch (adapt) {
+            case ADAPT_AIR: return bundleText("hud.neoplasm.adapt.air", "Air Pivot");
+            case ADAPT_SIEGE: return bundleText("hud.neoplasm.adapt.siege", "Ground Siege");
+            case ADAPT_ANTI_TURRET: return bundleText("hud.neoplasm.adapt.turret", "Anti-Turret");
+            case ADAPT_ANTI_WATER: return bundleText("hud.neoplasm.adapt.water", "Anti-Water");
+            case ADAPT_ANTI_FIRE: return bundleText("hud.neoplasm.adapt.fire", "Anti-Fire");
+            default: return bundleText("hud.neoplasm.adapt.balanced", "Balanced");
+        }
+    }
+
     /**
      * Adaptive brood counter-picking bias:
      * +1 = ground forces taking heavy losses -> favor Air & Anti-Turret pods (Squid, Kalyx, Hydroclast)
@@ -639,6 +791,8 @@ public class NeoplasmColonyManager {
         if (team == null || team.id < 0 || team.id >= teamStates.length) return 0;
         ColonyState state = teamStates[team.id];
         if (state == null) return 0;
+        if (state.broodFocus == 2) return 1;
+        if (state.broodFocus == 1) return -1;
         if (state.recentGroundLosses >= state.recentAirLosses + 2.5f) return 1;
         if (state.recentAirLosses >= state.recentGroundLosses + 2.5f) return -1;
         return 0;
@@ -912,6 +1066,15 @@ public class NeoplasmColonyManager {
             out.writeFloat(s.rallyY);
             out.writeByte(s.lastAnnouncedStage);
             out.writeByte(s.lastAnnouncedBias);
+            // v2 multi-axis adaptation telemetry & Play-As-Neoplasm hivemind directives
+            out.writeFloat(s.recentWaterHits);
+            out.writeFloat(s.recentThermalHits);
+            out.writeFloat(s.recentTurretLosses);
+            out.writeBoolean(s.autoExpand);
+            out.writeByte(s.waveDirective);
+            out.writeByte(s.broodFocus);
+            out.writeBoolean(s.customRally);
+            out.writeByte(s.lastAnnouncedAdapt);
 
             writeSparseGrid(out, s.groundThreat);
             writeSparseGrid(out, s.airThreat);
@@ -976,7 +1139,7 @@ public class NeoplasmColonyManager {
     /** Restores colony intelligence from a SaveVersion CustomChunk or multiplayer sync packet. */
     public static void readSnapshot(DataInput in) throws IOException {
         int version = in.readInt();
-        if (version != SNAPSHOT_VERSION) return;
+        if (version < 1 || version > SNAPSHOT_VERSION) return;
 
         int savedW = Math.max(1, in.readInt());
         int savedH = Math.max(1, in.readInt());
@@ -1005,6 +1168,16 @@ public class NeoplasmColonyManager {
             s.rallyY = in.readFloat();
             s.lastAnnouncedStage = Mathf.clamp(in.readByte(), 1, 4);
             s.lastAnnouncedBias = Mathf.clamp(in.readByte(), -1, 1);
+            if (version >= 2) {
+                s.recentWaterHits = Math.max(0f, in.readFloat());
+                s.recentThermalHits = Math.max(0f, in.readFloat());
+                s.recentTurretLosses = Math.max(0f, in.readFloat());
+                s.autoExpand = in.readBoolean();
+                s.waveDirective = Mathf.clamp(in.readByte(), 0, 2);
+                s.broodFocus = Mathf.clamp(in.readByte(), 0, 3);
+                s.customRally = in.readBoolean();
+                s.lastAnnouncedAdapt = Mathf.clamp(in.readByte(), 0, 5);
+            }
 
             s.groundThreat = new float[gridSize];
             s.airThreat = new float[gridSize];
@@ -1020,6 +1193,9 @@ public class NeoplasmColonyManager {
                 }
             }
             teamStates[teamId] = s;
+            if (Vars.world != null && s.team.data() != null && s.team.data().buildings != null && s.team.data().buildings.size > 0) {
+                s.syncFromTeam();
+            }
         }
 
         int cautCount = Math.max(0, Math.min(MAX_CAUTERIZED * 2, in.readInt()));

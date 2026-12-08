@@ -1,6 +1,10 @@
 package classicMod.library.blocks.neoplasiaBlocks;
 
+import arc.Core;
 import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.TextureRegion;
+import arc.math.Mathf;
+import arc.util.Time;
 import arc.util.io.*;
 import mindustry.content.Items;
 import mindustry.entities.Effect;
@@ -9,6 +13,7 @@ import mindustry.type.Item;
 
 public class CausticCrafter extends NeoplasmBlock {
 
+    public TextureRegion vatRegion;
     public int perBeat = 1;
     public Item from, to;
     public Effect craftEffect;
@@ -17,6 +22,20 @@ public class CausticCrafter extends NeoplasmBlock {
         super(name);
         itemCapacity = 10;
         hasItems = true;
+    }
+
+    @Override
+    public void load() {
+        super.load();
+        vatRegion = Core.atlas.find(name + "-vat");
+    }
+
+    @Override
+    protected TextureRegion[] icons() {
+        if (Core.atlas.find(name + "-vat").found()) {
+            return new TextureRegion[]{Core.atlas.find(name), Core.atlas.find(name + "-vat")};
+        }
+        return super.icons();
     }
 
     private boolean matchesInput(Item item) {
@@ -28,6 +47,7 @@ public class CausticCrafter extends NeoplasmBlock {
 
     public class CausticCrafterBuild extends NeoplasmBuilding {
         int beatCount = 0;
+        float craftPulse = 0f;
 
         private int inputTotal() {
             if (from == null) return 0;
@@ -68,6 +88,18 @@ public class CausticCrafter extends NeoplasmBlock {
         public void draw() {
             drawBeat(1f, 1f, 0.25f);
             Draw.rect(region, x, y);
+
+            // Animated churning oxide cauldron swelling with refining progress & bubbling continuously!
+            if (vatRegion != null && vatRegion.found()) {
+                boolean active = inputTotal() > 0 || (to != null && items.has(to));
+                float phase = Time.time + id * 15f;
+                float charge = active ? Mathf.clamp((float) beatCount / Math.max(1, perBeat)) : 0f;
+                float bubble = active ? Mathf.sin(phase, 10f, 0.055f) : Mathf.sin(phase, 24f, 0.02f);
+                float vatScl = 0.86f + charge * 0.18f + bubble + craftPulse * 0.16f;
+                float vatRot = Mathf.sin(phase, 28f, active ? 6f : 2f);
+                drawBeat(vatScl, vatScl, 0.30f);
+                Draw.rect(vatRegion, x, y, vatRot);
+            }
             Draw.reset();
         }
 
@@ -79,6 +111,9 @@ public class CausticCrafter extends NeoplasmBlock {
         @Override
         public void update() {
             super.update();
+            if (craftPulse > 0f) {
+                craftPulse = Math.max(0f, craftPulse - delta() / 24f);
+            }
             if (grown && to != null && items.has(to) && timer(timerDump, 8f)) {
                 this.dump(to);
             }
@@ -94,8 +129,11 @@ public class CausticCrafter extends NeoplasmBlock {
             if (isElementallySlowed()) effectivePerBeat++;
             if (beatCount >= effectivePerBeat) {
                 beatCount = 0;
-                if (ConvertTo(to) && craftEffect != null && to != null) {
-                    craftEffect.at(x, y, to.color);
+                if (ConvertTo(to)) {
+                    craftPulse = 1f;
+                    if (craftEffect != null && to != null) {
+                        craftEffect.at(x, y, to.color);
+                    }
                 }
             }
             if (to != null && items.has(to)) {

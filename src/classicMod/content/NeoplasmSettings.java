@@ -21,6 +21,8 @@ public class NeoplasmSettings {
     public static final String KEY_TACTICAL_OVERLAY = "neoplasm-tactical-overlay";
     public static final String KEY_COLONY_ALERTS = "neoplasm-colony-alerts";
     public static final String KEY_ELEMENTAL_COUNTERPLAY = "neoplasm-elemental-counterplay";
+    public static final String KEY_STRAIN = "neoplasm-strain";
+    public static final String KEY_INTEL_HUD = "neoplasm-intel-hud";
 
     /** Heartbeat & spread speed multiplier (0.5x .. 2.0x). */
     public static volatile float infectionSpeed = 1.0f;
@@ -40,6 +42,10 @@ public class NeoplasmSettings {
     public static volatile boolean colonyAlerts = true;
     /** Enables water/cryofluid caustic reactions and fire/slag tile cauterization. */
     public static volatile boolean elementalCounterplay = true;
+    /** 0 = Adaptive (dynamic), 1 = Mycelial Swarm, 2 = Armored Chitin, 3 = Spore Plague. */
+    public static volatile int strain = 0;
+    /** Shows compact collapsible live Colony Intel HUD panel when a Neoplasm colony is present. */
+    public static volatile boolean intelHud = true;
 
     private static boolean initialized = false;
 
@@ -62,6 +68,8 @@ public class NeoplasmSettings {
         tacticalOverlay = Core.settings.getBool(KEY_TACTICAL_OVERLAY, false);
         colonyAlerts = Core.settings.getBool(KEY_COLONY_ALERTS, true);
         elementalCounterplay = Core.settings.getBool(KEY_ELEMENTAL_COUNTERPLAY, true);
+        strain = Mathf.clamp(Core.settings.getInt(KEY_STRAIN, 0), 0, 3);
+        intelHud = Core.settings.getBool(KEY_INTEL_HUD, true);
     }
 
     public static float difficultyAdrenalMult() {
@@ -107,6 +115,15 @@ public class NeoplasmSettings {
                         difficulty = Mathf.clamp(val, 0, 2);
                     });
 
+                    t.sliderPref(KEY_STRAIN, 0, 0, 3, 1, i -> {
+                        if (i == 1) return Core.bundle.get("setting.neoplasm.strain.swarm", "Mycelial Swarm");
+                        if (i == 2) return Core.bundle.get("setting.neoplasm.strain.chitin", "Armored Chitin");
+                        if (i == 3) return Core.bundle.get("setting.neoplasm.strain.plague", "Spore Plague");
+                        return Core.bundle.get("setting.neoplasm.strain.adaptive", "Adaptive");
+                    }, val -> {
+                        strain = Mathf.clamp(val, 0, 3);
+                    });
+
                     t.checkPref(KEY_AVOIDANCE, true, val -> {
                         globalDeathAvoidance = val;
                     });
@@ -125,6 +142,10 @@ public class NeoplasmSettings {
                         if (Vars.world != null && Vars.world.tiles != null) {
                             PathfinderExtended.refreshWorldTiles();
                         }
+                    });
+
+                    t.checkPref(KEY_INTEL_HUD, true, val -> {
+                        intelHud = val;
                     });
 
                     t.checkPref(KEY_TACTICAL_OVERLAY, false, val -> {
