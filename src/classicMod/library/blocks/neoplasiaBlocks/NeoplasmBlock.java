@@ -40,6 +40,12 @@ public class NeoplasmBlock extends Block {
     public static final int BIT_TUNGSTEN = 1 << TIER_APEX;
 
     public static final byte NO_DEMAND = 120;
+    private static int nextWaveId = 1;
+
+    public static int allocateWaveId() {
+        if (nextWaveId >= Integer.MAX_VALUE - 1024) nextWaveId = 1;
+        return nextWaveId++;
+    }
 
     public boolean source = false;
     public Color beatColor = Color.valueOf("cd6240");
@@ -101,6 +107,19 @@ public class NeoplasmBlock extends Block {
         return dy >= 0 ? 1 : 3;
     }
 
+    /** Returns true if this tile has a drillable floor ore or touches a drillable solid wall ore. */
+    public static boolean hasDrillableOreAtOrAdjacent(Tile tile) {
+        if (tile == null) return false;
+        if (tile.drop() != null && CordCanDrill.contains(tile.drop())) return true;
+        for (int d = 0; d < 4; d++) {
+            Tile wall = tile.nearby(d);
+            if (wall != null && wall.solid() && wall.wallDrop() != null && CordCanDrill.contains(wall.wallDrop())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public class NeoplasmBuilding extends Building {
         Block pipe = RBlocks.cord;
         Block core = RBlocks.heart;
@@ -122,6 +141,9 @@ public class NeoplasmBlock extends Block {
         boolean grown = false, initalized = false;
         float beat = 1, beatTimer = 0, priority = 0, deathTimer = 0, timer = 0, delayTimer = 0;
         boolean ready = false, alreadyBeat = false, grow = false, reset = false;
+        int lastWaveId = 0, pendingWaveId = 0;
+        float sinceLastBeat = 999f;
+        boolean pendingAfterBeat = false;
 
         /** Override in consumers (CausticSpawner / CausticCrafter) to advertise wanted item tier bits. */
         public int getLocalDemandMask() {
@@ -344,7 +366,7 @@ public class NeoplasmBlock extends Block {
          */
         public boolean tryPlaceDrillHere() {
             if (this.tile == null) return false;
-            if (Units.closestBuilding(team, x, y, 24f, b -> b.block == RBlocks.neoplasiaDrill) != null) {
+            if (Units.closestBuilding(team, x, y, 16f, b -> b.block == RBlocks.neoplasiaDrill) != null) {
                 return false;
             }
 
@@ -456,6 +478,41 @@ public class NeoplasmBlock extends Block {
             super.updateProximity();
         }
 
+        /** Delivers a frame-rate-independent heartbeat pulse directly to this organ. */
+        public void receivePulse(int waveId, int newHop) {
+            if (source) return;
+            if (waveId <= lastWaveId || waveId <= pendingWaveId) return;
+
+            // Always reset starvation clock on receiving a live Heart wave (even while maturing or in brief cooldown).
+            previousBeat = 0f;
+            hopDist = Math.min(998, newHop);
+
+            if (!grown) {
+                lastWaveId = waveId;
+                return;
+            }
+            if (sinceLastBeat < 8f) {
+                // Prevent two nearby Hearts from double-beating a cord in <8 ticks while still keeping it alive.
+                lastWaveId = waveId;
+                return;
+            }
+            pendingWaveId = waveId;
+            ready = true;
+            grow = true;
+            beatTimer = 0f;
+        }
+
+        /** Forwards the current heartbeat wave to all touching same-team Neoplasm organs. */
+        public void propagatePulse(int waveId) {
+            if (waveId <= 0) return;
+            for (int i = 0; i < proximity.size; ++i) {
+                Building other = proximity.get(i);
+                if (other instanceof NeoplasmBuilding nb && nb.team == team && !nb.isSource()) {
+                    nb.receivePulse(waveId, this.hopDist + 1);
+                }
+            }
+        }
+
         public void updateBeat() {
             previousBeat = 0f;
             refreshDemandSignal();
@@ -471,7 +528,7 @@ public class NeoplasmBlock extends Block {
         }
 
         public boolean deathImminent() {
-            return !source && previousBeat >= 480f;
+            return !source && previousBeat >= 600f;
         }
 
         public void death() {
@@ -554,62 +611,49 @@ public class NeoplasmBlock extends Block {
             super.update();
 
             takeBlood();
-            timer += delta();
-            previousBeat += delta();
+            float dt = delta();
+            timer += dt;
+            previousBeat += dt;
+            sinceLastBeat += dt;
             if (timer >= 10f) timer = 0;
 
             if (grown) {
-                if (deathImminent()) deathTimer += delta();
+                if (deathImminent()) deathTimer += dt;
                 else deathTimer = 0;
                 if (!source && deathTimer >= 5f) {
                     death();
                     return;
                 }
 
-                for (int i = 0; i < proximity.size; ++i) {
-                    Building other = proximity.get(i);
-                    if (other instanceof NeoplasmBuilding neoplasmBuilding && other.team == team) {
-                        if (neoplasmBuilding.beat >= 1.18f && !source && !alreadyBeat && !ready
-                                && !neoplasmBuilding.deathImminent() && isGrown() && neoplasmBuilding.isGrown()) {
-                            ready = true;
-                            grow = true;
-                            hopDist = Math.min(998, neoplasmBuilding.hopDist + 1);
-                        }
-                    }
-                }
-
-                if (ready && !alreadyBeat) {
+                boolean pulsedThisFrame = false;
+                if (ready && !source) {
+                    beatTimer += dt;
                     if (beatTimer >= 2f) {
                         if (priority > 0) priority -= 1;
                         beatTimer = 0f;
                         ready = false;
-                        alreadyBeat = true;
+                        lastWaveId = pendingWaveId;
+                        sinceLastBeat = 0f;
                         beat = 1.5f;
+                        pendingAfterBeat = true;
+                        pulsedThisFrame = true;
+
+                        propagatePulse(lastWaveId);
                         updateBeat();
                         if (!isValid() || tile == null || tile.build != this) return;
                     }
                 }
 
-                if (alreadyBeat) {
-                    if (beatTimer >= 12f) {
-                        alreadyBeat = false;
-                        beatTimer = 0f;
+                if (!pulsedThisFrame) {
+                    if (beat > 1.06f) {
+                        beat = Math.max(1f, beat - dt * 0.13f);
                     }
-                }
-                if ((ready || alreadyBeat) && !source) beatTimer += delta();
-
-                if (beat > 1.06f) {
-                    beat -= delta() * 0.13f;
                     if (beat <= 1.06f) {
                         beat = 1f;
-                        updateAfterBeat();
-                    }
-                } else if (beat != 1f) {
-                    if (beat > 1f) {
-                        beat = 1f;
-                        updateAfterBeat();
-                    } else {
-                        beat = 1f;
+                        if (pendingAfterBeat) {
+                            pendingAfterBeat = false;
+                            updateAfterBeat();
+                        }
                     }
                 }
             } else {
@@ -631,6 +675,7 @@ public class NeoplasmBlock extends Block {
                         beat = 1f;
                         ready = alreadyBeat = grow = false;
                         beatTimer = 0f;
+                        previousBeat = 0f;
                         grown = true;
                     }
                 }
@@ -649,6 +694,11 @@ public class NeoplasmBlock extends Block {
             super.read(read, revision);
             grown = read.bool();
             initalized = read.bool();
+            lastWaveId = 0;
+            pendingWaveId = 0;
+            previousBeat = 0f;
+            sinceLastBeat = 999f;
+            pendingAfterBeat = false;
             Arrays.fill(demandDist, NO_DEMAND);
         }
     }

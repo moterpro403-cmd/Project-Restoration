@@ -171,7 +171,10 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
             if (wouldForm2x2Cord(target)) return false;
 
             int adjCords = countAdjacentOwnCords(target);
-            return allowHealMerge ? adjCords <= 2 : adjCords <= 1;
+            if (allowHealMerge || hasDrillableOreAtOrAdjacent(target)) {
+                return adjCords <= 2;
+            }
+            return adjCords <= 1;
         }
 
         private boolean adjacentToHeart() {
@@ -223,22 +226,27 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                 }
             }
 
+            // 1b. Immediate ore-magnet snap: if an adjacent passable tile sits on floor ore or touches wall ore
+            // (and has no nearby CausticDrill yet), step straight onto it immediately!
+            for (int d = 0; d < 4; d++) {
+                Tile candidate = this.tile.nearby(d);
+                if (candidate != null && canGrowInto(candidate, false)
+                        && hasDrillableOreAtOrAdjacent(candidate)
+                        && Units.closestBuilding(team, candidate.worldx(), candidate.worldy(), 16f,
+                        b -> b.block == RBlocks.neoplasiaDrill) == null) {
+                    return candidate;
+                }
+            }
+
             PathfinderCustom.Flowfield field = pathfinderCustom != null
                     ? pathfinderCustom.getField(team, PathfinderCustom.costNeoplasm, currentTask)
                     : null;
 
-            // 2. Follow flowfield directly if it isn't walking into a lethal killzone.
+            // 2. Follow flowfield directly (do NOT reject tiles beside walls so cords reach wall ores & corridors!).
             if (!branching) {
                 Tile preferred = pathfind(currentTask);
                 if (canGrowInto(preferred, false) && NeoplasmColonyManager.getThreat(team, preferred) < 2.5f) {
-                    int rot = this.tile.relativeTo(preferred);
-                    if (rot >= 0) {
-                        Tile nearRight = preferred.nearby(Mathf.mod(rot + 1, 4));
-                        Tile nearLeft = preferred.nearby(Mathf.mod(rot - 1, 4));
-                        if (passable(nearRight, false) && passable(nearLeft, false)) {
-                            return preferred;
-                        }
-                    }
+                    return preferred;
                 }
             }
 
@@ -254,7 +262,7 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                 if (!canGrowInto(candidate, false)) continue;
 
                 int localDensity = countNearbyOwnCords(candidate, 2);
-                if (branching && localDensity > 4) continue;
+                if (branching && localDensity > 4 && !hasDrillableOreAtOrAdjacent(candidate)) continue;
 
                 float threat = NeoplasmColonyManager.getThreat(team, candidate);
                 int cCost = flowCost(field, candidate);
@@ -264,6 +272,12 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                     score += (cCost - selfCost) * 2.4f;
                 } else if (cCost == Integer.MAX_VALUE) {
                     score += 8f;
+                }
+
+                if (hasDrillableOreAtOrAdjacent(candidate)
+                        && Units.closestBuilding(team, candidate.worldx(), candidate.worldy(), 16f,
+                        b -> b.block == RBlocks.neoplasiaDrill) == null) {
+                    score -= 25f;
                 }
 
                 score += threat * 5.5f;
@@ -372,6 +386,9 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
 
         @Override
         public void updateBeat() {
+            if (tryPlaceDrillHere()) {
+                return;
+            }
             float corrosionDmg = NeoplasmColonyManager.isAdrenalActive(team) ? 10f : 6f;
             corrodeAdjacentEnemies(corrosionDmg);
 

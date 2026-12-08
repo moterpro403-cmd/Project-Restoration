@@ -234,35 +234,104 @@ public class CausticSpawner extends NeoplasmBlock {
 
                 if (selfDestruct && tile != null) {
                     Tile center = this.tile;
-                    Tile anchor = null;
+                    arc.struct.Seq<Tile> anchors = new arc.struct.Seq<>(4);
                     for (Tile neighbor : proximityTiles) {
-                        if (neighbor != null && neighbor.build instanceof CausticCord.CordBuild && neighbor.build.team == team) {
-                            anchor = neighbor;
-                            break;
+                        if (neighbor != null && neighbor.build instanceof NeoplasmBuilding && neighbor.build.team == team) {
+                            anchors.add(neighbor);
                         }
                     }
 
                     center.setBlock(pipe, team);
-                    if (anchor != null) {
-                        int cx = center.x, cy = center.y;
-                        while (cx != anchor.x) {
-                            cx += Integer.compare(anchor.x, cx);
-                            Tile step = Vars.world.tile(cx, cy);
-                            if (step != null && step.build == null && !CantReplace(step.block())
-                                    && passable(step, true) && !wouldForm2x2Cord(step)) {
-                                step.setBlock(pipe, team);
+                    int minX = center.x - (size - 1) / 2;
+                    int minY = center.y - (size - 1) / 2;
+                    int maxX = minX + size - 1;
+                    int maxY = minY + size - 1;
+
+                    for (int a = 0; a < anchors.size; a++) {
+                        Tile anchor = anchors.get(a);
+                        // Skip if this anchor already touches a cord we placed inside the vacated footprint!
+                        boolean alreadyLinked = false;
+                        for (int d = 0; d < 4; d++) {
+                            Tile adj = anchor.nearby(d);
+                            if (adj != null && adj.x >= minX && adj.x <= maxX && adj.y >= minY && adj.y <= maxY
+                                    && adj.build instanceof CausticCord.CordBuild && adj.build.team == team) {
+                                alreadyLinked = true;
+                                break;
                             }
                         }
-                        while (cy != anchor.y) {
-                            cy += Integer.compare(anchor.y, cy);
-                            Tile step = Vars.world.tile(cx, cy);
-                            if (step != null && step.build == null && !CantReplace(step.block())
-                                    && passable(step, true) && !wouldForm2x2Cord(step)) {
-                                step.setBlock(pipe, team);
+                        if (alreadyLinked) continue;
+
+                        // Pick whichever L-path (x-first or y-first) avoids forming a 2x2 clump.
+                        int xFirstClumps = countBridgeClumps(center, anchor, true);
+                        int yFirstClumps = countBridgeClumps(center, anchor, false);
+                        boolean xFirst = xFirstClumps <= yFirstClumps;
+
+                        int cx = center.x, cy = center.y;
+                        if (xFirst) {
+                            while (cx != anchor.x) {
+                                cx += Integer.compare(anchor.x, cx);
+                                if (cx == anchor.x && cy == anchor.y) break;
+                                placeBridgeStep(Vars.world.tile(cx, cy));
+                            }
+                            while (cy != anchor.y) {
+                                cy += Integer.compare(anchor.y, cy);
+                                if (cx == anchor.x && cy == anchor.y) break;
+                                placeBridgeStep(Vars.world.tile(cx, cy));
+                            }
+                        } else {
+                            while (cy != anchor.y) {
+                                cy += Integer.compare(anchor.y, cy);
+                                if (cx == anchor.x && cy == anchor.y) break;
+                                placeBridgeStep(Vars.world.tile(cx, cy));
+                            }
+                            while (cx != anchor.x) {
+                                cx += Integer.compare(anchor.x, cx);
+                                if (cx == anchor.x && cy == anchor.y) break;
+                                placeBridgeStep(Vars.world.tile(cx, cy));
                             }
                         }
                     }
                 }
+            }
+        }
+
+        private int countBridgeClumps(Tile center, Tile anchor, boolean xFirst) {
+            int clumps = 0;
+            int cx = center.x, cy = center.y;
+            if (xFirst) {
+                while (cx != anchor.x) {
+                    cx += Integer.compare(anchor.x, cx);
+                    if (cx == anchor.x && cy == anchor.y) break;
+                    Tile s = Vars.world.tile(cx, cy);
+                    if (s != null && s.build == null && wouldForm2x2Cord(s)) clumps++;
+                }
+                while (cy != anchor.y) {
+                    cy += Integer.compare(anchor.y, cy);
+                    if (cx == anchor.x && cy == anchor.y) break;
+                    Tile s = Vars.world.tile(cx, cy);
+                    if (s != null && s.build == null && wouldForm2x2Cord(s)) clumps++;
+                }
+            } else {
+                while (cy != anchor.y) {
+                    cy += Integer.compare(anchor.y, cy);
+                    if (cx == anchor.x && cy == anchor.y) break;
+                    Tile s = Vars.world.tile(cx, cy);
+                    if (s != null && s.build == null && wouldForm2x2Cord(s)) clumps++;
+                }
+                while (cx != anchor.x) {
+                    cx += Integer.compare(anchor.x, cx);
+                    if (cx == anchor.x && cy == anchor.y) break;
+                    Tile s = Vars.world.tile(cx, cy);
+                    if (s != null && s.build == null && wouldForm2x2Cord(s)) clumps++;
+                }
+            }
+            return clumps;
+        }
+
+        private void placeBridgeStep(Tile step) {
+            if (step != null && step.build == null && !CantReplace(step.block())
+                    && passable(step, true) && !wouldForm2x2Cord(step)) {
+                step.setBlock(pipe, team);
             }
         }
     }

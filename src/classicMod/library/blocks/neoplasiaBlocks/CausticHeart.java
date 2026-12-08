@@ -156,8 +156,11 @@ public class CausticHeart extends NeoplasmBlock {
                 beatTimer += delta();
                 float interval = (adrenal || inDanger) ? 15f : 25f;
                 if (beatTimer >= interval) {
+                    int waveId = allocateWaveId();
+                    lastWaveId = waveId;
                     beat = 1.5f;
-                    beatTimer = 0;
+                    beatTimer = 0f;
+                    propagatePulse(waveId);
                     updateBeat();
                     growCord(pipe);
                 }

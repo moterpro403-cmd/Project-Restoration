@@ -107,6 +107,8 @@ public class PathfinderCustom implements Runnable {
         this.clearCache();
         Events.on(EventType.WorldLoadEvent.class, (event) -> {
             this.stop();
+            PathfinderExtended.refreshWorldTiles();
+            this.lastTargetRefreshMs = 0L;
             this.tiles = new int[Vars.world.width() * Vars.world.height()];
             wwidth = Vars.world.width();
             wheight = Vars.world.height();
@@ -256,6 +258,8 @@ public class PathfinderCustom implements Runnable {
         this.queue.clear();
     }
 
+    private long lastTargetRefreshMs = 0L;
+
     public void updateTile(Tile tile) {
         if (!Vars.net.client()) {
             tile.getLinkedTiles((t) -> {
@@ -263,26 +267,32 @@ public class PathfinderCustom implements Runnable {
                 if (pos < this.tiles.length) {
                     this.tiles[pos] = this.packTile(t);
                 }
-
             });
-            Iterator var2 = this.mainList.iterator();
 
-            while(var2.hasNext()) {
-                Flowfield path = (Flowfield)var2.next();
-                if (path != null) {
-                    synchronized(path.targets) {
-                        path.updateTargetPositions();
-                    }
-                }
+            // Non-solid CausticCord placements happen dozens of times per second and do not block pathfinding
+            // or change ore/vent/core topology; skip thrashing the main thread and flowfield thread on them.
+            if (tile.block() instanceof classicMod.library.blocks.neoplasiaBlocks.CausticCord) {
+                return;
             }
 
-            this.queue.post(() -> {
-                Flowfield data;
-                for(Iterator var1 = this.threadList.iterator(); var1.hasNext(); data.dirty = true) {
-                    data = (Flowfield)var1.next();
+            long now = Time.millis();
+            if (now - lastTargetRefreshMs >= 400L) {
+                lastTargetRefreshMs = now;
+                for (int i = 0; i < this.mainList.size; i++) {
+                    Flowfield path = this.mainList.get(i);
+                    if (path != null) {
+                        synchronized (path.targets) {
+                            path.updateTargetPositions();
+                        }
+                    }
                 }
 
-            });
+                this.queue.post(() -> {
+                    for (int i = 0; i < this.threadList.size; i++) {
+                        this.threadList.get(i).dirty = true;
+                    }
+                });
+            }
         }
     }
 
@@ -785,8 +795,8 @@ public class PathfinderCustom implements Runnable {
             for (Tile tile : Ores) {
                 if (tile == null || tile.floor() == null) continue;
 
-                // Floor ore tiles directly reachable by cords.
-                if (tile.build == null && tile.block() == Blocks.air
+                // Floor ore tiles directly reachable by cords (including tiles with non-solid boulders/props).
+                if (tile.build == null && !tile.solid()
                         && tile.drop() != null && RVars.CordCanDrill.contains(tile.drop())
                         && !tile.floor().isDeep() && !tile.floor().isLiquid && tile.floor().liquidDrop == null) {
                     if (added.add(tile.array())) out.add(tile.array());
@@ -797,7 +807,7 @@ public class PathfinderCustom implements Runnable {
                     for (Point2 dir : Geometry.d4) {
                         Tile approach = Vars.world.tile(tile.x + dir.x, tile.y + dir.y);
                         if (approach == null || approach.build != null
-                                || approach.block() != Blocks.air || approach.floor() == null
+                                || approach.solid() || approach.floor() == null
                                 || approach.floor().isDeep() || approach.floor().isLiquid
                                 || approach.floor().liquidDrop != null) continue;
                         if (added.add(approach.array())) out.add(approach.array());
