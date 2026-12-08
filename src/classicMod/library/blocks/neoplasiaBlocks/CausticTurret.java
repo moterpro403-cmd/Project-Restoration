@@ -1,7 +1,10 @@
 package classicMod.library.blocks.neoplasiaBlocks;
 
+import arc.Core;
 import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.TextureRegion;
 import arc.math.Mathf;
+import arc.util.Time;
 import arc.util.io.*;
 import classicMod.content.*;
 import mindustry.content.Fx;
@@ -13,6 +16,7 @@ import mindustry.world.blocks.defense.turrets.Turret;
 
 public class CausticTurret extends NeoplasmBlock {
 
+    public TextureRegion sacRegion;
     public int bulletCount = 7;
     public float bulletAnglePer = 15f;
     public int perBeat = 1;
@@ -24,12 +28,27 @@ public class CausticTurret extends NeoplasmBlock {
         super(name);
     }
 
+    @Override
+    public void load() {
+        super.load();
+        sacRegion = Core.atlas.find(name + "-sac");
+    }
+
+    @Override
+    protected TextureRegion[] icons() {
+        if (Core.atlas.find(name + "-sac").found()) {
+            return new TextureRegion[]{Core.atlas.find(name), Core.atlas.find(name + "-sac")};
+        }
+        return super.icons();
+    }
+
     public class CausticTurretBuild extends NeoplasmBuilding {
 
         int beatCount = 0;
         int combatBeats = 0;
         boolean shoot = false;
         float targetScanTimer = 12f;
+        float fireRecoil = 0f;
 
         Healthc target;
 
@@ -37,6 +56,16 @@ public class CausticTurret extends NeoplasmBlock {
         public void draw() {
             drawBeat(1f, 1f, 0.25f);
             Draw.rect(region, x, y);
+
+            // Animated inflating caustic bladder (e.g. Mortar Sac) swelling toward launch and recoiling on shot!
+            if (sacRegion != null && sacRegion.found()) {
+                int effPerBeat = Math.max(1, NeoplasmColonyManager.isAdrenalActive(team) ? perBeat - 1 : perBeat);
+                float charge = Mathf.clamp((float) beatCount / effPerBeat);
+                float wobble = Mathf.sin(Time.time + id * 11f, 8f, 0.035f + charge * 0.03f);
+                float sacScl = Mathf.clamp(0.64f + charge * 0.46f + wobble - fireRecoil * 0.34f, 0.45f, 1.24f);
+                drawBeat(sacScl, sacScl, 0.28f);
+                Draw.rect(sacRegion, x, y);
+            }
             Draw.reset();
         }
 
@@ -74,6 +103,7 @@ public class CausticTurret extends NeoplasmBlock {
             if (shoot && beatCount >= effectivePerBeat) {
                 beatCount = 0;
                 combatBeats++;
+                fireRecoil = 1f;
                 if (bulletType.smokeEffect != null) {
                     bulletType.smokeEffect.at(this.x + Mathf.random(1), this.y + Mathf.random(1));
                 } else {
@@ -119,6 +149,9 @@ public class CausticTurret extends NeoplasmBlock {
 
         @Override
         public void update() {
+            if (fireRecoil > 0f) {
+                fireRecoil = Math.max(0f, fireRecoil - delta() / 22f);
+            }
             targetScanTimer += delta();
             boolean invalidTarget = target != null && (!target.isValid() || !within(target, range + 8f));
             if (invalidTarget) target = null;

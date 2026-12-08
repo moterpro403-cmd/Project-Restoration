@@ -570,6 +570,26 @@ public class RUnitTypes {
                     }}
             );
 
+            // Animated undulating manta wings + pulsing dorsal mossy bio-medic bladder
+            parts.addAll(
+                    new RegionPart("-wing") {{
+                        x = -8.0f;
+                        y = -1.5f;
+                        rotation = -8f;
+                        layerOffset = -0.01f;
+                        mirror = true;
+                        moves.add(new PartMove(p -> Mathf.absin(14f, 1f), -1.2f, -1.0f, 0f, 0f, 18f));
+                    }},
+                    new RegionPart("-sac") {{
+                        x = 0f;
+                        y = -0.5f;
+                        layerOffset = 0.01f;
+                        mirror = false;
+                        outline = false;
+                        moves.add(new PartMove(p -> Mathf.absin(18f, 1f), 0f, 0f, 0.14f, 0.14f, 0f));
+                    }}
+            );
+
             weapons.add(new Weapon() {{
                 x = 0f;
                 y = 4f;
@@ -582,7 +602,7 @@ public class RUnitTypes {
                     damage = 14f;
                     sapStrength = 0.65f;
                     width = 0.55f;
-                    color = hitColor = Color.valueOf("82e04b");
+                    color = hitColor = Color.valueOf("8ead44");
                     knockback = -0.5f;
                     lifetime = 18f;
                     status = StatusEffects.corroded;
@@ -622,9 +642,22 @@ public class RUnitTypes {
                 amount = 30f;
             }});
 
+            // Animated dorsal lavender crystal spire: breathes idle, extends on aim warmup, kicks back on firing!
+            parts.add(new RegionPart("-spire") {{
+                x = 0f;
+                y = 3.5f;
+                layerOffset = 0.01f;
+                mirror = false;
+                moves.add(
+                        new PartMove(p -> Mathf.absin(24f, 1f), 0f, 0.35f, 0.04f, 0.05f, 0f),
+                        new PartMove(PartProgress.warmup, 0f, 1.4f, 0.06f, 0.08f, 0f),
+                        new PartMove(PartProgress.recoil, 0f, -2.6f, 0f, -0.06f, 0f)
+                );
+            }});
+
             weapons.add(new Weapon() {{
                 x = 0f;
-                y = 6f;
+                y = 9f;
                 mirror = false;
                 reload = 78f;
                 ejectEffect = Fx.none;
@@ -640,8 +673,8 @@ public class RUnitTypes {
                     pierceBuilding = false;
                     status = StatusEffects.corroded;
                     statusDuration = 150f;
-                    frontColor = Color.white;
-                    backColor = trailColor = hitColor = Color.valueOf("c978df");
+                    frontColor = Color.valueOf("fbc0ff");
+                    backColor = trailColor = hitColor = Color.valueOf("c370c9");
                     trailWidth = 2.2f;
                     trailLength = 9;
                     hitEffect = despawnEffect = RFx.lancerBeamHit;
@@ -687,10 +720,36 @@ public class RUnitTypes {
                     }}
             );
 
+            // Animated articulated front chitin mandibles + twin pulsing dorsal caustic mortar sacs!
+            parts.addAll(
+                    new RegionPart("-mandible") {{
+                        x = -10.5f;
+                        y = 15.5f;
+                        rotation = 4f;
+                        layerOffset = -0.01f;
+                        mirror = true;
+                        moves.add(
+                                new PartMove(p -> Mathf.absin(34f, 1f), 0.7f, 0.5f, 0f, 0f, -8f),
+                                new PartMove(PartProgress.warmup, 1.4f, 1.6f, 0f, 0f, -15f)
+                        );
+                    }},
+                    new RegionPart("-mortar") {{
+                        x = -10.0f;
+                        y = -5.0f;
+                        layerOffset = 0.02f;
+                        mirror = true;
+                        outline = false;
+                        moves.add(
+                                new PartMove(p -> Mathf.absin(22f, 1f), 0f, 0f, 0.15f, 0.15f, 0f),
+                                new PartMove(PartProgress.recoil, 0f, -1.2f, -0.18f, -0.18f, 0f)
+                        );
+                    }}
+            );
+
             // Primary maw: close-range incendiary magma-bile burst
             weapons.add(new Weapon() {{
                 x = 0f;
-                y = 16f;
+                y = 14f;
                 mirror = false;
                 reload = 36f;
                 inaccuracy = 10f;
@@ -710,7 +769,7 @@ public class RUnitTypes {
                     buildingDamageMultiplier = 1.25f;
                     status = StatusEffects.corroded;
                     statusDuration = 150f;
-                    frontColor = Color.valueOf("ffb347");
+                    frontColor = Color.valueOf("92dd7e");
                     backColor = trailColor = hitColor = Pal.neoplasm2;
                     puddleLiquid = Liquids.neoplasm;
                     puddles = 1;
@@ -720,10 +779,10 @@ public class RUnitTypes {
                 }};
             }});
 
-            // Twin dorsal caustic siege mortars
+            // Twin dorsal caustic siege mortars firing right out of the animated mortar sacs
             weapons.add(new Weapon() {{
-                x = 14f;
-                y = -6f;
+                x = 10f;
+                y = -5f;
                 mirror = true;
                 alternate = true;
                 reload = 95f;
@@ -739,7 +798,7 @@ public class RUnitTypes {
                     buildingDamageMultiplier = 1.2f;
                     status = StatusEffects.corroded;
                     statusDuration = 180f;
-                    frontColor = Pal.neoplasm1;
+                    frontColor = Color.valueOf("8ead44");
                     backColor = trailColor = hitColor = Pal.neoplasm2;
                     puddleLiquid = Liquids.neoplasm;
                     puddles = 2;

@@ -166,8 +166,9 @@ public class RFx extends Fx {
     }),
 
     synapseMend = new Effect(44f, 120f, e -> {
-        Color acid = Color.valueOf("82e04b");
-        color(acid, neoplasm1, e.fin());
+        Color moss = Color.valueOf("92dd7e");
+        Color olive = Color.valueOf("8ead44");
+        color(moss, olive, e.fin());
         stroke(e.fout() * 2.4f);
         Lines.circle(e.x, e.y, 8f + e.finpow() * 88f);
         rand.setSeed(e.id);
@@ -179,8 +180,9 @@ public class RFx extends Fx {
     }),
 
     lancerBeamHit = new Effect(24f, e -> {
-        Color violet = Color.valueOf("c978df");
-        color(Color.white, violet, e.fin());
+        Color spec = Color.valueOf("fbc0ff");
+        Color violet = Color.valueOf("c370c9");
+        color(spec, violet, e.fin());
         stroke(e.fout() * 1.8f);
         Lines.circle(e.x, e.y, 2f + e.finpow() * 14f);
         rand.setSeed(e.id);

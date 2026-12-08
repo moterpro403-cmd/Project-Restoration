@@ -174,7 +174,7 @@ public class RBlocks {
                 collidesGround = true;
                 status = StatusEffects.corroded;
                 statusDuration = 150f;
-                frontColor = Color.valueOf("9be55b");
+                frontColor = Color.valueOf("8ead44");
                 backColor = trailColor = hitColor = Pal.neoplasm2;
                 puddleLiquid = Liquids.neoplasm;
                 puddles = 2;
@@ -361,7 +361,7 @@ public class RBlocks {
             armor = 1f;
             size = 3;
             spawnEffect = RFx.sporeHatch;
-            spawnColor = Color.valueOf("82e04b");
+            spawnColor = Color.valueOf("8ead44");
             spawn = RUnitTypes.leech;
             spawnTime = 480f;
         }};
@@ -375,7 +375,7 @@ public class RBlocks {
             sclOffset = 0.14f;
             selfDestruct = true;
             spawnEffect = RFx.sporeHatch;
-            spawnColor = Color.valueOf("c978df");
+            spawnColor = Color.valueOf("c370c9");
             spawn = RUnitTypes.lancer;
             spawnTime = 510f;
         }};
@@ -403,7 +403,7 @@ public class RBlocks {
             sclOffset = 0.12f;
             selfDestruct = true;
             spawnEffect = RFx.adrenalPulse;
-            spawnColor = Color.valueOf("ff6b3d");
+            spawnColor = Color.valueOf("cd6240");
             spawn = RUnitTypes.behemoth;
             spawnTime = 960f;
         }};

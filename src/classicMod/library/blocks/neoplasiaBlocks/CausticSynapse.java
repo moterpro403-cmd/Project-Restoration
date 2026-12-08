@@ -4,11 +4,12 @@ import arc.Core;
 import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
 import arc.graphics.g2d.Lines;
+import arc.graphics.g2d.TextureRegion;
 import arc.math.Mathf;
+import arc.util.Time;
 import arc.util.io.*;
 import classicMod.content.RFx;
 import mindustry.entities.Units;
-import mindustry.graphics.Pal;
 import mindustry.ui.Bar;
 
 /**
@@ -17,6 +18,7 @@ import mindustry.ui.Bar;
  * and emits periodic bioluminescent repair pulses that mend nearby Neoplasm structures and units.
  */
 public class CausticSynapse extends NeoplasmBlock {
+    public TextureRegion coreRegion, tendrilRegion;
     public float healRange = 96f;
     public float buildingHealFraction = 0.06f;
     public float unitHealFraction = 0.10f;
@@ -29,17 +31,41 @@ public class CausticSynapse extends NeoplasmBlock {
     }
 
     @Override
+    public void load() {
+        super.load();
+        coreRegion = Core.atlas.find(name + "-core");
+        tendrilRegion = Core.atlas.find(name + "-tendrils");
+    }
+
+    @Override
+    protected TextureRegion[] icons() {
+        if (Core.atlas.find(name + "-core").found() && Core.atlas.find(name + "-tendrils").found()) {
+            return new TextureRegion[]{Core.atlas.find(name), Core.atlas.find(name + "-core"), Core.atlas.find(name + "-tendrils")};
+        }
+        return super.icons();
+    }
+
+    @Override
     public void setBars() {
         super.setBars();
         addBar("synapse", (CausticSynapseBuild e) -> new Bar(
                 () -> Core.bundle.get("bar.neoplasm-synapse", "Vascular Relay"),
-                () -> Color.valueOf("82e04b"),
+                () -> Color.valueOf("8ead44"),
                 () -> Mathf.clamp((float) e.healBeat / Math.max(1, healPerBeat))
         ));
     }
 
     public class CausticSynapseBuild extends NeoplasmBuilding {
         public int healBeat = 0;
+        public float mendPulseAnim = 0f;
+
+        @Override
+        public void update() {
+            super.update();
+            if (mendPulseAnim > 0f) {
+                mendPulseAnim = Math.max(0f, mendPulseAnim - delta() / 36f);
+            }
+        }
 
         @Override
         public void receivePulse(int waveId, int newHop) {
@@ -84,6 +110,7 @@ public class CausticSynapse extends NeoplasmBlock {
                 });
 
                 if (healedAny || unitHealed[0]) {
+                    mendPulseAnim = 1f;
                     RFx.synapseMend.at(x, y);
                 }
             }
@@ -95,13 +122,39 @@ public class CausticSynapse extends NeoplasmBlock {
         @Override
         public void draw() {
             float pulse = Mathf.clamp(beat - 1f);
-            Lines.stroke(1.0f + pulse * 0.8f);
-            Draw.color(Color.valueOf("82e04b"), 0.20f + pulse * 0.30f);
-            Lines.circle(x, y, size * 4.5f + 4f + pulse * 5f);
+            float charge = Mathf.clamp((float) healBeat / Math.max(1, healPerBeat));
+            float phase = Time.time + id * 19f;
+
+            // Soft mossy-green vascular aura ring + expanding mend pulse wave
+            Lines.stroke(0.9f + pulse * 0.7f);
+            Draw.color(Color.valueOf("8ead44"), 0.16f + pulse * 0.24f + charge * 0.14f);
+            Lines.circle(x, y, size * 4.5f + 3f + pulse * 4f);
+            if (mendPulseAnim > 0.01f) {
+                float progress = 1f - mendPulseAnim;
+                Lines.stroke(2.0f * mendPulseAnim);
+                Draw.color(Color.valueOf("92dd7e"), 0.55f * mendPulseAnim);
+                Lines.circle(x, y, 8f + progress * (healRange * 0.72f));
+            }
             Draw.reset();
 
+            // Layer 1: Breathing fleshy vascular ganglion base
             drawBeat(1f, 1f, 0.22f);
             Draw.rect(region, x, y);
+
+            // Layer 2: Swelling mossy bio-nerve core driven by mend charge + sine breath
+            if (coreRegion != null && coreRegion.found()) {
+                float coreScl = 0.88f + charge * 0.18f + Mathf.absin(phase, 13f, 0.07f) + mendPulseAnim * 0.16f;
+                drawBeat(coreScl, coreScl, 0.30f);
+                Draw.rect(coreRegion, x, y);
+            }
+
+            // Layer 3: Gently flexing lavender nerve tendrils on top
+            if (tendrilRegion != null && tendrilRegion.found()) {
+                float wobbleRot = Mathf.sin(phase, 22f, 4.5f);
+                drawBeat(1f, 1f, 0.26f);
+                Draw.rect(tendrilRegion, x, y, wobbleRot);
+            }
+
             Draw.reset();
         }
 

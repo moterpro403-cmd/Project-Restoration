@@ -52,7 +52,12 @@ public class CausticSpawner extends NeoplasmBlock {
 
     @Override
     protected TextureRegion[] icons() {
-        if (Core.atlas.find(name + "-top").found()) {
+        boolean hasBall = Core.atlas.find(name + "-ball").found();
+        boolean hasTop = Core.atlas.find(name + "-top").found();
+        if (hasBall && hasTop) {
+            return new TextureRegion[]{Core.atlas.find(name), Core.atlas.find(name + "-ball"), Core.atlas.find(name + "-top")};
+        }
+        if (hasTop) {
             return new TextureRegion[]{Core.atlas.find(name), Core.atlas.find(name + "-top")};
         }
         return new TextureRegion[]{Core.atlas.find(name)};
@@ -164,14 +169,23 @@ public class CausticSpawner extends NeoplasmBlock {
         @Override
         public void draw() {
             float frac = fraction();
+            float phase = arc.util.Time.time + id * 17f;
             drawBeat(1 + sclOffset, 1 + sclOffset, 0.25f);
             Draw.rect(region, x, y);
 
-            drawBeat(Math.min(frac, 1f + sclOffset), Math.min(frac, 1f + sclOffset), 0.25f);
-            if (ballRegion != null && ballRegion.found()) Draw.rect(ballRegion, x, y);
+            if (ballRegion != null && ballRegion.found() && frac > 0.01f) {
+                float breathX = 1f + Mathf.sin(phase, 14f, 0.055f * frac);
+                float breathY = 1f - Mathf.sin(phase, 14f, 0.045f * frac);
+                float baseScl = Math.min(0.20f + frac * 0.88f, 1f + sclOffset);
+                drawBeat(baseScl * breathX, baseScl * breathY, 0.30f);
+                Draw.rect(ballRegion, x, y, Mathf.sin(phase, 24f, 4f * frac));
+            }
 
-            drawBeat(1 + sclOffset, 1 + sclOffset, 0.25f);
-            if (topRegion != null && topRegion.found()) Draw.rect(topRegion, x, y);
+            if (topRegion != null && topRegion.found()) {
+                float topScl = 1f + sclOffset + frac * 0.06f;
+                drawBeat(topScl, topScl, 0.30f);
+                Draw.rect(topRegion, x, y);
+            }
 
             Draw.reset();
         }
