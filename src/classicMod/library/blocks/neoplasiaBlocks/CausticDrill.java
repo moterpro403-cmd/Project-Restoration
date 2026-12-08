@@ -122,6 +122,7 @@ public class CausticDrill extends NeoplasmBlock {
     public class CausticDrillBuild extends NeoplasmBuilding {
 
         public Item dominantItem;
+        private int extractBeat = 0;
 
         private void refreshDominantItem() {
             if (this.tile == null) return;
@@ -163,7 +164,7 @@ public class CausticDrill extends NeoplasmBlock {
         public void update() {
             super.update();
             // Continuously flush buffered ore onto any free adjacent cord/consumer so drills never stall.
-            if (grown && dominantItem != null && items.has(dominantItem) && timer(timerDump, 8f)) {
+            if (grown && dominantItem != null && items.has(dominantItem) && timer(timerDump, 10f)) {
                 dump(dominantItem);
             }
         }
@@ -174,16 +175,17 @@ public class CausticDrill extends NeoplasmBlock {
             if (dominantItem != null && items.has(dominantItem)) {
                 dump(dominantItem);
             }
-            if (items.total() < itemCapacity && dominantItem != null) {
-                float chance = NeoplasmColonyManager.isAdrenalActive(team) ? 1f : 0.92f;
-                if (Mathf.randomBoolean(chance)) {
-                    drillEffect.at(x, y, dominantItem.color);
-                    offload(dominantItem);
-                    NeoplasmColonyManager.chargeAdrenal(team, 0.008f);
-                }
+            extractBeat++;
+            int cadence = NeoplasmColonyManager.isAdrenalActive(team) ? 1 : 2;
+            if (isElementallySlowed()) cadence++;
+            if (extractBeat >= cadence && items.total() < itemCapacity && dominantItem != null) {
+                extractBeat = 0;
+                drillEffect.at(x, y, dominantItem.color);
+                offload(dominantItem);
+                NeoplasmColonyManager.chargeAdrenal(team, 0.003f);
             }
             // Sprout an exit cord if needed so mined ore always has an open artery!
-            if (Mathf.chance(0.25f)) growCord(pipe);
+            if (Mathf.chance(0.20f)) growCord(pipe);
             super.updateBeat();
         }
 

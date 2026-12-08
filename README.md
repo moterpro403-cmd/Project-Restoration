@@ -24,32 +24,37 @@
 
 ---
 
-## Key Features (`v1.3.0`)
+## Key Features (`v1.3.1`)
 
-### 1. True Global Ground & Air Death Avoidance
+### 1. Fair & Balanced Pacing (Normal / Hard / Nightmare)
+- **Playable Early-Game Window:** Balanced Cardius heartbeat tempo (`52f` base / `34f` adrenal), biological **refractory period** (multi-Heart colonies expand reach and resilience without multiplying pulse speed by $N\times$), and **vascular pressure falloff** with distance give players a real early-game window to build drills, walls, and turrets.
+- **Realistic Ore Economy & Organ Caps:** Extractors mine at a fair 2-beat cadence with clean 4-tile spacing; brood pods consume realistic ore amounts (`2–6` ore) with proper incubation times (`5s–16s`), and per-Heart organ/brood caps keep swarms challenging yet beatable.
+- **Meaningful Difficulty Tiers:** **Normal** (fair balanced strategy), **Hard** (`1.2×` tempo, `1.25×` brood cap), and **Nightmare** (`1.45×` tempo, `1.55×` brood cap) plus live speed/cap sliders in Settings.
+
+### 2. True Global Ground & Air Death Avoidance
 - **Split Threat Memory:** Colonies maintain separate `groundThreat` and `airThreat` killzone grids (`160px` diameter radial falloff) so fortified ground chokes don't deter flyers and anti-air nests don't stall ground armor.
 - **Global Flowfield Rerouting:** Ground death killzones feed directly into custom colony flowfields, rerouting swarms, Vesicles, and spreading cords around fortified lanes from across the map.
 - **Multi-Probe AA Flanking:** Flying units (`Rift Squid`, `Kalyx`, `Pallium`, `Matte`) sample a 7-angle × 2-depth probe fan to weave around anti-air clusters.
 - **Live Tactical Threat Overlay:** Toggleable in Mod Settings to visualize live Ground vs. Air heatmaps, assault rally beacons, and brood adaptation tags right on the map.
 
-### 2. Strictly Ore-Fed Biological Economy
-- **Zero Free Combat Spawns:** Hearts only produce non-combat **Vesicles** to claim open Steam Vents. Every combat unit — and every **Matte Carrier** — requires mined ore pumped through vascular cords into brood pods.
+### 3. Strictly Ore-Fed Biological Economy
+- **Zero Free Combat Spawns:** Hearts only produce non-combat **Vesicles** (paced by a colonization cooldown) to claim open Steam Vents. Every combat unit — and every **Matte Carrier** — requires mined ore pumped through vascular cords into brood pods.
 - **Floor & 4-Side Wall Ore Drilling:** **Caustic Extractors** automatically grow on and mine both floor ores (`beryllium`, `tungsten`, `copper`, `lead`, `coal`, `titanium`, `thorium`) and solid wall ores (`graphiticWall`, etc.).
 - **Omnidirectional Demand Routing:** Cords propagate shortest-hop demand gradients across all 4 biological tiers (**Base**, **Heavy**, **Oxide**, **Apex**) and swap deadlocked items cleanly.
 
-### 3. Adaptive Colony Intelligence & Tactics
-- **4-Stage Colony Evolution:** Colonies mature organically from Stage 1 to Stage 4 as Hearts, Extractors, Oxide Vats, and Brood Pods scale up, unlocking veteran **Tole → Bloom** turret evolution, **Pore Missile Nests**, and **Apex Pallium Incubators**.
+### 4. Adaptive Colony Intelligence & Tactics
+- **4-Stage Colony Evolution:** Colonies mature organically from Stage 1 (T1 skirmishers & Tole spitters) to Stage 2 (Bloom Nests, Kalyx, Hydroclast), Stage 3 (Pore Missile Nests & Apex Pallium Incubators), and Stage 4 as real infrastructure scales up.
 - **Coordinated Assault Waves:** Skirmishers rally at a forward frontier point and push together in synchronized waves instead of trickling in solo.
 - **Adaptive Brood Counter-Picking:** Heavy ground casualties pivot mutations toward air and anti-turret broods (`Rift Squid`, `Kalyx`, `Hydroclast`); heavy AA casualties pivot toward armored ground siege (`Mire Mule`, `Immitis Stalker`).
 - **Ore-Fed `Matte` Airlifts:** When distant or cliff/water-blocked Steam Vents exist, colonies mutate a **Matte Airlift Pod** from mined heavy ore to ferry stranded Vesicles over barriers.
 - **Adrenal Surges & Artery Self-Healing:** Combat damage charges Adrenal Surges that spike heartbeat tempo, brood aggression, and regeneration; destroyed cord arteries leave heal hints that stitch back once threat subsides.
 
-### 4. Elemental Counterplay & Living-World Mechanics
+### 5. Elemental Counterplay & Living-World Mechanics
 - **Water & Cryofluid Caustic Reactions:** Water/cryofluid puddles and Wave/Tsunami turrets trigger caustic reactions on Neoplasm structures, dealing bonus damage and slowing pulse & incubation speed.
 - **Fire & Slag Thermal Cauterization:** Destroying Neoplasm with fire, slag, or burning weapons cauterizes the scorched tile for 15 seconds, visibly blocking instant cord regrowth and steering cord flowfields around firebreaks.
 - **Vein Severing Necrosis:** Cutting a supply cord visibly darkens and withers starved downstream branches before they die off, rewarding surgical strikes on ore arteries.
 
-### 5. Mobile-Optimized Performance, Save/Load & Multiplayer Sync
+### 6. Mobile-Optimized Performance, Save/Load & Multiplayer Sync
 - **Frame-Rate-Independent Heartbeats:** Monotonic pulse-wave handoff keeps colonies thriving even at low mobile FPS (tested down to 10 FPS).
 - **Android-Ready CPU Budget:** Staggered radar scans, O(1) ore checks, 5Hz throttled turret targeting, and cached rendering keep **3,000+ active cords under `0.6 ms/tick`**.
 - **Full Save/Load & Multiplayer Support:** Persists colony stage, threat grids, adrenal/assault timers, cauterized tiles, incubation progress, and turret veteran combat beats via Mindustry's native `CustomChunk` & building serializers, plus live host→client binary sync.

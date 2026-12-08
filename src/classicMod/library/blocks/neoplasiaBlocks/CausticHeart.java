@@ -91,6 +91,7 @@ public class CausticHeart extends NeoplasmBlock {
         public boolean inDanger;
         public UnitType unitType = RUnitTypes.blob;
         public @Nullable Unit unit;
+        private int vesicleCooldown = 20;
 
         @Nullable
         public Tile getClosestVent() {
@@ -111,9 +112,9 @@ public class CausticHeart extends NeoplasmBlock {
         public void damage(float damage) {
             super.damage(damage);
             if (damage > 0f) {
-                NeoplasmColonyManager.chargeAdrenal(team, 0.08f * NeoplasmSettings.difficultyAdrenalMult());
+                NeoplasmColonyManager.chargeAdrenal(team, 0.06f * NeoplasmSettings.difficultyAdrenalMult());
                 var state = NeoplasmColonyManager.get(team);
-                if (state != null && !state.isAdrenalActive() && health < maxHealth * 0.7f) {
+                if (state != null && !state.isAdrenalActive() && health < maxHealth * 0.65f) {
                     NeoplasmColonyManager.triggerAdrenalSurge(team, this);
                 }
             }
@@ -124,20 +125,25 @@ public class CausticHeart extends NeoplasmBlock {
             hopDist = 0;
 
             // Corrode any enemy blocks built directly against the Heart.
-            corrodeAdjacentEnemies(12f * NeoplasmSettings.difficultyCorrosionMult());
+            corrodeAdjacentEnemies(8f * NeoplasmSettings.difficultyCorrosionMult());
 
-            // Match the original mod: Hearts ONLY spawn non-combat Vesicles to claim open Steam Vents.
-            // Combat troops must ALWAYS be grown and hatched from mined ore via CausticSpawners!
-            Tile openVent = getClosestVent();
-            var state = NeoplasmColonyManager.get(team);
-            if (!Vars.net.client() && openVent != null) {
-                float blobChance = (state != null && state.hearts <= 1) ? 0.30f : 0.22f;
-                if (Mathf.chance(blobChance) && NeoplasmColonyManager.canSpawnUnit(team, unitType)) {
-                    unit = unitType.create(team);
-                    unit.set(this);
-                    unit.rotation(90f);
-                    unit.add();
-                    RFx.sporeHatch.at(this.x, this.y, Pal.neoplasm1);
+            // Match the original mod: Hearts ONLY spawn non-combat Vesicles to claim open Steam Vents,
+            // paced by a cooldown so colonies don't instantly flood every vent on the map in seconds.
+            if (vesicleCooldown > 0) {
+                vesicleCooldown--;
+            } else if (!Vars.net.client()) {
+                Tile openVent = getClosestVent();
+                var state = NeoplasmColonyManager.get(team);
+                if (openVent != null) {
+                    float blobChance = (state != null && state.hearts <= 1) ? 0.24f : 0.16f;
+                    if (Mathf.chance(blobChance) && NeoplasmColonyManager.canSpawnUnit(team, unitType)) {
+                        unit = unitType.create(team);
+                        unit.set(this);
+                        unit.rotation(90f);
+                        unit.add();
+                        RFx.sporeHatch.at(this.x, this.y, Pal.neoplasm1);
+                        vesicleCooldown = NeoplasmColonyManager.isAdrenalActive(team) ? 16 : 26;
+                    }
                 }
             }
 
@@ -160,8 +166,8 @@ public class CausticHeart extends NeoplasmBlock {
             if (grown && source) {
                 priority = 0;
                 beatTimer += delta();
-                float baseInterval = (adrenal || inDanger) ? 15f : 25f;
-                float interval = Mathf.clamp(baseInterval / NeoplasmSettings.infectionSpeed, 8f, 60f);
+                float baseInterval = (adrenal || inDanger) ? 34f : 52f;
+                float interval = Mathf.clamp(baseInterval / NeoplasmSettings.effectiveSpeed(), 14f, 110f);
                 if (beatTimer >= interval) {
                     int waveId = allocateWaveId();
                     lastWaveId = waveId;

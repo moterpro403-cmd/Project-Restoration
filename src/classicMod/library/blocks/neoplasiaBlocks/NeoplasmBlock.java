@@ -392,7 +392,13 @@ public class NeoplasmBlock extends Block {
             }
             if (!hasFloorOre && !hasWallOre) return false;
 
-            if (Units.closestBuilding(team, x, y, 16f, b -> b.block == RBlocks.neoplasiaDrill) != null) {
+            var colony = NeoplasmColonyManager.get(team);
+            if (colony != null) {
+                int drillCap = 4 + Math.max(1, colony.hearts) * 3 + NeoplasmSettings.difficulty * 2;
+                if (colony.drills >= drillCap) return false;
+            }
+
+            if (Units.closestBuilding(team, x, y, 32f, b -> b.block == RBlocks.neoplasiaDrill) != null) {
                 return false;
             }
 
@@ -506,8 +512,11 @@ public class NeoplasmBlock extends Block {
                 lastWaveId = waveId;
                 return;
             }
-            if (sinceLastBeat < 8f) {
-                // Prevent two nearby Hearts from double-beating a cord in <8 ticks while still keeping it alive.
+            float baseRefractory = NeoplasmColonyManager.isAdrenalActive(team) ? 28f : 44f;
+            float refractory = Mathf.clamp(baseRefractory / NeoplasmSettings.effectiveSpeed(), 12f, 95f);
+            if (sinceLastBeat < refractory) {
+                // Biological refractory period: multiple Hearts boost reach & resilience without multiplying
+                // heartbeat speed by N-times across the shared vein network!
                 lastWaveId = waveId;
                 return;
             }
@@ -726,7 +735,7 @@ public class NeoplasmBlock extends Block {
                 boolean pulsedThisFrame = false;
                 if (ready && !source) {
                     beatTimer += dt;
-                    float hopDelay = Mathf.clamp(2f / NeoplasmSettings.infectionSpeed, 1f, 4f);
+                    float hopDelay = Mathf.clamp(3f / NeoplasmSettings.effectiveSpeed(), 1.2f, 6f);
                     if (elementalSlowTimer > 0f) hopDelay *= 1.8f;
                     if (beatTimer >= hopDelay) {
                         if (priority > 0) priority -= 1;

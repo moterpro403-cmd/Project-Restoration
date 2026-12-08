@@ -72,6 +72,18 @@ public class NeoplasmSettings {
         return difficulty == 2 ? 1.6f : (difficulty == 1 ? 1.25f : 1f);
     }
 
+    public static float difficultySpeedMult() {
+        return difficulty == 2 ? 1.45f : (difficulty == 1 ? 1.2f : 1f);
+    }
+
+    public static float difficultyBudgetMult() {
+        return difficulty == 2 ? 1.55f : (difficulty == 1 ? 1.25f : 1f);
+    }
+
+    public static float effectiveSpeed() {
+        return Mathf.clamp(infectionSpeed * difficultySpeedMult(), 0.4f, 2.8f);
+    }
+
     private static void registerUI() {
         if (Vars.headless || Vars.ui == null || Vars.ui.settings == null) return;
 

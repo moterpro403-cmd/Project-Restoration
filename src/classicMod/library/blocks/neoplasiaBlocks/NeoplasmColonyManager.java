@@ -156,8 +156,8 @@ public class NeoplasmColonyManager {
         }
 
         public int unitBudget() {
-            int base = Mathf.clamp(14 + hearts * 14 + spawners * 3, 16, 92);
-            return Mathf.clamp(Math.round(base * NeoplasmSettings.unitBudgetScale), 8, 160);
+            int base = Mathf.clamp(6 + hearts * 8 + spawners * 2, 10, 56);
+            return Mathf.clamp(Math.round(base * NeoplasmSettings.unitBudgetScale * NeoplasmSettings.difficultyBudgetMult()), 8, 120);
         }
 
         public void syncFromTeam() {
@@ -248,11 +248,13 @@ public class NeoplasmColonyManager {
                 rallyY = fallbackHeartY;
             }
 
-            // Organic colony maturation stages 1 -> 4
+            // Organic colony maturation stages 1 -> 4 (smooth early -> mid -> late progression)
             int newStage = 1;
-            if (hearts >= 2 || (drills >= 1 && totalOrgans >= 24)) newStage = 2;
-            if ((hearts >= 2 && totalOrgans >= 65) || (crafters >= 1 && spawners >= 2 && totalOrgans >= 45)) newStage = 3;
-            if ((hearts >= 3 && totalOrgans >= 120) || (hearts >= 2 && crafters >= 1 && spawners >= 5)) newStage = 4;
+            if ((hearts >= 2 && totalOrgans >= 65) || (drills >= 2 && spawners >= 2 && totalOrgans >= 75)) newStage = 2;
+            if ((hearts >= 2 && crafters >= 1 && spawners >= 5 && drills >= 5 && totalOrgans >= 180)
+                    || (hearts >= 3 && spawners >= 6 && totalOrgans >= 200)) newStage = 3;
+            if ((hearts >= 3 && crafters >= 2 && spawners >= 9 && drills >= 8 && totalOrgans >= 340)
+                    || (hearts >= 4 && spawners >= 10 && totalOrgans >= 400)) newStage = 4;
             stage = Math.max(stage, newStage);
             if (hearts == 0) stage = 1;
 
@@ -486,8 +488,8 @@ public class NeoplasmColonyManager {
                 if (state.adrenalTime > 0f) {
                     state.adrenalTime = Math.max(0f, state.adrenalTime - dt);
                 } else {
-                    // Slow organic adrenal build-up once colony has active economy.
-                    float passiveRate = (state.stage >= 2 ? (0.00055f * state.stage) : 0.0002f) * NeoplasmSettings.difficultyAdrenalMult();
+                    // Calm organic adrenal build-up (~4-6 mins passively; faster when attacked by the player).
+                    float passiveRate = (state.stage >= 2 ? (0.00022f * state.stage) : 0.00009f) * NeoplasmSettings.difficultyAdrenalMult();
                     state.adrenalCharge = Math.min(1f, state.adrenalCharge + dt * passiveRate);
                     if (state.adrenalCharge >= 1f && (state.spawners > 0 || state.drills > 0)) {
                         triggerAdrenalSurge(team, caller);
@@ -1046,16 +1048,16 @@ public class NeoplasmColonyManager {
 
         int existing = team.data().countType(type);
         if (type == RUnitTypes.blob) {
-            return existing < 6 + state.hearts * 3;
+            return existing < 2 + state.hearts;
         }
         if (type == RUnitTypes.matte) {
-            return existing < Math.max(1, state.hearts);
+            return existing < Math.max(1, (state.hearts + 1) / 2);
         }
         if (type == RUnitTypes.pallium) {
-            return state.stage >= 2 && existing < Math.max(1, (state.hearts + 1) / 2);
+            return state.stage >= 3 && existing < Math.max(1, state.hearts / 2);
         }
         if (type == RUnitTypes.hydroBomber) {
-            return existing < 4 + state.hearts * 2;
+            return existing < 2 + state.hearts;
         }
 
         // General combat brood budget scaled by Hearts, Brood Pods, and user setting.

@@ -334,9 +334,37 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
             }
 
             boolean branching = hasForwardChild;
+            boolean adrenal = NeoplasmColonyManager.isAdrenalActive(team);
+            var colony = NeoplasmColonyManager.get(team);
+            int hearts = colony != null ? Math.max(1, colony.hearts) : 1;
+            int softCordCap = 120 + hearts * (160 + NeoplasmSettings.difficulty * 60);
+            boolean overSoftCap = colony != null && colony.cords >= softCordCap;
+
             if (branching) {
-                float branchChance = NeoplasmColonyManager.isAdrenalActive(team) ? 0.11f : 0.08f;
+                if (overSoftCap) {
+                    super.growCord(block);
+                    return;
+                }
+                float branchChance = adrenal ? 0.045f : (hopDist <= 14 ? 0.025f : 0.012f);
                 if (ownNeoplasmNeighbors >= 3 || !Mathf.chance(branchChance)) {
+                    super.growCord(block);
+                    return;
+                }
+            } else {
+                // Vascular pressure decays smoothly with distance from the nearest Cardius Heart:
+                // reliable initial ore hookup (<=10 tiles), measured strategic creep across the map!
+                float tipChance;
+                if (hopDist <= 10 && (colony == null || colony.drills == 0)) {
+                    tipChance = adrenal ? 0.80f : 0.68f;
+                } else if (hopDist <= 14) {
+                    tipChance = adrenal ? 0.72f : 0.48f;
+                } else if (hopDist <= 28) {
+                    tipChance = adrenal ? 0.48f : 0.26f;
+                } else {
+                    tipChance = adrenal ? 0.30f : 0.14f;
+                }
+                if (overSoftCap) tipChance *= 0.35f;
+                if (!Mathf.chance(tipChance)) {
                     super.growCord(block);
                     return;
                 }
@@ -398,7 +426,7 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
 
         private boolean needsMatteAirlift(NeoplasmColonyManager.ColonyState colony) {
             if (colony == null || PathfinderExtended.SteamVents.isEmpty()) return false;
-            if (team.data().countType(RUnitTypes.matte) >= Math.max(1, colony.hearts)) return false;
+            if (team.data().countType(RUnitTypes.matte) >= Math.max(1, (colony.hearts + 1) / 2)) return false;
             boolean hasOpenDistantVent = false;
             for (int i = 0; i < PathfinderExtended.SteamVents.size; i++) {
                 Tile v = PathfinderExtended.SteamVents.get(i);
@@ -423,7 +451,7 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
             if (tryPlaceDrillHere()) {
                 return;
             }
-            float corrosionDmg = (NeoplasmColonyManager.isAdrenalActive(team) ? 10f : 6f)
+            float corrosionDmg = (NeoplasmColonyManager.isAdrenalActive(team) ? 7f : 4f)
                     * NeoplasmSettings.difficultyCorrosionMult();
             corrodeAdjacentEnemies(corrosionDmg);
 
@@ -431,19 +459,25 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
             if (grow && !reset) {
                 var colony = NeoplasmColonyManager.get(team);
                 int stage = colony != null ? colony.stage : 1;
+                int hearts = colony != null ? Math.max(1, colony.hearts) : 1;
+                int spawnerCap = 3 + hearts * 3 + NeoplasmSettings.difficulty * 2;
+                int crafterCap = 1 + hearts;
+                int turretCap = 2 + hearts * 3 + NeoplasmSettings.difficulty * 2;
                 float localThreat = NeoplasmColonyManager.getGroundThreat(team, tile);
 
-                // 1. Resource-driven brood pods & Oxide Vat (supports BOTH Erekir & Serpulo ores + adaptive counters!)
+                // 1. Resource-driven brood pods & Oxide Vat (strictly ore-fed, fairly capped per Heart!)
                 Item carried = current != null ? current : items.first();
                 int tier = itemTier(carried);
 
                 if (carried != null && tier >= 0 && !adjacentToHeart()) {
                     boolean needsFirstSpawner = colony != null && colony.spawners == 0;
                     boolean needsFirstCrafter = colony != null && colony.crafters == 0 && colony.spawners >= 1;
-                    float checkRange = needsFirstSpawner ? 32f : 56f;
+                    boolean belowSpawnerCap = colony == null || colony.spawners < spawnerCap;
+                    boolean belowCrafterCap = colony == null || colony.crafters < crafterCap;
+                    float checkRange = needsFirstSpawner ? 36f : 88f;
 
-                    boolean canBuildHere = (tier == TIER_BASE && needsFirstCrafter)
-                            || !hasNearbyConsumer(carried, checkRange);
+                    boolean canBuildHere = (tier == TIER_BASE && needsFirstCrafter && belowCrafterCap)
+                            || (belowSpawnerCap && !hasNearbyConsumer(carried, checkRange));
 
                     if (canBuildHere) {
                         int counterBias = NeoplasmColonyManager.getCounterBias(team);
@@ -451,53 +485,49 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                         if (tier == TIER_BASE) {
                             if (needsFirstSpawner) {
                                 choice = Mathf.chance(0.6f) ? RBlocks.wormSpawner : RBlocks.renaleSpawner;
-                            } else if (needsFirstCrafter) {
+                            } else if (needsFirstCrafter && belowCrafterCap) {
                                 choice = RBlocks.oxideCrafter;
                             } else {
                                 float r = Mathf.random();
-                                if (counterBias > 0 && stage >= 2 && r < 0.30f) {
-                                    // Ground taking heavy losses -> refine more Oxide for aerial/anti-turret counters
+                                if (belowCrafterCap && counterBias > 0 && stage >= 2 && r < 0.28f) {
                                     choice = RBlocks.oxideCrafter;
-                                } else if (r < 0.30f) {
+                                } else if (belowSpawnerCap && r < 0.34f) {
                                     choice = RBlocks.wormSpawner;
-                                } else if (r < 0.58f) {
+                                } else if (belowSpawnerCap && r < 0.64f) {
                                     choice = RBlocks.renaleSpawner;
-                                } else if (r < 0.80f) {
+                                } else if (belowSpawnerCap && r < 0.86f) {
                                     choice = RBlocks.walkySpawner;
-                                } else {
+                                } else if (belowCrafterCap) {
                                     choice = RBlocks.oxideCrafter;
                                 }
                             }
-                        } else if (tier == TIER_HEAVY) {
+                        } else if (tier == TIER_HEAVY && belowSpawnerCap) {
                             if (needsMatteAirlift(colony) && Mathf.chance(0.35f)) {
                                 // Strictly ore-fed Matte Airlift Pod to rescue stranded Vesicles across cliffs/water!
                                 choice = RBlocks.matteSpawner;
                             } else if (counterBias > 0) {
-                                // Ground losses high -> pivot heavily to Air (Kalyx / Squid)
                                 if (stage >= 2 && colony != null && colony.crafters > 0 && Mathf.chance(0.45f)) {
                                     choice = RBlocks.kalyxSpawner;
                                 } else {
                                     choice = Mathf.chance(0.75f) ? RBlocks.squidSpawner : RBlocks.muleSpawner;
                                 }
                             } else if (counterBias < 0) {
-                                // Air shredded by AA -> pivot heavily to Armored Ground Siege (Mule)
                                 choice = Mathf.chance(0.80f) ? RBlocks.muleSpawner : RBlocks.squidSpawner;
                             } else if (stage >= 2 && colony != null && colony.crafters > 0 && Mathf.chance(0.32f)) {
                                 choice = RBlocks.kalyxSpawner;
                             } else {
                                 choice = Mathf.chance(0.5f) ? RBlocks.muleSpawner : RBlocks.squidSpawner;
                             }
-                        } else if (tier == TIER_OXIDE) {
+                        } else if (tier == TIER_OXIDE && belowSpawnerCap) {
                             if (counterBias < 0) {
-                                // Heavy AA defenses -> prioritize Hydroclast anti-turret suicide bombers!
                                 choice = Mathf.chance(0.85f) ? RBlocks.hydroBomberSpawner : RBlocks.kalyxSpawner;
                             } else {
                                 choice = (stage >= 2 && Mathf.chance(counterBias > 0 ? 0.55f : 0.35f))
                                         ? RBlocks.kalyxSpawner
                                         : RBlocks.hydroBomberSpawner;
                             }
-                        } else if (tier == TIER_APEX && stage >= 2) {
-                            boolean nearbyApex = Units.closestBuilding(team, x, y, 160f, b -> b.block == RBlocks.palliumSpawner) != null;
+                        } else if (tier == TIER_APEX && stage >= 3) {
+                            boolean nearbyApex = Units.closestBuilding(team, x, y, 200f, b -> b.block == RBlocks.palliumSpawner) != null;
                             if (!nearbyApex) choice = RBlocks.palliumSpawner;
                         }
 
@@ -511,16 +541,16 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                     }
                 }
 
-                // 2. Staggered defensive enemy-radar scans (eliminates 75%+ of spatial quadtree queries on mobile!)
+                // 2. Staggered defensive enemy-radar scans (capped fairly so tendrils don't spam free turret walls!)
                 if (radarTick < 0) radarTick = tile != null ? (tile.pos() & 3) : 0;
                 radarTick++;
-                boolean runRadar = localThreat >= 0.8f
+                boolean runRadar = localThreat >= 1.2f
                         || (radarTick % 3 == 0 && countAdjacentOwnCords(tile) < 3);
 
                 if (runRadar) {
-                    if (Units.closestEnemy(team, x, y, 200f, u -> u.type.killable && u.type.hittable && u.isGrounded()) != null
-                            || localThreat >= 2.2f) {
-                        boolean tooClose = Units.closestBuilding(team, x, y, 64f, b -> b.block == RBlocks.neoplasiaBomb) != null;
+                    if (Units.closestEnemy(team, x, y, 180f, u -> u.type.killable && u.type.hittable && u.isGrounded()) != null
+                            || localThreat >= 2.8f) {
+                        boolean tooClose = Units.closestBuilding(team, x, y, 88f, b -> b.block == RBlocks.neoplasiaBomb) != null;
                         if (!tooClose && left() == null && right() == null) {
                             if (ReplaceTo(RBlocks.neoplasiaBomb)) {
                                 super.updateBeat();
@@ -529,32 +559,35 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                         }
                     }
 
+                    boolean belowTurretCap = colony == null || colony.turrets < turretCap;
                     boolean hasEconomy = colony != null && (colony.spawners >= 1 || colony.turrets < 2);
-                    if ((stage >= 2 || localThreat >= 2.5f) && hasEconomy
-                            && (Units.closestEnemy(team, x, y, 520f, u -> u.type.killable && u.type.hittable) != null
-                            || Units.findEnemyTile(team, x, y, 420f, b -> b.isValid()
+                    if (belowTurretCap && stage >= 3 && hasEconomy
+                            && (Units.closestEnemy(team, x, y, 380f, u -> u.type.killable && u.type.hittable) != null
+                            || Units.findEnemyTile(team, x, y, 360f, b -> b.isValid()
                             && (b instanceof Turret.TurretBuild || b.block.flags.contains(BlockFlag.core))) != null)) {
-                        boolean tooClose = Units.closestBuilding(team, x, y, 240f, b -> b instanceof CausticTurret.CausticTurretBuild && b.block == RBlocks.pore) != null;
+                        boolean tooClose = Units.closestBuilding(team, x, y, 300f, b -> b instanceof CausticTurret.CausticTurretBuild && b.block == RBlocks.pore) != null;
                         if (!tooClose && ReplaceTo(RBlocks.pore)) {
                             super.updateBeat();
                             return;
                         }
                     }
 
-                    if (Units.closestEnemy(team, x, y, 155f, u -> u.type.killable && u.type.hittable) != null
-                            || Units.findEnemyTile(team, x, y, 155f, Building::isValid) != null
-                            || localThreat >= 3.0f) {
-                        boolean tooClose = Units.closestBuilding(team, x, y, 125f, b -> b instanceof CausticTurret.CausticTurretBuild && b.block == RBlocks.bloom) != null;
+                    if (belowTurretCap && stage >= 2
+                            && (Units.closestEnemy(team, x, y, 150f, u -> u.type.killable && u.type.hittable) != null
+                            || Units.findEnemyTile(team, x, y, 150f, Building::isValid) != null
+                            || localThreat >= 3.5f)) {
+                        boolean tooClose = Units.closestBuilding(team, x, y, 170f, b -> b instanceof CausticTurret.CausticTurretBuild && b.block == RBlocks.bloom) != null;
                         if (!tooClose && ReplaceTo(RBlocks.bloom)) {
                             super.updateBeat();
                             return;
                         }
                     }
 
-                    if (Units.closestEnemy(team, x, y, 85f, u -> u.type.killable && u.type.hittable) != null
+                    if (belowTurretCap
+                            && (Units.closestEnemy(team, x, y, 85f, u -> u.type.killable && u.type.hittable) != null
                             || Units.findEnemyTile(team, x, y, 85f, Building::isValid) != null
-                            || localThreat >= 1.8f) {
-                        boolean tooClose = Units.closestBuilding(team, x, y, 68f, b -> b instanceof CausticTurret.CausticTurretBuild && b.block == RBlocks.tole) != null;
+                            || localThreat >= 2.2f)) {
+                        boolean tooClose = Units.closestBuilding(team, x, y, 100f, b -> b instanceof CausticTurret.CausticTurretBuild && b.block == RBlocks.tole) != null;
                         if (!tooClose && ReplaceTo(RBlocks.tole)) {
                             super.updateBeat();
                             return;

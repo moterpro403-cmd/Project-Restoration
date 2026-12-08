@@ -47,31 +47,31 @@ public class RUnitTypes {
             constructor = UnitEntity::create;
             aiController = NeoplasmFlyingAI::new;
             controller = u -> useColonyAI(u) ? new NeoplasmFlyingAI() : new mindustry.ai.types.CommandAI();
-            health = 2400f;
-            armor = 7f;
+            health = 2000f;
+            armor = 5f;
             hitSize = 36f;
             accel = 0.08f;
-            speed = 0.95f;
+            speed = 0.88f;
             drag = 0.05f;
             rotateSpeed = 1.4f;
-            range = 310f;
+            range = 285f;
             engineSize = 0f;
 
             abilities.add(
                     new RegenAbility() {{
-                        percentAmount = 1f / 90f;
+                        percentAmount = 1f / 140f;
                     }},
                     new LiquidExplodeAbility() {{
                         liquid = Liquids.neoplasm;
-                        amount = 140f;
-                        radAmountScale = 10f;
+                        amount = 100f;
+                        radAmountScale = 8f;
                     }}
             );
 
             weapons.add(new Weapon(internalMod + "-pallium-head") {{
                 x = -2f;
                 y = 39f;
-                reload = 28f;
+                reload = 36f;
                 rotateSpeed = 1.8f;
                 rotationLimit = 75f;
                 ejectEffect = Fx.none;
@@ -81,13 +81,13 @@ public class RUnitTypes {
                 rotate = true;
                 recoil = 0f;
 
-                bullet = new LaserBulletType(68f) {{
-                    width = 16f;
-                    length = 320f;
-                    lifetime = 26f;
-                    buildingDamageMultiplier = 1.35f;
+                bullet = new LaserBulletType(48f) {{
+                    width = 14f;
+                    length = 290f;
+                    lifetime = 24f;
+                    buildingDamageMultiplier = 1.2f;
                     status = StatusEffects.corroded;
-                    statusDuration = 240f;
+                    statusDuration = 180f;
                     hitColor = trailColor = Pal.neoplasm2;
                     colors = new Color[]{Pal.neoplasm2, Pal.neoplasmMid, Pal.neoplasm1};
                     hitEffect = despawnEffect = Fx.hitBulletColor;
@@ -100,25 +100,25 @@ public class RUnitTypes {
                 y = 8f;
                 mirror = true;
                 alternate = true;
-                reload = 52f;
+                reload = 64f;
                 inaccuracy = 8f;
                 shootSound = RSounds.pewc;
-                bullet = new BasicBulletType(4.5f, 36f) {{
-                    width = 11f;
-                    height = 14f;
-                    lifetime = 64f;
-                    splashDamage = 28f;
-                    splashDamageRadius = 22f;
-                    homingPower = 0.12f;
+                bullet = new BasicBulletType(4.4f, 24f) {{
+                    width = 10f;
+                    height = 13f;
+                    lifetime = 60f;
+                    splashDamage = 18f;
+                    splashDamageRadius = 20f;
+                    homingPower = 0.1f;
                     homingDelay = 6f;
                     status = StatusEffects.corroded;
-                    statusDuration = 180f;
+                    statusDuration = 150f;
                     frontColor = Pal.neoplasm1;
                     backColor = trailColor = hitColor = Pal.neoplasm2;
                     puddleLiquid = Liquids.neoplasm;
                     puddles = 2;
                     puddleRange = 8f;
-                    puddleAmount = 12f;
+                    puddleAmount = 10f;
                     hitEffect = despawnEffect = Fx.neoplasmSplat;
                 }};
             }});
@@ -165,10 +165,10 @@ public class RUnitTypes {
             aiController = NeoplasmHugAI::new;
             controller = u -> useColonyAI(u) ? new NeoplasmHugAI() : new mindustry.ai.types.CommandAI();
             drag = 0.1f;
-            speed = 1.15f;
+            speed = 1.05f;
             hitSize = 9f;
-            health = 240f;
-            armor = 2f;
+            health = 180f;
+            armor = 1f;
 
             legCount = 3;
             legMoveSpace = 1f;
@@ -179,38 +179,38 @@ public class RUnitTypes {
             legLengthScl = 1f;
             rippleScale = 2f;
             legSpeed = 0.2f / 5f;
-            legSplashDamage = 8f;
-            legSplashRange = 12f;
+            legSplashDamage = 6f;
+            legSplashRange = 10f;
 
             abilities.add(new LiquidExplodeAbility() {{
                 liquid = Liquids.neoplasm;
-                amount = 28f;
+                amount = 22f;
             }});
 
             weapons.add(new Weapon() {{
                 x = y = 0f;
-                reload = 52f;
+                reload = 64f;
                 ejectEffect = Fx.none;
                 shootSound = RSounds.pewc;
                 inaccuracy = 8f;
 
                 shoot = new ShootPattern() {{
                     shots = 3;
-                    shotDelay = 3f;
+                    shotDelay = 4f;
                 }};
 
-                bullet = new BasicBulletType(5.2f, 20f) {{
+                bullet = new BasicBulletType(4.8f, 13f) {{
                     backSprite = sprite = "bullet";
-                    homingPower = 0.19f;
+                    homingPower = 0.15f;
                     homingDelay = 4f;
                     width = 7f;
-                    height = 12f;
-                    lifetime = 32f;
+                    height = 11f;
+                    lifetime = 30f;
                     status = StatusEffects.corroded;
-                    statusDuration = 120f;
+                    statusDuration = 90f;
                     hitColor = backColor = trailColor = Pal.neoplasm2;
                     frontColor = Pal.neoplasm1;
-                    trailWidth = 1.5f;
+                    trailWidth = 1.4f;
                     trailLength = 5;
                     hitEffect = despawnEffect = Fx.hitBulletColor;
                 }};
@@ -232,14 +232,14 @@ public class RUnitTypes {
 
             targetAir = false;
             flying = true;
-            health = 280f;
-            armor = 2f;
+            health = 185f;
+            armor = 1f;
             hitSize = 9f;
-            speed = 2.25f;
+            speed = 1.95f;
 
             abilities.add(new LiquidExplodeAbility() {{
                 liquid = Liquids.neoplasm;
-                amount = 45f;
+                amount = 35f;
             }});
 
             weapons.add(new Weapon() {{
@@ -250,16 +250,16 @@ public class RUnitTypes {
                 ignoreRotation = true;
                 shootCone = 180f;
 
-                bullet = new BombBulletType(85f, 62f) {{
+                bullet = new BombBulletType(65f, 52f) {{
                     hitEffect = Fx.massiveExplosion;
                     shootEffect = RFx.smokeHydro;
                     lifetime = 25f;
                     speed = 1.1f;
-                    splashDamage = 220f;
-                    splashDamageRadius = 64f;
-                    buildingDamageMultiplier = 1.5f;
+                    splashDamage = 160f;
+                    splashDamageRadius = 52f;
+                    buildingDamageMultiplier = 1.35f;
                     status = StatusEffects.corroded;
-                    statusDuration = 240f;
+                    statusDuration = 180f;
                     instantDisappear = true;
                     collidesAir = true;
                     collidesGround = true;
@@ -274,22 +274,22 @@ public class RUnitTypes {
             aiController = NeoplasmFlyingAI::new;
             controller = u -> useColonyAI(u) ? new NeoplasmFlyingAI() : new mindustry.ai.types.CommandAI();
 
-            health = 320f;
+            health = 250f;
             armor = 2f;
             hitSize = 11f;
             targetGround = true;
             flying = true;
-            rotateSpeed = 3.0f;
-            speed = 1.6f;
+            rotateSpeed = 2.8f;
+            speed = 1.48f;
 
             abilities.add(new LiquidExplodeAbility() {{
                 liquid = Liquids.neoplasm;
-                amount = 36f;
+                amount = 30f;
             }});
 
             weapons.add(new Weapon() {{
                 x = -1f;
-                reload = 54f;
+                reload = 68f;
                 showStatSprite = false;
                 inaccuracy = 10f;
                 velocityRnd = 0.1f;
@@ -299,21 +299,21 @@ public class RUnitTypes {
                 shoot = new ShootPattern() {{
                     shots = 3;
                     shake = 1.25f;
-                    shotDelay = 2f;
+                    shotDelay = 3f;
                 }};
-                bullet = new MissileBulletType(4.2f, 22f) {{
+                bullet = new MissileBulletType(4.0f, 15f) {{
                     backSprite = sprite = "bullet";
                     shootEffect = RFx.kalyxShoot;
                     smokeEffect = RFx.kalyxSmoke;
-                    homingPower = 0.19f;
-                    homingDelay = 4f;
-                    width = 14f;
-                    height = 15f;
-                    lifetime = 80f;
-                    splashDamage = 18f;
-                    splashDamageRadius = 18f;
+                    homingPower = 0.16f;
+                    homingDelay = 5f;
+                    width = 12f;
+                    height = 14f;
+                    lifetime = 75f;
+                    splashDamage = 12f;
+                    splashDamageRadius = 16f;
                     status = StatusEffects.corroded;
-                    statusDuration = 150f;
+                    statusDuration = 120f;
                     hitColor = backColor = trailColor = Pal.neoplasm2;
                     frontColor = Pal.neoplasm1;
                     trailChance = 1f;
@@ -330,47 +330,47 @@ public class RUnitTypes {
             aiController = NeoplasmHugAI::new;
             controller = u -> useColonyAI(u) ? new NeoplasmHugAI() : new mindustry.ai.types.CommandAI();
 
-            health = 520f;
-            armor = 4f;
+            health = 400f;
+            armor = 3f;
             hitSize = 11f;
             omniMovement = false;
             targetAir = false;
-            rotateSpeed = 2.6f;
+            rotateSpeed = 2.4f;
             segmentRotSpeed = 0.8f;
-            crushDamage = 2.2f;
+            crushDamage = 1.6f;
 
             segments = 3;
             segmentScl = 3f;
             segmentPhase = 5f;
             segmentMag = 0.5f;
-            speed = 1.05f;
+            speed = 0.95f;
             drawBody = false;
 
             abilities.add(new LiquidExplodeAbility() {{
                 liquid = Liquids.neoplasm;
-                amount = 65f;
+                amount = 48f;
             }});
 
             weapons.add(new Weapon() {{
                 x = 0f;
                 y = 4f;
                 mirror = false;
-                reload = 42f;
+                reload = 54f;
                 shootSound = RSounds.splat;
-                bullet = new BasicBulletType(4.0f, 34f) {{
+                bullet = new BasicBulletType(3.8f, 24f) {{
                     width = 10f;
                     height = 11f;
-                    lifetime = 26f;
-                    splashDamage = 24f;
-                    splashDamageRadius = 20f;
-                    buildingDamageMultiplier = 1.5f;
+                    lifetime = 25f;
+                    splashDamage = 16f;
+                    splashDamageRadius = 18f;
+                    buildingDamageMultiplier = 1.35f;
                     status = StatusEffects.corroded;
-                    statusDuration = 180f;
+                    statusDuration = 150f;
                     frontColor = Pal.neoplasm1;
                     backColor = Pal.neoplasm2;
                     puddleLiquid = Liquids.neoplasm;
                     puddles = 2;
-                    puddleAmount = 14f;
+                    puddleAmount = 10f;
                     puddleRange = 8f;
                     hitEffect = despawnEffect = Fx.neoplasmSplat;
                 }};
@@ -383,40 +383,40 @@ public class RUnitTypes {
             aiController = NeoplasmHugAI::new;
             controller = u -> useColonyAI(u) ? new NeoplasmHugAI() : new mindustry.ai.types.CommandAI();
 
-            health = 220f;
-            armor = 1.5f;
+            health = 135f;
+            armor = 1f;
             hitSize = 9f;
             omniMovement = false;
             targetAir = false;
-            rotateSpeed = 3.2f;
+            rotateSpeed = 3.0f;
             segmentRotSpeed = 0.9f;
-            crushDamage = 1.4f;
+            crushDamage = 0.8f;
 
             segments = 3;
             segmentScl = 3f;
             segmentPhase = 5f;
             segmentMag = 0.55f;
-            speed = 1.45f;
+            speed = 1.30f;
             drawBody = false;
 
             abilities.add(new LiquidExplodeAbility() {{
                 liquid = Liquids.neoplasm;
-                amount = 30f;
+                amount = 22f;
             }});
 
             weapons.add(new Weapon() {{
                 x = 0f;
                 y = 3f;
                 mirror = false;
-                reload = 26f;
+                reload = 34f;
                 shootSound = RSounds.splat;
-                bullet = new BasicBulletType(3.8f, 18f) {{
+                bullet = new BasicBulletType(3.6f, 12f) {{
                     width = 7f;
                     height = 8f;
                     lifetime = 18f;
-                    buildingDamageMultiplier = 1.35f;
+                    buildingDamageMultiplier = 1.25f;
                     status = StatusEffects.corroded;
-                    statusDuration = 120f;
+                    statusDuration = 90f;
                     frontColor = Pal.neoplasm1;
                     backColor = Pal.neoplasm2;
                     hitEffect = despawnEffect = Fx.neoplasmSplat;
@@ -432,11 +432,11 @@ public class RUnitTypes {
                 constructor = UnitEntity::create;
                 aiController = NeoplasmFlyingAI::new;
                 controller = u -> useColonyAI(u) ? new NeoplasmFlyingAI() : new mindustry.ai.types.CommandAI();
-                speed = 1.65f;
-                accel = 0.15f;
+                speed = 1.50f;
+                accel = 0.14f;
                 drag = 0.06f;
                 flying = true;
-                health = 160f;
+                health = 130f;
                 armor = 1f;
                 engineOffset = 5.75f;
                 engineSize = 0f;
@@ -457,26 +457,26 @@ public class RUnitTypes {
                     minShootVelocity = 0.5f;
                     x = 0f;
                     shootY = 0f;
-                    reload = 44f;
+                    reload = 56f;
                     ejectEffect = Fx.none;
                     inaccuracy = 12f;
                     ignoreRotation = true;
                     shootSound = Sounds.none;
                     shootCone = 180f;
-                    bullet = new BombBulletType(34f, 28f) {{
+                    bullet = new BombBulletType(24f, 24f) {{
                         width = 10f;
                         height = 14f;
                         hitEffect = Fx.blastExplosion;
                         shootEffect = Fx.none;
                         smokeEffect = Fx.none;
                         status = StatusEffects.corroded;
-                        statusDuration = 150f;
+                        statusDuration = 120f;
                         frontColor = Pal.neoplasm1;
                         backColor = Pal.neoplasm2;
                         puddleLiquid = Liquids.neoplasm;
-                        puddleAmount = 22f;
+                        puddleAmount = 16f;
                         puddleRange = 6f;
-                        puddles = 3;
+                        puddles = 2;
                     }};
                 }});
             }
@@ -488,17 +488,17 @@ public class RUnitTypes {
             useUnitCap = false;
             aiController = SteamHugAI::new;
             controller = u -> new SteamHugAI();
-            health = 35f;
-            speed = 1.05f;
+            health = 30f;
+            speed = 0.90f;
             segments = 0;
-            crushDamage = 0.6f;
+            crushDamage = 0.4f;
             omniMovement = false;
             targetAir = false;
             drawBody = true;
 
             abilities.add(new LiquidExplodeAbility() {{
                 liquid = Liquids.neoplasm;
-                amount = 18f;
+                amount = 14f;
             }});
         }};
 
@@ -507,15 +507,15 @@ public class RUnitTypes {
             constructor = PayloadUnit::create;
             useUnitCap = false;
             lowAltitude = true;
-            speed = 2.8f;
+            speed = 2.35f;
             accel = 0.08f;
             drag = 0.04f;
             flying = true;
             payloadCapacity = Mathf.sqr(0.75f) * tilePayload;
             controller = u -> new HelperBlobAI();
 
-            armor = 2f;
-            health = 260f;
+            armor = 1f;
+            health = 210f;
             range = 15 * 8f;
             maxRange = range;
             rotateMoveFirst = true;
