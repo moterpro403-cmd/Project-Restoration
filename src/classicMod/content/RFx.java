@@ -129,5 +129,39 @@ public class RFx extends Fx {
         color(neoplasm1, Color.white, e.fout());
         stroke(e.fout() * 1.4f);
         Lines.circle(e.x, e.y, 2f + e.finpow() * 8f);
+    }),
+
+    waterCausticReact = new Effect(34f, e -> {
+        color(Liquids.water.color, neoplasm1, e.fin());
+        stroke(e.fout() * 1.6f);
+        Lines.circle(e.x, e.y, 3f + e.finpow() * 12f);
+        rand.setSeed(e.id);
+        for (int i = 0; i < 6; i++) {
+            float a = rand.random(360f);
+            float d = rand.random(12f) * e.finpow();
+            Fill.circle(e.x + Angles.trnsx(a, d), e.y + Angles.trnsy(a, d), 2.2f * e.fout() + 0.3f);
+        }
+    }),
+
+    thermalCauterize = new Effect(42f, e -> {
+        color(Pal.lightFlame, Pal.darkFlame, e.fin());
+        stroke(e.fout() * 2f);
+        Lines.circle(e.x, e.y, 3f + e.finpow() * 14f);
+        rand.setSeed(e.id);
+        for (int i = 0; i < 7; i++) {
+            float a = rand.random(360f);
+            float d = rand.random(13f) * e.finpow();
+            Fill.circle(e.x + Angles.trnsx(a, d), e.y + Angles.trnsy(a, d), 2.4f * e.fout() + 0.25f);
+        }
+    }),
+
+    veinNecrosis = new Effect(36f, e -> {
+        color(neoplasm2, Color.darkGray, e.fin());
+        rand.setSeed(e.id);
+        for (int i = 0; i < 4; i++) {
+            float a = rand.random(360f);
+            float d = rand.random(7f) * e.finpow();
+            Fill.circle(e.x + Angles.trnsx(a, d), e.y + Angles.trnsy(a, d), 1.8f * e.fout() + 0.2f);
+        }
     });
 }

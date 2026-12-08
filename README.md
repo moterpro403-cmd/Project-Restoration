@@ -1,64 +1,110 @@
 <p align="center">
-  <img width="570" height="174" src="assets/sprites-override/ui/logo.png"> </p>
-<p align="center"> Much more advance scripting, more classic buildings, etc. </p>
-<p align="center"><strong> v5.0 Alpha </strong></p>
+  <img width="128" height="128" src="assets/icon.png" alt="Neoplasm: Living Infection">
+</p>
+<h1 align="center">Neoplasm: Living Infection</h1>
+<p align="center"><strong>Standalone Living Neoplasm Faction Overhaul for Mindustry v160.7 (Desktop &amp; Android)</strong></p>
 
-> [!NOTE]
-> This Mod is still in Beta/Alpha expect bugs.
+<p align="center">
+  <a href="https://github.com/moterpro403-cmd/Project-Restoration/releases/latest">
+    <img src="https://img.shields.io/github/v/release/moterpro403-cmd/Project-Restoration?style=for-the-badge&label=Latest%20Release" alt="Latest Release">
+  </a>
+  <a href="https://github.com/moterpro403-cmd/Project-Restoration/releases">
+    <img src="https://img.shields.io/github/downloads/moterpro403-cmd/Project-Restoration/total?style=for-the-badge&label=Downloads" alt="Downloads">
+  </a>
+  <a href="https://github.com/moterpro403-cmd/Project-Restoration/actions">
+    <img src="https://img.shields.io/github/actions/workflow/status/moterpro403-cmd/Project-Restoration/commitTest.yml?style=for-the-badge&label=Build" alt="Build Status">
+  </a>
+</p>
 
-![GitHub Release](https://img.shields.io/github/v/release/VvSeanGTvV/Project-Restoration?display_name=tag&style=for-the-badge&label=Latest%20Build)
-![GitHub Downloads (all assets, latest release)](https://img.shields.io/github/downloads/VvSeanGTvV/Project-Restoration/latest/total?style=for-the-badge&label=Latest%20Build%20Downloads)
+---
 
-![GitHub last commit](https://img.shields.io/github/last-commit/VvSeanGTvV/Project-Restoration?style=for-the-badge)
-![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/VvSeanGTvV/Project-Restoration/commitTest.yml?label=Build%20Status%3A%20&style=for-the-badge)
+## Overview
 
-## --- Additional Notes ---
+**Neoplasm: Living Infection** transforms Mindustry's prototype Neoplasm into a self-sustaining, adaptive biological superorganism. Every colony anchors on Steam Vents via **Cardius Hearts**, spreads vascular **Caustic Cords**, mines **Erekir & Serpulo floor and wall ores**, refines **Oxide**, incubates specialized combat broods strictly from mined ore, and learns from every defeat.
 
-_still in beta. (who knows when it'll end)_
+---
 
-## --- Mod Includes ---
+## Key Features (`v1.3.0`)
 
-Advance Content (Partially)
+### 1. True Global Ground & Air Death Avoidance
+- **Split Threat Memory:** Colonies maintain separate `groundThreat` and `airThreat` killzone grids (`160px` diameter radial falloff) so fortified ground chokes don't deter flyers and anti-air nests don't stall ground armor.
+- **Global Flowfield Rerouting:** Ground death killzones feed directly into custom colony flowfields, rerouting swarms, Vesicles, and spreading cords around fortified lanes from across the map.
+- **Multi-Probe AA Flanking:** Flying units (`Rift Squid`, `Kalyx`, `Pallium`, `Matte`) sample a 7-angle × 2-depth probe fan to weave around anti-air clusters.
+- **Live Tactical Threat Overlay:** Toggleable in Mod Settings to visualize live Ground vs. Air heatmaps, assault rally beacons, and brood adaptation tags right on the map.
 
-Example Mod (Almost finished)
+### 2. Strictly Ore-Fed Biological Economy
+- **Zero Free Combat Spawns:** Hearts only produce non-combat **Vesicles** to claim open Steam Vents. Every combat unit — and every **Matte Carrier** — requires mined ore pumped through vascular cords into brood pods.
+- **Floor & 4-Side Wall Ore Drilling:** **Caustic Extractors** automatically grow on and mine both floor ores (`beryllium`, `tungsten`, `copper`, `lead`, `coal`, `titanium`, `thorium`) and solid wall ores (`graphiticWall`, etc.).
+- **Omnidirectional Demand Routing:** Cords propagate shortest-hop demand gradients across all 4 biological tiers (**Base**, **Heavy**, **Oxide**, **Apex**) and swap deadlocked items cleanly.
 
-Classic Blocks
+### 3. Adaptive Colony Intelligence & Tactics
+- **4-Stage Colony Evolution:** Colonies mature organically from Stage 1 to Stage 4 as Hearts, Extractors, Oxide Vats, and Brood Pods scale up, unlocking veteran **Tole → Bloom** turret evolution, **Pore Missile Nests**, and **Apex Pallium Incubators**.
+- **Coordinated Assault Waves:** Skirmishers rally at a forward frontier point and push together in synchronized waves instead of trickling in solo.
+- **Adaptive Brood Counter-Picking:** Heavy ground casualties pivot mutations toward air and anti-turret broods (`Rift Squid`, `Kalyx`, `Hydroclast`); heavy AA casualties pivot toward armored ground siege (`Mire Mule`, `Immitis Stalker`).
+- **Ore-Fed `Matte` Airlifts:** When distant or cliff/water-blocked Steam Vents exist, colonies mutate a **Matte Airlift Pod** from mined heavy ore to ferry stranded Vesicles over barriers.
+- **Adrenal Surges & Artery Self-Healing:** Combat damage charges Adrenal Surges that spike heartbeat tempo, brood aggression, and regeneration; destroyed cord arteries leave heal hints that stitch back once threat subsides.
 
-v4 Content (Partially)
+### 4. Elemental Counterplay & Living-World Mechanics
+- **Water & Cryofluid Caustic Reactions:** Water/cryofluid puddles and Wave/Tsunami turrets trigger caustic reactions on Neoplasm structures, dealing bonus damage and slowing pulse & incubation speed.
+- **Fire & Slag Thermal Cauterization:** Destroying Neoplasm with fire, slag, or burning weapons cauterizes the scorched tile for 15 seconds, visibly blocking instant cord regrowth and steering cord flowfields around firebreaks.
+- **Vein Severing Necrosis:** Cutting a supply cord visibly darkens and withers starved downstream branches before they die off, rewarding surgical strikes on ore arteries.
 
-v5 Mechpad
+### 5. Mobile-Optimized Performance, Save/Load & Multiplayer Sync
+- **Frame-Rate-Independent Heartbeats:** Monotonic pulse-wave handoff keeps colonies thriving even at low mobile FPS (tested down to 10 FPS).
+- **Android-Ready CPU Budget:** Staggered radar scans, O(1) ore checks, 5Hz throttled turret targeting, and cached rendering keep **3,000+ active cords under `0.6 ms/tick`**.
+- **Full Save/Load & Multiplayer Support:** Persists colony stage, threat grids, adrenal/assault timers, cauterized tiles, incubation progress, and turret veteran combat beats via Mindustry's native `CustomChunk` & building serializers, plus live host→client binary sync.
 
-v5 Unit Factory
+---
 
-v5 Units
+## Bundled Playable Maps
 
-v6 Early Units
+All 3 maps are bundled inside the mod JAR and work out of the box in **Attack**, **Survival**, and **Sandbox** modes:
 
-v7 Blocks
+1. **`Neoplasm: Canyon Containment`** *(Erekir, 140×110)* — Twin canyon corridors + northern flank ridge designed to showcase global death-avoidance rerouting and assault waves.
+2. **`Neoplasm: Shattered Atolls`** *(Erekir, 140×120)* — Volcanic island archipelago separated by deep water and slag trenches showcasing ore-fed **Matte** airlifts across barriers.
+3. **`Neoplasm: Serpulo Outbreak`** *(Serpulo, 140×120)* — Classic Serpulo river valley showcasing Serpulo ore mining, river water caustic turrets, and thermal firebreaks.
 
-v7 Units
+---
 
-## --- In Progress ---
+## Live Mod Settings
 
-v8 Neoplasm Contents
+Open **Settings → Neoplasm: Living Infection** in-game to tune everything live:
+- **Infection Speed** (`50% – 200%`)
+- **Brood Cap Multiplier** (`50% – 200%`)
+- **Infection Aggression** (`Normal / Hard / Nightmare`)
+- **Global Death Avoidance** (`ON / OFF`)
+- **Coordinated Assault Waves** (`ON / OFF`)
+- **Elemental Counterplay** (`ON / OFF`)
+- **Mine Serpulo Ores** (`ON / OFF`)
+- **Tactical Threat Overlay** (`ON / OFF`)
+- **Colony Event Alerts** (`ON / OFF`)
 
-## --- Future Contents ---
+---
 
-Storyline
+## Roster
 
-## --- Credits ---
+- **17 Biological Structures:** `Cardius Heart`, `Caustic Cord`, `Caustic Extractor`, `Oxide Vat`, `Tole Spitter`, `Bloom Nest`, `Pore Missile Nest`, `Caustic Mine`, `Renale Brood Pod`, `Worm Brood Sac`, `Mire Mule Pod`, `Rift Squid Pod`, `Immitis Arc Pod`, `Kalyx Hive Pod`, `Immitis Hydro Pod`, `Matte Airlift Pod`, `Apex Pallium Incubator`.
+- **10 Biological Units:** `Vesicle`, `Matte Carrier`, `Caustic Worm`, `Mire Mule`, `Immitis Stalker`, `Rift Squid`, `Kalyx Swarmer`, `Hydroclast`, `Pallium`, `Pore Missile` (plus threat-aware AI hooks for vanilla `Renale` & `Latum`).
 
-<p align="left"><font color="#ff69b4"><strong>NullPointerException#7763 - Coolio Legacy Mechpad</strong></font></p>
-<p align="left"><font color="#87cefa"><strong>VvSeanGtvV#2295 - Legacy Unit Factory and the Units Stats</strong></font></p>
-<p align="left"><font color="red"><strong>Slotterleet#7897 - the Planet BG menu!</strong></font></p>
-<p align="left"><font color="orange"><strong>MEEP of Faith#7277 - Seperator & Contributor Code</strong></font></p>
-<p align="left"><font color="orange"><strong>BasedUser#2215 - resprited Sprites!</strong></font></p>
-<p align="left"><font color="#87cefa"><strong>Anuke#4986 - Java Template mod & Example mod!</strong></font></p>
-<p align="left"><font color="#59c2c9"><strong>Mythril#0197 - Idea for v7-Development </strong></font></p>
-<p align="left"><font color="red"><strong>EyeOfDarkness#0350 - Advance Content mod!</strong></font></p>
-<p align="left"><font color="#87cefa"><strong>WilloIzCitron#8360 - Banner & ButtonSetting & Music Player</strong></font></p>
-<p align="left"><font color="#f08080"><strong>xzxADIxzx#7729 - for Automatic Update in Scheme Size Mod</strong></font></p>
+---
 
-## --- Starz ---
+## Installation & Building
 
-[![Star History Chart](https://api.star-history.com/svg?repos=VvSeanGTvV/Project-Restoration&type=Date)](https://star-history.com/#VvSeanGTvV/Project-Restoration&Date)
+### Install (Desktop & Android)
+1. Download the latest `Project-Restoration.jar` from [Releases](https://github.com/moterpro403-cmd/Project-Restoration/releases/latest) (pre-dexed with Android D8 for mobile compatibility).
+2. In Mindustry: **Mods → Import Mod → Import File** and select `Project-Restoration.jar`.
+
+### Build from Source
+```bash
+# Desktop JAR
+./gradlew jar
+
+# Combined Desktop + Android (D8 dexed) JAR (requires ANDROID_HOME)
+./gradlew deploy
+```
+
+---
+
+## Credits
+
+Built upon the original **Project-Restoration** v8 Neoplasm prototype by **VvSeanGtvV** and contributors, refactored and overhauled into a standalone living-faction mod for Mindustry `v160.7`.

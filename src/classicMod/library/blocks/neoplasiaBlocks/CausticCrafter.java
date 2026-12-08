@@ -1,6 +1,7 @@
 package classicMod.library.blocks.neoplasiaBlocks;
 
 import arc.graphics.g2d.Draw;
+import arc.util.io.*;
 import mindustry.content.Items;
 import mindustry.entities.Effect;
 import mindustry.gen.Building;
@@ -90,6 +91,7 @@ public class CausticCrafter extends NeoplasmBlock {
             int effectivePerBeat = NeoplasmColonyManager.isAdrenalActive(team)
                     ? Math.max(1, perBeat - 1)
                     : Math.max(1, perBeat);
+            if (isElementallySlowed()) effectivePerBeat++;
             if (beatCount >= effectivePerBeat) {
                 beatCount = 0;
                 if (ConvertTo(to) && craftEffect != null && to != null) {
@@ -100,6 +102,25 @@ public class CausticCrafter extends NeoplasmBlock {
                 this.dump(to);
             }
             super.updateBeat();
+        }
+
+        @Override
+        public byte version() {
+            return 1;
+        }
+
+        @Override
+        public void write(Writes write) {
+            super.write(write);
+            write.i(beatCount);
+        }
+
+        @Override
+        public void read(Reads read, byte revision) {
+            super.read(read, revision);
+            if (revision >= 1) {
+                beatCount = Math.max(0, read.i());
+            }
         }
     }
 }

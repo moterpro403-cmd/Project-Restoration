@@ -18,6 +18,9 @@ public class NeoplasmSettings {
     public static final String KEY_ASSAULTS = "neoplasm-coordinated-assaults";
     public static final String KEY_SERPULO_ORES = "neoplasm-mine-serpulo-ores";
     public static final String KEY_DIFFICULTY = "neoplasm-difficulty";
+    public static final String KEY_TACTICAL_OVERLAY = "neoplasm-tactical-overlay";
+    public static final String KEY_COLONY_ALERTS = "neoplasm-colony-alerts";
+    public static final String KEY_ELEMENTAL_COUNTERPLAY = "neoplasm-elemental-counterplay";
 
     /** Heartbeat & spread speed multiplier (0.5x .. 2.0x). */
     public static volatile float infectionSpeed = 1.0f;
@@ -31,6 +34,12 @@ public class NeoplasmSettings {
     public static volatile boolean mineSerpuloOres = true;
     /** 0 = Normal, 1 = Hard, 2 = Nightmare. */
     public static volatile int difficulty = 0;
+    /** Renders live ground/air threat heatmap & assault rally overlay on the map. */
+    public static volatile boolean tacticalOverlay = false;
+    /** Displays non-intrusive HUD toasts on evolution, surges, waves, and adaptations. */
+    public static volatile boolean colonyAlerts = true;
+    /** Enables water/cryofluid caustic reactions and fire/slag tile cauterization. */
+    public static volatile boolean elementalCounterplay = true;
 
     private static boolean initialized = false;
 
@@ -50,6 +59,9 @@ public class NeoplasmSettings {
         coordinatedAssaults = Core.settings.getBool(KEY_ASSAULTS, true);
         mineSerpuloOres = Core.settings.getBool(KEY_SERPULO_ORES, true);
         difficulty = Mathf.clamp(Core.settings.getInt(KEY_DIFFICULTY, 0), 0, 2);
+        tacticalOverlay = Core.settings.getBool(KEY_TACTICAL_OVERLAY, false);
+        colonyAlerts = Core.settings.getBool(KEY_COLONY_ALERTS, true);
+        elementalCounterplay = Core.settings.getBool(KEY_ELEMENTAL_COUNTERPLAY, true);
     }
 
     public static float difficultyAdrenalMult() {
@@ -91,12 +103,24 @@ public class NeoplasmSettings {
                         coordinatedAssaults = val;
                     });
 
+                    t.checkPref(KEY_ELEMENTAL_COUNTERPLAY, true, val -> {
+                        elementalCounterplay = val;
+                    });
+
                     t.checkPref(KEY_SERPULO_ORES, true, val -> {
                         mineSerpuloOres = val;
                         RVars.loadOres();
                         if (Vars.world != null && Vars.world.tiles != null) {
                             PathfinderExtended.refreshWorldTiles();
                         }
+                    });
+
+                    t.checkPref(KEY_TACTICAL_OVERLAY, false, val -> {
+                        tacticalOverlay = val;
+                    });
+
+                    t.checkPref(KEY_COLONY_ALERTS, true, val -> {
+                        colonyAlerts = val;
                     });
                 }
         );

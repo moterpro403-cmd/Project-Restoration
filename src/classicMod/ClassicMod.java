@@ -5,6 +5,7 @@ import classicMod.content.*;
 import classicMod.library.ai.NeoplasmHugAI;
 import classicMod.library.ai.PathfinderExtended;
 import classicMod.library.blocks.neoplasiaBlocks.NeoplasmColonyManager;
+import classicMod.library.blocks.neoplasiaBlocks.NeoplasmOverlay;
 import mindustry.content.UnitTypes;
 import mindustry.game.EventType;
 import mindustry.mod.Mod;
@@ -28,6 +29,7 @@ public class ClassicMod extends Mod {
         RVars.loadOres();
         RVars.init_RVars();
         NeoplasmColonyManager.init();
+        NeoplasmOverlay.init();
 
         RUnitTypes.load();
         new RBlocks().load();

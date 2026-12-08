@@ -1,11 +1,14 @@
 package classicMod.library.blocks.neoplasiaBlocks;
 
+import arc.Core;
 import arc.Events;
+import arc.func.Cons;
 import arc.math.Mathf;
 import arc.math.geom.Point2;
 import arc.math.geom.Vec2;
 import arc.struct.IntFloatMap;
 import arc.struct.IntSeq;
+import arc.util.Log;
 import arc.util.Time;
 import classicMod.content.NeoplasmSettings;
 import classicMod.content.RFx;
@@ -16,32 +19,62 @@ import mindustry.entities.Units;
 import mindustry.game.EventType;
 import mindustry.game.Team;
 import mindustry.gen.Building;
+import mindustry.gen.Call;
 import mindustry.gen.Groups;
 import mindustry.gen.Unit;
+import mindustry.io.SaveFileReader;
+import mindustry.io.SaveVersion;
 import mindustry.type.UnitType;
 import mindustry.world.Tile;
 
+import java.io.*;
 import java.util.Arrays;
 
 /**
  * Central biological nervous system for each Neoplasm team.
  * Tracks colony maturity stages (1-4), split Ground vs. Air global death-avoidance threat grids,
- * adaptive brood counter-picking, coordinated assault waves, adrenal surges, and artery self-healing.
+ * adaptive brood counter-picking, coordinated assault waves, adrenal surges, artery self-healing,
+ * thermal tile cauterization, full save/load persistence, and multiplayer snapshot sync.
  */
 public class NeoplasmColonyManager {
     private static final int CELL_SHIFT = 1; // 2x2 tile threat cells
     private static final int THREAT_RADIUS_CELLS = 5; // 10 tiles = 80px radius (160px killzone diameter)
-    private static final float MAX_THREAT = 14f;
+    public static final float MAX_THREAT = 14f;
+    public static final float CAUTERIZE_DURATION = 60f * 15f; // 15 seconds scorched earth block
     private static final float ADRENAL_DURATION = 60f * 15f; // 15 seconds
     private static final float ASSAULT_DURATION = 60f * 22f; // 22 seconds coordinated wave push
     private static final float HEAL_HINT_TTL = 60f * 20f;    // 20 seconds
     private static final int MAX_HEAL_HINTS = 48;
+    private static final int MAX_CAUTERIZED = 512;
+    private static final int SNAPSHOT_VERSION = 1;
+    private static final String CHUNK_NAME = "neoplasm-colony-state";
+    private static final String NET_PACKET = "neoplasm-sync";
 
     private static boolean initialized = false;
     private static volatile int gridW = 1, gridH = 1;
     /** Direct O(1), thread-safe team-ID indexed lookup (safe for background PathfinderCustom thread). */
     private static final ColonyState[] teamStates = new ColonyState[256];
+    /** Packed tile pos -> expiry Time.time for tiles cauterized by fire/slag (blocks cord regrowth). */
+    private static final IntFloatMap cauterizedTiles = new IntFloatMap();
+    /** Lock-free per-cell cauterization counts for background PathfinderCustom thread. */
+    private static volatile byte[] cauterizedCells = new byte[1];
     private static float lastDecayTime = 0f;
+    private static float lastNetSyncTime = -999f;
+    private static volatile boolean chunkLoadedThisWorld = false;
+
+    public static int getGridW() { return gridW; }
+    public static int getGridH() { return gridH; }
+    public static int getCellShift() { return CELL_SHIFT; }
+    public static IntFloatMap getCauterizedTiles() { return cauterizedTiles; }
+
+    public static void forEachActiveColony(Cons<ColonyState> cons) {
+        for (int i = 0; i < teamStates.length; i++) {
+            ColonyState s = teamStates[i];
+            if (s != null && (s.totalOrgans > 0 || s.hearts > 0)) {
+                cons.get(s);
+            }
+        }
+    }
 
     public static class ColonyState {
         public final Team team;
@@ -66,6 +99,10 @@ public class NeoplasmColonyManager {
         /** Rolling combat losses for adaptive brood counter-picking (air vs. armored ground). */
         public float recentGroundLosses = 0f;
         public float recentAirLosses = 0f;
+
+        /** Alert deduplication state so players get crisp, non-spammy notifications. */
+        public int lastAnnouncedStage = 1;
+        public int lastAnnouncedBias = 0;
 
         /** Forward frontier rally point for coordinated assault waves. */
         public float rallyX = -1f, rallyY = -1f;
@@ -95,6 +132,8 @@ public class NeoplasmColonyManager {
             healHints.clear();
             hearts = drills = crafters = spawners = turrets = cords = totalOrgans = combatUnits = 0;
             stage = 1;
+            lastAnnouncedStage = 1;
+            lastAnnouncedBias = 0;
             adrenalCharge = 0f;
             adrenalTime = 0f;
             assaultTime = 0f;
@@ -216,15 +255,118 @@ public class NeoplasmColonyManager {
             if ((hearts >= 3 && totalOrgans >= 120) || (hearts >= 2 && crafters >= 1 && spawners >= 5)) newStage = 4;
             stage = Math.max(stage, newStage);
             if (hearts == 0) stage = 1;
+
+            if (stage > lastAnnouncedStage && hearts > 0) {
+                lastAnnouncedStage = stage;
+                NeoplasmOverlay.notifyEvent(
+                        team,
+                        bundleText("alert.neoplasm-stage", "Neoplasm Colony evolved to Stage {0}!", stage),
+                        true
+                );
+            }
+
+            int bias = getCounterBias(team);
+            if (bias != 0 && bias != lastAnnouncedBias && hearts > 0) {
+                lastAnnouncedBias = bias;
+                if (bias > 0) {
+                    NeoplasmOverlay.notifyEvent(
+                            team,
+                            bundleText("alert.neoplasm-adapt-air", "Neoplasm adapting: mutating aerial & anti-turret broods!"),
+                            false
+                    );
+                } else {
+                    NeoplasmOverlay.notifyEvent(
+                            team,
+                            bundleText("alert.neoplasm-adapt-siege", "Neoplasm adapting: mutating armored ground siege broods!"),
+                            false
+                    );
+                }
+            }
         }
+    }
+
+    private static String bundleText(String key, String fallback, Object... args) {
+        if (Core.bundle != null && Core.bundle.has(key)) {
+            return args.length == 0 ? Core.bundle.get(key) : Core.bundle.format(key, args);
+        }
+        String out = fallback;
+        for (int i = 0; i < args.length; i++) {
+            out = out.replace("{" + i + "}", String.valueOf(args[i]));
+        }
+        return out;
     }
 
     public static void init() {
         if (initialized) return;
         initialized = true;
 
-        Events.on(EventType.WorldLoadEvent.class, e -> resetWorld());
-        Events.on(EventType.ResetEvent.class, e -> resetWorld());
+        Events.on(EventType.ResetEvent.class, e -> {
+            chunkLoadedThisWorld = false;
+            resetWorld();
+        });
+        Events.on(EventType.WorldLoadBeginEvent.class, e -> {
+            chunkLoadedThisWorld = false;
+            resetWorld();
+        });
+        Events.on(EventType.WorldLoadEvent.class, e -> {
+            if (chunkLoadedThisWorld) {
+                chunkLoadedThisWorld = false;
+                onPostChunkRestore();
+            } else {
+                resetWorld();
+            }
+        });
+        Events.on(EventType.SaveLoadEvent.class, e -> {
+            if (chunkLoadedThisWorld) {
+                chunkLoadedThisWorld = false;
+                onPostChunkRestore();
+            }
+        });
+
+        // Register official Mindustry CustomChunk for seamless Save/Load & Multiplayer join snapshots!
+        SaveVersion.addCustomChunk(CHUNK_NAME, new SaveFileReader.CustomChunk() {
+            @Override
+            public void write(DataOutput stream) throws IOException {
+                writeSnapshot(stream);
+            }
+
+            @Override
+            public void read(DataInput stream) throws IOException {
+                readSnapshot(stream);
+                chunkLoadedThisWorld = true;
+            }
+
+            @Override
+            public boolean shouldWrite() {
+                if (cauterizedTiles.size > 0) return true;
+                for (int i = 0; i < teamStates.length; i++) {
+                    ColonyState s = teamStates[i];
+                    if (s != null && (s.totalOrgans > 0 || s.hearts > 0 || s.stage > 1 || hasAnyThreat(s))) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            @Override
+            public boolean writeNet() {
+                return true;
+            }
+        });
+
+        // Register lightweight live multiplayer sync handler on clients.
+        Events.on(EventType.ClientLoadEvent.class, e -> {
+            if (Vars.netClient != null) {
+                Vars.netClient.addBinaryPacketHandler(NET_PACKET, data -> {
+                    if (data == null || data.length == 0) return;
+                    try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(data))) {
+                        readSnapshot(in);
+                    } catch (Throwable err) {
+                        Log.err("Failed to apply neoplasm-sync packet", err);
+                    }
+                });
+            }
+        });
 
         Events.on(EventType.UnitDestroyEvent.class, e -> {
             Unit u = e.unit;
@@ -261,12 +403,37 @@ public class NeoplasmColonyManager {
         });
     }
 
+    private static void onPostChunkRestore() {
+        for (int i = 0; i < teamStates.length; i++) {
+            ColonyState s = teamStates[i];
+            if (s == null) continue;
+            s.syncFromTeam();
+            if (NeoplasmSettings.globalDeathAvoidance && hasAnyThreat(s) && RVars.pathfinderCustom != null) {
+                RVars.pathfinderCustom.markThreatDirty(s.team);
+            }
+        }
+    }
+
+    private static boolean hasAnyThreat(ColonyState s) {
+        if (s == null) return false;
+        if (s.groundThreat != null) {
+            for (float v : s.groundThreat) if (v > 0.05f) return true;
+        }
+        if (s.airThreat != null) {
+            for (float v : s.airThreat) if (v > 0.05f) return true;
+        }
+        return false;
+    }
+
     public static void resetWorld() {
         int w = Vars.world != null ? Vars.world.width() : 64;
         int h = Vars.world != null ? Vars.world.height() : 64;
         gridW = Math.max(1, (w + 1) >> CELL_SHIFT);
         gridH = Math.max(1, (h + 1) >> CELL_SHIFT);
+        cauterizedTiles.clear();
+        cauterizedCells = new byte[Math.max(1, gridW * gridH)];
         lastDecayTime = Time.time;
+        lastNetSyncTime = -999f;
         for (int i = 0; i < teamStates.length; i++) {
             if (teamStates[i] != null) {
                 teamStates[i].resizeGrid(gridW, gridH);
@@ -279,18 +446,23 @@ public class NeoplasmColonyManager {
         if (team == null || team.id < 0 || team.id >= teamStates.length) return null;
         ColonyState state = teamStates[team.id];
         if (state == null) {
-            if (Vars.world != null) {
-                int expectedW = Math.max(1, (Vars.world.width() + 1) >> CELL_SHIFT);
-                int expectedH = Math.max(1, (Vars.world.height() + 1) >> CELL_SHIFT);
-                if (expectedW != gridW || expectedH != gridH) {
-                    gridW = expectedW;
-                    gridH = expectedH;
-                }
-            }
+            ensureGridDimensions();
             state = new ColonyState(team);
             teamStates[team.id] = state;
         }
         return state;
+    }
+
+    private static void ensureGridDimensions() {
+        if (Vars.world == null) return;
+        int expectedW = Math.max(1, (Vars.world.width() + 1) >> CELL_SHIFT);
+        int expectedH = Math.max(1, (Vars.world.height() + 1) >> CELL_SHIFT);
+        if (expectedW != gridW || expectedH != gridH) {
+            gridW = expectedW;
+            gridH = expectedH;
+            cauterizedCells = new byte[Math.max(1, gridW * gridH)];
+            rebuildCauterizedCells();
+        }
     }
 
     public static boolean isNeoplasmTeam(Team team) {
@@ -310,21 +482,23 @@ public class NeoplasmColonyManager {
             state.lastSyncTime = now;
             state.syncFromTeam();
 
-            if (state.adrenalTime > 0f) {
-                state.adrenalTime = Math.max(0f, state.adrenalTime - dt);
-            } else {
-                // Slow organic adrenal build-up once colony has active economy.
-                float passiveRate = (state.stage >= 2 ? (0.00055f * state.stage) : 0.0002f) * NeoplasmSettings.difficultyAdrenalMult();
-                state.adrenalCharge = Math.min(1f, state.adrenalCharge + dt * passiveRate);
-                if (state.adrenalCharge >= 1f && (state.spawners > 0 || state.drills > 0)) {
-                    triggerAdrenalSurge(team, caller);
+            if (!Vars.net.client()) {
+                if (state.adrenalTime > 0f) {
+                    state.adrenalTime = Math.max(0f, state.adrenalTime - dt);
+                } else {
+                    // Slow organic adrenal build-up once colony has active economy.
+                    float passiveRate = (state.stage >= 2 ? (0.00055f * state.stage) : 0.0002f) * NeoplasmSettings.difficultyAdrenalMult();
+                    state.adrenalCharge = Math.min(1f, state.adrenalCharge + dt * passiveRate);
+                    if (state.adrenalCharge >= 1f && (state.spawners > 0 || state.drills > 0)) {
+                        triggerAdrenalSurge(team, caller);
+                    }
                 }
-            }
 
-            if (state.assaultTime > 0f) {
-                state.assaultTime = Math.max(0f, state.assaultTime - dt);
-            } else if (NeoplasmSettings.coordinatedAssaults && state.combatUnits >= state.rallyThreshold()) {
-                launchAssaultWave(team, caller);
+                if (state.assaultTime > 0f) {
+                    state.assaultTime = Math.max(0f, state.assaultTime - dt);
+                } else if (NeoplasmSettings.coordinatedAssaults && state.combatUnits >= state.rallyThreshold()) {
+                    launchAssaultWave(team, caller);
+                }
             }
 
             // Expire old heal hints lazily.
@@ -344,7 +518,7 @@ public class NeoplasmColonyManager {
             }
         }
 
-        // Decay threat grids & loss counters globally every ~1 second.
+        // Decay threat grids, loss counters, and expired cauterized tiles globally every ~1 second.
         if (now - lastDecayTime >= 60f) {
             lastDecayTime = now;
             for (int t = 0; t < teamStates.length; t++) {
@@ -355,6 +529,25 @@ public class NeoplasmColonyManager {
                 c.recentGroundLosses = c.recentGroundLosses > 0.05f ? c.recentGroundLosses * 0.94f : 0f;
                 c.recentAirLosses = c.recentAirLosses > 0.05f ? c.recentAirLosses * 0.94f : 0f;
             }
+            pruneCauterizedTiles(now);
+        }
+
+        // Periodic multiplayer sync from host to clients (~every 2.5s).
+        if (Vars.net != null && Vars.net.server() && now - lastNetSyncTime >= 150f) {
+            lastNetSyncTime = now;
+            broadcastNetSync();
+        }
+    }
+
+    private static void broadcastNetSync() {
+        try {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream(512);
+            try (DataOutputStream out = new DataOutputStream(baos)) {
+                writeSnapshot(out);
+            }
+            Call.clientBinaryPacketUnreliable(NET_PACKET, baos.toByteArray());
+        } catch (Throwable err) {
+            Log.err("Failed to broadcast neoplasm-sync snapshot", err);
         }
     }
 
@@ -375,6 +568,11 @@ public class NeoplasmColonyManager {
         if (origin != null) {
             RFx.adrenalPulse.at(origin.x, origin.y);
         }
+        NeoplasmOverlay.notifyEvent(
+                team,
+                bundleText("alert.neoplasm-adrenal", "Neoplasm Adrenal Surge detected! Heartbeat & brood aggression spiking!"),
+                true
+        );
     }
 
     public static void launchAssaultWave(Team team, CausticHeart.HeartBuilding origin) {
@@ -384,6 +582,11 @@ public class NeoplasmColonyManager {
         if (origin != null) {
             RFx.sporeHatch.at(origin.x, origin.y, mindustry.graphics.Pal.neoplasm1);
         }
+        NeoplasmOverlay.notifyEvent(
+                team,
+                bundleText("alert.neoplasm-assault", "Neoplasm coordinated assault wave advancing ({0} hostiles)!", Math.max(state.combatUnits, state.rallyThreshold())),
+                false
+        );
     }
 
     public static void chargeAdrenal(Team team, float amount) {
@@ -519,16 +722,127 @@ public class NeoplasmColonyManager {
 
     /**
      * Thread-safe O(1) extra flowfield cost fed directly into PathfinderCustom.updateFrontier()
-     * so the entire swarm & cord network globally routes around fortified killzones from across the map!
+     * so the entire swarm & cord network globally routes around fortified killzones & scorched firebreaks!
      */
     public static int getGlobalFlowPenalty(int teamId, int tileX, int tileY, boolean isCord) {
-        if (!NeoplasmSettings.globalDeathAvoidance) return 0;
-        if (teamId < 0 || teamId >= teamStates.length) return 0;
-        ColonyState state = teamStates[teamId];
-        if (state == null || state.totalOrgans <= 0) return 0;
-        float t = sampleGrid(state.groundThreat, tileX, tileY);
-        if (t <= 0.15f) return 0;
-        return Math.min(140, Math.round(t * (isCord ? 8f : 14f)));
+        int penalty = 0;
+
+        if (isCord && NeoplasmSettings.elementalCounterplay) {
+            byte[] cells = cauterizedCells;
+            int w = gridW, h = gridH;
+            int cx = tileX >> CELL_SHIFT;
+            int cy = tileY >> CELL_SHIFT;
+            if (cells != null && cx >= 0 && cy >= 0 && cx < w && cy < h) {
+                int idx = cx + cy * w;
+                if (idx >= 0 && idx < cells.length && cells[idx] > 0) {
+                    penalty += 28;
+                }
+            }
+        }
+
+        if (NeoplasmSettings.globalDeathAvoidance && teamId >= 0 && teamId < teamStates.length) {
+            ColonyState state = teamStates[teamId];
+            if (state != null && state.totalOrgans > 0) {
+                float t = sampleGrid(state.groundThreat, tileX, tileY);
+                if (t > 0.15f) {
+                    penalty += Math.min(140, Math.round(t * (isCord ? 8f : 14f)));
+                }
+            }
+        }
+        return penalty;
+    }
+
+    /** Marks a single tile as thermally cauterized (blocks cord regrowth until duration expires). */
+    public static void cauterizeTile(int tileX, int tileY, float durationTicks) {
+        if (!NeoplasmSettings.elementalCounterplay || durationTicks <= 0f) return;
+        if (Vars.world != null && (tileX < 0 || tileY < 0 || tileX >= Vars.world.width() || tileY >= Vars.world.height())) {
+            return;
+        }
+        ensureGridDimensions();
+        if (cauterizedTiles.size >= MAX_CAUTERIZED) {
+            pruneCauterizedTiles(Time.time);
+            if (cauterizedTiles.size >= MAX_CAUTERIZED) return;
+        }
+        int packed = Point2.pack(tileX, tileY);
+        float expiry = Time.time + durationTicks;
+        float existing = cauterizedTiles.get(packed, 0f);
+        if (expiry > existing) {
+            cauterizedTiles.put(packed, expiry);
+            int cx = tileX >> CELL_SHIFT;
+            int cy = tileY >> CELL_SHIFT;
+            byte[] cells = cauterizedCells;
+            if (cells != null && cx >= 0 && cy >= 0 && cx < gridW && cy < gridH) {
+                int idx = cx + cy * gridW;
+                if (idx >= 0 && idx < cells.length && cells[idx] < 120) {
+                    cells[idx]++;
+                }
+            }
+        }
+    }
+
+    public static void cauterizeRadius(int centerX, int centerY, int radius, float durationTicks) {
+        if (!NeoplasmSettings.elementalCounterplay) return;
+        for (int dy = -radius; dy <= radius; dy++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                cauterizeTile(centerX + dx, centerY + dy, durationTicks);
+            }
+        }
+    }
+
+    public static boolean isCauterized(Tile tile) {
+        if (tile == null) return false;
+        return isCauterized(tile.x, tile.y);
+    }
+
+    public static boolean isCauterized(int tileX, int tileY) {
+        if (!NeoplasmSettings.elementalCounterplay || cauterizedTiles.size == 0) return false;
+        float exp = cauterizedTiles.get(Point2.pack(tileX, tileY), 0f);
+        return exp > Time.time;
+    }
+
+    private static void pruneCauterizedTiles(float now) {
+        if (cauterizedTiles.size == 0) return;
+        IntSeq expired = null;
+        var keys = cauterizedTiles.keys();
+        while (keys.hasNext) {
+            int k = keys.next();
+            if (cauterizedTiles.get(k, 0f) <= now) {
+                if (expired == null) expired = new IntSeq();
+                expired.add(k);
+            }
+        }
+        if (expired != null) {
+            for (int i = 0; i < expired.size; i++) {
+                cauterizedTiles.remove(expired.get(i), 0f);
+            }
+            rebuildCauterizedCells();
+        }
+    }
+
+    private static void rebuildCauterizedCells() {
+        byte[] cells = cauterizedCells;
+        int w = gridW, h = gridH;
+        if (cells == null || cells.length != Math.max(1, w * h)) {
+            cells = new byte[Math.max(1, w * h)];
+            cauterizedCells = cells;
+        } else {
+            Arrays.fill(cells, (byte) 0);
+        }
+        if (cauterizedTiles.size == 0) return;
+        float now = Time.time;
+        var entries = cauterizedTiles.entries();
+        while (entries.hasNext) {
+            var e = entries.next();
+            if (e.value <= now) continue;
+            int cx = Point2.x(e.key) >> CELL_SHIFT;
+            int cy = Point2.y(e.key) >> CELL_SHIFT;
+            if (cx >= 0 && cy >= 0 && cx < w && cy < h) {
+                int idx = cx + cy * w;
+                if (idx >= 0 && idx < cells.length && cells[idx] < 120) {
+                    cells[idx]++;
+                }
+            }
+        }
     }
 
     public static void recordHealHint(Team team, Tile tile) {
@@ -552,6 +866,170 @@ public class NeoplasmColonyManager {
         if (team == null || tile == null || team.id < 0 || team.id >= teamStates.length) return;
         ColonyState state = teamStates[team.id];
         if (state != null) state.healHints.remove(Point2.pack(tile.x, tile.y), 0f);
+    }
+
+    /** Writes full colony intelligence (threat grids, stage, adrenal, assault, heal hints, cauterized tiles). */
+    public static void writeSnapshot(DataOutput out) throws IOException {
+        float now = Time.time;
+        out.writeInt(SNAPSHOT_VERSION);
+        out.writeInt(gridW);
+        out.writeInt(gridH);
+
+        int activeTeams = 0;
+        for (int i = 0; i < teamStates.length; i++) {
+            ColonyState s = teamStates[i];
+            if (s != null && (s.totalOrgans > 0 || s.hearts > 0 || s.stage > 1 || hasAnyThreat(s))) {
+                activeTeams++;
+            }
+        }
+        out.writeInt(activeTeams);
+
+        for (int i = 0; i < teamStates.length; i++) {
+            ColonyState s = teamStates[i];
+            if (s == null || (s.totalOrgans <= 0 && s.hearts <= 0 && s.stage <= 1 && !hasAnyThreat(s))) continue;
+
+            out.writeByte(s.team.id);
+            out.writeByte(s.stage);
+            out.writeFloat(s.adrenalCharge);
+            out.writeFloat(s.adrenalTime);
+            out.writeFloat(s.assaultTime);
+            out.writeFloat(s.recentGroundLosses);
+            out.writeFloat(s.recentAirLosses);
+            out.writeFloat(s.rallyX);
+            out.writeFloat(s.rallyY);
+            out.writeByte(s.lastAnnouncedStage);
+            out.writeByte(s.lastAnnouncedBias);
+
+            writeSparseGrid(out, s.groundThreat);
+            writeSparseGrid(out, s.airThreat);
+
+            int hintCount = 0;
+            var hk = s.healHints.entries();
+            while (hk.hasNext) {
+                if (hk.next().value > now) hintCount++;
+            }
+            out.writeInt(hintCount);
+            if (hintCount > 0) {
+                var he = s.healHints.entries();
+                while (he.hasNext) {
+                    var entry = he.next();
+                    float rem = entry.value - now;
+                    if (rem > 0f) {
+                        out.writeInt(entry.key);
+                        out.writeFloat(rem);
+                    }
+                }
+            }
+        }
+
+        // Write active cauterized tiles as relative remaining ticks.
+        int cautCount = 0;
+        var ck = cauterizedTiles.entries();
+        while (ck.hasNext) {
+            if (ck.next().value > now) cautCount++;
+        }
+        out.writeInt(cautCount);
+        if (cautCount > 0) {
+            var ce = cauterizedTiles.entries();
+            while (ce.hasNext) {
+                var entry = ce.next();
+                float rem = entry.value - now;
+                if (rem > 0f) {
+                    out.writeInt(entry.key);
+                    out.writeFloat(rem);
+                }
+            }
+        }
+    }
+
+    private static void writeSparseGrid(DataOutput out, float[] grid) throws IOException {
+        if (grid == null) {
+            out.writeInt(0);
+            return;
+        }
+        int count = 0;
+        for (int i = 0; i < grid.length; i++) {
+            if (grid[i] > 0.05f) count++;
+        }
+        out.writeInt(count);
+        for (int i = 0; i < grid.length; i++) {
+            if (grid[i] > 0.05f) {
+                out.writeInt(i);
+                out.writeFloat(grid[i]);
+            }
+        }
+    }
+
+    /** Restores colony intelligence from a SaveVersion CustomChunk or multiplayer sync packet. */
+    public static void readSnapshot(DataInput in) throws IOException {
+        int version = in.readInt();
+        if (version != SNAPSHOT_VERSION) return;
+
+        int savedW = Math.max(1, in.readInt());
+        int savedH = Math.max(1, in.readInt());
+        gridW = savedW;
+        gridH = savedH;
+        int gridSize = Math.max(1, gridW * gridH);
+        float now = Time.time;
+
+        for (int i = 0; i < teamStates.length; i++) {
+            teamStates[i] = null;
+        }
+        cauterizedTiles.clear();
+
+        int activeTeams = Math.max(0, Math.min(256, in.readInt()));
+        for (int t = 0; t < activeTeams; t++) {
+            int teamId = in.readByte() & 0xFF;
+            Team team = Team.get(teamId);
+            ColonyState s = new ColonyState(team);
+            s.stage = Mathf.clamp(in.readByte(), 1, 4);
+            s.adrenalCharge = Mathf.clamp(in.readFloat());
+            s.adrenalTime = Math.max(0f, in.readFloat());
+            s.assaultTime = Math.max(0f, in.readFloat());
+            s.recentGroundLosses = Math.max(0f, in.readFloat());
+            s.recentAirLosses = Math.max(0f, in.readFloat());
+            s.rallyX = in.readFloat();
+            s.rallyY = in.readFloat();
+            s.lastAnnouncedStage = Mathf.clamp(in.readByte(), 1, 4);
+            s.lastAnnouncedBias = Mathf.clamp(in.readByte(), -1, 1);
+
+            s.groundThreat = new float[gridSize];
+            s.airThreat = new float[gridSize];
+            readSparseGrid(in, s.groundThreat);
+            readSparseGrid(in, s.airThreat);
+
+            int hintCount = Math.max(0, Math.min(MAX_HEAL_HINTS * 2, in.readInt()));
+            for (int h = 0; h < hintCount; h++) {
+                int packed = in.readInt();
+                float rem = in.readFloat();
+                if (rem > 0f) {
+                    s.healHints.put(packed, now + rem);
+                }
+            }
+            teamStates[teamId] = s;
+        }
+
+        int cautCount = Math.max(0, Math.min(MAX_CAUTERIZED * 2, in.readInt()));
+        for (int c = 0; c < cautCount; c++) {
+            int packed = in.readInt();
+            float rem = in.readFloat();
+            if (rem > 0f) {
+                cauterizedTiles.put(packed, now + rem);
+            }
+        }
+        rebuildCauterizedCells();
+        lastDecayTime = now;
+    }
+
+    private static void readSparseGrid(DataInput in, float[] grid) throws IOException {
+        int count = Math.max(0, in.readInt());
+        for (int i = 0; i < count; i++) {
+            int idx = in.readInt();
+            float val = in.readFloat();
+            if (idx >= 0 && idx < grid.length && val > 0f) {
+                grid[idx] = Math.min(MAX_THREAT, val);
+            }
+        }
     }
 
     /** Dynamic organic population budget scaling smoothly with colony infrastructure and user settings. */

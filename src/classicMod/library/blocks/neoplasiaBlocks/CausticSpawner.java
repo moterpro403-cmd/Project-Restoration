@@ -4,6 +4,7 @@ import arc.Core;
 import arc.graphics.Color;
 import arc.graphics.g2d.*;
 import arc.math.Mathf;
+import arc.util.io.*;
 import mindustry.Vars;
 import mindustry.content.Items;
 import mindustry.entities.*;
@@ -202,7 +203,8 @@ public class CausticSpawner extends NeoplasmBlock {
             updateEfficiency();
             if (efficiency > 0f) {
                 float surgeMult = NeoplasmColonyManager.isAdrenalActive(team) ? 1.45f : 1f;
-                progress += delta() * efficiency * Math.max(0.35f, speedScl) * surgeMult;
+                float slowMult = isElementallySlowed() ? 0.5f : 1f;
+                progress += delta() * efficiency * Math.max(0.35f, speedScl) * surgeMult * slowMult;
                 speedScl = Mathf.lerpDelta(speedScl, 1f, 0.08f);
             } else {
                 speedScl = Mathf.lerpDelta(speedScl, 0f, 0.05f);
@@ -342,8 +344,29 @@ public class CausticSpawner extends NeoplasmBlock {
 
         private void placeBridgeStep(Tile step) {
             if (step != null && step.build == null && !CantReplace(step.block())
-                    && passable(step, true) && !wouldForm2x2Cord(step)) {
+                    && passable(step, true) && !NeoplasmColonyManager.isCauterized(step) && !wouldForm2x2Cord(step)) {
                 step.setBlock(pipe, team);
+            }
+        }
+
+        @Override
+        public byte version() {
+            return 1;
+        }
+
+        @Override
+        public void write(Writes write) {
+            super.write(write);
+            write.f(progress);
+            write.f(speedScl);
+        }
+
+        @Override
+        public void read(Reads read, byte revision) {
+            super.read(read, revision);
+            if (revision >= 1) {
+                progress = Math.max(0f, read.f());
+                speedScl = Mathf.clamp(read.f());
             }
         }
     }

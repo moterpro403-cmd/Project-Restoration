@@ -12,10 +12,14 @@ import classicMod.content.*;
 import classicMod.library.ai.PathfinderCustom;
 import mindustry.Vars;
 import mindustry.content.*;
+import mindustry.entities.Fires;
 import mindustry.entities.Puddles;
 import mindustry.entities.Units;
+import mindustry.entities.bullet.LiquidBulletType;
 import mindustry.game.EventType;
 import mindustry.gen.Building;
+import mindustry.gen.Bullet;
+import mindustry.gen.Puddle;
 import mindustry.type.Item;
 import mindustry.type.Liquid;
 import mindustry.world.*;
@@ -142,6 +146,14 @@ public class NeoplasmBlock extends Block {
         int lastWaveId = 0, pendingWaveId = 0;
         float sinceLastBeat = 999f;
         boolean pendingAfterBeat = false;
+        /** Remaining ticks of water/cryofluid caustic slowdown. */
+        public float elementalSlowTimer = 0f;
+        /** Last Time.time this organ took fire/slag thermal damage (triggers tile cauterization on death). */
+        public float lastThermalHitTime = -999f;
+
+        public boolean isElementallySlowed() {
+            return elementalSlowTimer > 0f;
+        }
 
         /** Override in consumers (CausticSpawner / CausticCrafter) to advertise wanted item tier bits. */
         public int getLocalDemandMask() {
@@ -200,9 +212,10 @@ public class NeoplasmBlock extends Block {
             float ys = (yscl > 0) ? yscl + ((beat - 1f) * offsetSclBeat) : yscl - ((beat - 1f) * offsetSclBeat);
             Draw.scl(xs, ys);
             Color pulse = activeBeatColor();
-            float starveTint = !source && previousBeat > 240f ? Mathf.clamp((previousBeat - 240f) / 360f) : 0f;
+            float starveTint = !source && previousBeat > 220f ? Mathf.clamp((previousBeat - 220f) / 360f) : 0f;
             Tmp.c1.set(Color.white).lerp(pulse, Mathf.clamp(beat - 1f));
-            if (starveTint > 0f) Tmp.c1.lerp(Color.darkGray, starveTint * 0.55f);
+            if (elementalSlowTimer > 0f) Tmp.c1.lerp(Liquids.water.color, 0.35f);
+            if (starveTint > 0f) Tmp.c1.lerp(Color.darkGray, starveTint * 0.62f);
             Draw.color(Tmp.c1);
         }
 
@@ -533,9 +546,80 @@ public class NeoplasmBlock extends Block {
             return !source && previousBeat >= 600f;
         }
 
+        @Override
+        public boolean collision(Bullet bullet) {
+            if (bullet != null && bullet.type != null && NeoplasmSettings.elementalCounterplay) {
+                var bt = bullet.type;
+                Liquid liq = bt instanceof LiquidBulletType lbt ? lbt.liquid : bt.puddleLiquid;
+                boolean isWater = liq == Liquids.water || liq == Liquids.cryofluid
+                        || bt.status == StatusEffects.wet || bt.status == StatusEffects.freezing;
+                boolean isThermal = bt.makeFire
+                        || liq == Liquids.slag
+                        || bt.status == StatusEffects.burning
+                        || bt.status == StatusEffects.melting;
+
+                if (isThermal) {
+                    lastThermalHitTime = Time.time;
+                    if (bullet.damage > 0f) {
+                        damage(bullet.damage * 0.25f);
+                    }
+                }
+                if (isWater) {
+                    elementalSlowTimer = Math.max(elementalSlowTimer, 180f);
+                    float extra = Math.max(4f, bullet.damage * 0.35f);
+                    damage(extra);
+                    if (Mathf.chance(0.4f)) {
+                        RFx.waterCausticReact.at(x + Mathf.range(4f), y + Mathf.range(4f));
+                    }
+                }
+            }
+            return super.collision(bullet);
+        }
+
+        private void processEnvironmentalCounterplay() {
+            if (!NeoplasmSettings.elementalCounterplay || tile == null || Vars.net.client()) return;
+
+            Puddle puddle = Puddles.get(tile);
+            if (puddle != null && puddle.liquid != null && puddle.amount > 1.5f) {
+                if (puddle.liquid == Liquids.water || puddle.liquid == Liquids.cryofluid) {
+                    elementalSlowTimer = Math.max(elementalSlowTimer, 120f);
+                    float reactDmg = puddle.liquid == Liquids.cryofluid ? 8f : 6f;
+                    puddle.amount = Math.max(0f, puddle.amount - 2.5f);
+                    if (Mathf.chance(0.35f)) {
+                        RFx.waterCausticReact.at(x, y);
+                    }
+                    damage(reactDmg);
+                    if (!isValid() || tile == null || tile.build != this) return;
+                } else if (puddle.liquid == Liquids.slag) {
+                    lastThermalHitTime = Time.time;
+                    damage(12f);
+                    if (!isValid() || tile == null || tile.build != this) return;
+                }
+            }
+
+            if (Fires.has(tile.x, tile.y)) {
+                lastThermalHitTime = Time.time;
+                damage(10f);
+            }
+        }
+
         public void death() {
+            Tile deadTile = this.tile;
+            boolean thermalKill = NeoplasmSettings.elementalCounterplay
+                    && deadTile != null
+                    && !Vars.net.client()
+                    && (Time.time - lastThermalHitTime < 180f
+                        || Fires.has(deadTile.x, deadTile.y)
+                        || Puddles.hasLiquid(deadTile, Liquids.slag));
+
             Fx.neoplasiaSmoke.at(this.x + Mathf.random(1), this.y + Mathf.random(1));
-            if (this.tile != null) Events.fire(new EventType.BlockDestroyEvent(this.tile));
+            if (deadTile != null) Events.fire(new EventType.BlockDestroyEvent(deadTile));
+
+            if (thermalKill) {
+                int cautRadius = block.size >= 3 ? 1 : 0;
+                NeoplasmColonyManager.cauterizeRadius(deadTile.x, deadTile.y, cautRadius, NeoplasmColonyManager.CAUTERIZE_DURATION);
+                RFx.thermalCauterize.at(this.x, this.y);
+            }
 
             if (this.block.hasLiquids && Vars.state.rules.damageExplosions) {
                 this.liquids.each((liquid, amountx) -> {
@@ -556,8 +640,8 @@ public class NeoplasmBlock extends Block {
 
             destroySound.at(this);
 
-            if (this.tile != null && this.tile != Vars.emptyTile) {
-                this.tile.remove();
+            if (deadTile != null && deadTile != Vars.emptyTile) {
+                deadTile.remove();
             }
 
             this.remove();
@@ -618,9 +702,17 @@ public class NeoplasmBlock extends Block {
             timer += dt;
             previousBeat += dt;
             sinceLastBeat += dt;
+            if (elementalSlowTimer > 0f) {
+                elementalSlowTimer = Math.max(0f, elementalSlowTimer - dt);
+            }
             if (timer >= 8f) {
                 timer = 0f;
                 takeBlood();
+                processEnvironmentalCounterplay();
+                if (!isValid() || tile == null || tile.build != this) return;
+                if (!source && grown && previousBeat > 220f && Mathf.chance(0.28f)) {
+                    RFx.veinNecrosis.at(x, y);
+                }
             }
 
             if (grown) {
@@ -635,6 +727,7 @@ public class NeoplasmBlock extends Block {
                 if (ready && !source) {
                     beatTimer += dt;
                     float hopDelay = Mathf.clamp(2f / NeoplasmSettings.infectionSpeed, 1f, 4f);
+                    if (elementalSlowTimer > 0f) hopDelay *= 1.8f;
                     if (beatTimer >= hopDelay) {
                         if (priority > 0) priority -= 1;
                         beatTimer = 0f;

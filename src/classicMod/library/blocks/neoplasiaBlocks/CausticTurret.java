@@ -2,6 +2,7 @@ package classicMod.library.blocks.neoplasiaBlocks;
 
 import arc.graphics.g2d.Draw;
 import arc.math.Mathf;
+import arc.util.io.*;
 import classicMod.content.*;
 import mindustry.content.Fx;
 import mindustry.entities.Units;
@@ -28,6 +29,7 @@ public class CausticTurret extends NeoplasmBlock {
         int beatCount = 0;
         int combatBeats = 0;
         boolean shoot = false;
+        float targetScanTimer = 12f;
 
         Healthc target;
 
@@ -38,15 +40,33 @@ public class CausticTurret extends NeoplasmBlock {
             Draw.reset();
         }
 
+        private void scanForTarget() {
+            if (preferTurrets) {
+                Building enemyTurret = Units.findEnemyTile(team, x, y, range, b -> b.isValid() && b instanceof Turret.TurretBuild);
+                if (enemyTurret != null) {
+                    target = enemyTurret;
+                    return;
+                }
+            }
+            Healthc enemyUnit = Units.closestEnemy(team, x, y, range, u -> u.type.killable && u.type.hittable);
+            target = enemyUnit != null
+                    ? enemyUnit
+                    : Units.findEnemyTile(team, x, y, range, Building::isValid);
+        }
+
         @Override
         public void updateBeat() {
             growCord(pipe);
             beatCount++;
+            if (target == null || !target.isValid() || !within(target, range + 8f)) {
+                scanForTarget();
+            }
             shoot = target != null && target.isValid() && bulletType != null;
 
             int effectivePerBeat = NeoplasmColonyManager.isAdrenalActive(team)
                     ? Math.max(1, perBeat - 1)
                     : Math.max(1, perBeat);
+            if (isElementallySlowed()) effectivePerBeat++;
 
             if (shoot && beatCount >= effectivePerBeat) {
                 beatCount = 0;
@@ -85,24 +105,38 @@ public class CausticTurret extends NeoplasmBlock {
 
         @Override
         public void update() {
-            if (preferTurrets) {
-                Building enemyTurret = Units.findEnemyTile(team, x, y, range, b -> b.isValid() && b instanceof Turret.TurretBuild);
-                if (enemyTurret != null) {
-                    target = enemyTurret;
-                } else {
-                    Healthc enemyUnit = Units.closestEnemy(team, x, y, range, u -> u.type.killable && u.type.hittable);
-                    target = enemyUnit != null
-                            ? enemyUnit
-                            : Units.findEnemyTile(team, x, y, range, Building::isValid);
-                }
-            } else {
-                Healthc enemyUnit = Units.closestEnemy(team, x, y, range, u -> u.type.killable && u.type.hittable);
-                target = enemyUnit != null
-                        ? enemyUnit
-                        : Units.findEnemyTile(team, x, y, range, Building::isValid);
+            targetScanTimer += delta();
+            boolean invalidTarget = target != null && (!target.isValid() || !within(target, range + 8f));
+            if (invalidTarget) target = null;
+
+            // Throttled 5Hz target scanning cuts quadtree searches by ~12x on mobile during large sieges.
+            if (targetScanTimer >= 12f) {
+                targetScanTimer = 0f;
+                scanForTarget();
             }
 
             super.update();
+        }
+
+        @Override
+        public byte version() {
+            return 1;
+        }
+
+        @Override
+        public void write(Writes write) {
+            super.write(write);
+            write.i(beatCount);
+            write.i(combatBeats);
+        }
+
+        @Override
+        public void read(Reads read, byte revision) {
+            super.read(read, revision);
+            if (revision >= 1) {
+                beatCount = Math.max(0, read.i());
+                combatBeats = Math.max(0, read.i());
+            }
         }
     }
 }

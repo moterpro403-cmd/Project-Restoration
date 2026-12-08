@@ -174,6 +174,7 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
         private boolean canGrowInto(Tile target, boolean allowHealMerge) {
             if (target == null || target == this.tile) return false;
             if (!passable(target, true) || CantReplace(target.block())) return false;
+            if (NeoplasmColonyManager.isCauterized(target)) return false;
             if (wouldForm2x2Cord(target)) return false;
 
             int adjCords = countAdjacentOwnCords(target);
@@ -655,7 +656,8 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                     Queue.remove(i);
                     continue;
                 }
-                if (target.build == null && !CantReplace(target.block()) && passable(target, true) && !wouldForm2x2Cord(target)) {
+                if (target.build == null && !CantReplace(target.block()) && passable(target, true)
+                        && !NeoplasmColonyManager.isCauterized(target) && !wouldForm2x2Cord(target)) {
                     target.setBlock(cordPlacement, team, 0);
                     Queue.remove(i);
                 } else if (target.build instanceof CordBuild) {
@@ -727,9 +729,10 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
             TextureRegion textureRegion = sliced(baseRegion, slice);
 
             Color pulse = activeBeatColor();
-            float starveTint = previousBeat > 240f ? Mathf.clamp((previousBeat - 240f) / 360f) : 0f;
+            float starveTint = previousBeat > 220f ? Mathf.clamp((previousBeat - 220f) / 360f) : 0f;
             Tmp.c1.set(Color.white).lerp(pulse, Mathf.clamp(beat - 1f));
-            if (starveTint > 0f) Tmp.c1.lerp(Color.darkGray, starveTint * 0.55f);
+            if (elementalSlowTimer > 0f) Tmp.c1.lerp(mindustry.content.Liquids.water.color, 0.35f);
+            if (starveTint > 0f) Tmp.c1.lerp(Color.darkGray, starveTint * 0.62f);
             float color = Tmp.c1.toFloatBits();
 
             float xs = (xscl > 0) ? xscl + (beat - 1f) : xscl - (beat - 1f);
