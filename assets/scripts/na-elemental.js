@@ -199,8 +199,8 @@ function processBioOrgans(snap, waterFuel) {
         var pud = getPuddleSafe(tile);
         var pLiq = (pud && pud.amount > 1.0) ? pud.liquid : null;
         var fLiq = (tile.floor && tile.floor()) ? tile.floor().liquidDrop : null;
-        if (pLiq == null && fLiq == null) continue;
         var onFire = hasFireAt(tile);
+        if (pLiq == null && fLiq == null && !onFire) continue;
 
         // 1. Cyanogen / Slag / Fire Sterilization Counter (Thermal Evolution resistant!)
         if (isLiq(pLiq, elCache.cyanogen)) {

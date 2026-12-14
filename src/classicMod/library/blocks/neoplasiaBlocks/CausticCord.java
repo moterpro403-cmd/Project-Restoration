@@ -399,7 +399,7 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
             if (next != null) {
                 int rot = this.tile.relativeTo(next);
                 if (rot < 0) rot = outwardDirection(this.tile, next);
-                next.setBlock(RBlocks.cord, team);
+                setTileSynced(next, RBlocks.cord, team);
                 if (next.build instanceof CordBuild cordBuild) {
                     cordBuild.task = branching
                             ? chosenTask
@@ -826,7 +826,7 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                 }
                 if (target.build == null && !CantReplace(target.block()) && passable(target, true)
                         && !NeoplasmColonyManager.isCauterized(target) && !wouldForm2x2Cord(target)) {
-                    target.setBlock(cordPlacement, team, 0);
+                    setTileSynced(target, cordPlacement, team, 0);
                     Queue.remove(i);
                 } else if (target.build instanceof CordBuild) {
                     Queue.remove(i);

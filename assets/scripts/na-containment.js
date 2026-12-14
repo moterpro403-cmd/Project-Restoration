@@ -410,13 +410,15 @@ function tickBulkheadCounterburn(snap) {
                 if (dx >= off && dx < off + sz && dy >= off && dy < off + sz) continue;
                 var nt = Vars.world.tile(tx + dx, ty + dy);
                 if (!nt || !isBuildValid(nt.build)) continue;
-                if (nt.build.team === w.team) continue;
-                var bid = String(nt.build.id);
+                var nb = nt.build;
+                if (nb.team === w.team) continue;
+                var bid = String(nb.id);
                 if (hitIds[bid]) continue;
-                if (colonyMod.isNeoplasmOrgan(nt.build.block)) {
+                if (colonyMod.isNeoplasmOrgan(nb.block)) {
                     hitIds[bid] = true;
-                    nt.build.damage(burnDmg);
-                    evoMod.recordPressure(nt.build.team, "containment", 0.55);
+                    var nbTeam = nb.team;
+                    nb.damage(burnDmg);
+                    evoMod.recordPressure(nbTeam, "containment", 0.55);
                 }
             }
         }

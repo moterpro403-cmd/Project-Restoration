@@ -495,7 +495,7 @@ function placeBioPumpSafe(team, cx, cy) {
     try {
         var ptile = Vars.world.tile(cx, cy);
         if (!ptile) return false;
-        ptile.setBlock(refs.bioPumpBlock, team);
+        colonyMod.setTileNet(ptile, refs.bioPumpBlock, team, 0);
         if (ptile.build && typeof ptile.build.onProximityUpdate === "function") {
             ptile.build.onProximityUpdate();
         }
@@ -810,8 +810,7 @@ function advanceActiveHighway(colony) {
 
         try {
             var tile = Vars.world.tile(step.x, step.y);
-            if (tile) {
-                tile.setBlock(refs.cordBlock, team);
+            if (tile && colonyMod.setTileNet(tile, refs.cordBlock, team)) {
                 grown++;
             }
         } catch (e) {
@@ -826,8 +825,7 @@ function advanceActiveHighway(colony) {
             if (canPlaceOrganFootprint(2, team, ds.x, ds.y, true, true)) {
                 try {
                     var dtile = Vars.world.tile(ds.x, ds.y);
-                    if (dtile) {
-                        dtile.setBlock(refs.drillBlock, team);
+                    if (dtile && colonyMod.setTileNet(dtile, refs.drillBlock, team)) {
                         var pFx = colonyMod.getHatchEffect();
                         if (pFx) {
                             pFx.at(ds.x * Vars.tilesize, ds.y * Vars.tilesize);
@@ -844,7 +842,7 @@ function advanceActiveHighway(colony) {
                 isTileWalkableForCord(plan.shorePt.x, plan.shorePt.y, team)) {
                 try {
                     var st = Vars.world.tile(plan.shorePt.x, plan.shorePt.y);
-                    if (st) st.setBlock(refs.cordBlock, team);
+                    if (st) colonyMod.setTileNet(st, refs.cordBlock, team);
                 } catch (eSh) {}
             }
             placeBioPumpSafe(team, plan.pumpSpot.x, plan.pumpSpot.y);
@@ -940,8 +938,7 @@ function pruneRedundantCordCarpets(colony) {
         if (isSafeToPruneCord(c.x, c.y, team)) {
             try {
                 var tile = Vars.world.tile(c.x, c.y);
-                if (tile && tile.build === c.build) {
-                    tile.remove();
+                if (tile && tile.build === c.build && colonyMod.removeTileNet(tile)) {
                     pruned++;
                 }
             } catch (eRem) {
@@ -1051,7 +1048,7 @@ function placeOrganSafe(block, team, spot) {
     try {
         var tile = Vars.world.tile(spot.x, spot.y);
         if (!tile) return false;
-        tile.setBlock(block, team);
+        if (!colonyMod.setTileNet(tile, block, team)) return false;
         var pFx = colonyMod.getHatchEffect();
         if (pFx) {
             pFx.at(spot.x * Vars.tilesize, spot.y * Vars.tilesize);
@@ -1417,7 +1414,7 @@ function tryFortifyChokepoint(colony) {
             if (isOwnOrganAt(backX + DIRS4[dd].dx, backY + DIRS4[dd].dy, team)) {
                 try {
                     var bt = Vars.world.tile(backX, backY);
-                    if (bt) bt.setBlock(refs.cordBlock, team);
+                    if (bt) colonyMod.setTileNet(bt, refs.cordBlock, team);
                 } catch (eBack) {}
                 break;
             }

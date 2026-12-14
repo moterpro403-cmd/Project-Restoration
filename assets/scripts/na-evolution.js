@@ -956,11 +956,15 @@ function applyPhysicalMutations(snap) {
                 if (!bh || bh.dead || bh.team === col.team || !bh.tile) continue;
                 var bx = bh.tile.x;
                 var by = bh.tile.y;
+                var sz = (bh.block && bh.block.size) ? bh.block.size : 2;
+                var off = -Math.floor((sz - 1) / 2);
+                var minC = off - 1;
+                var maxC = off + sz;
                 var touched = false;
-                for (var ddx = -1; ddx <= 2 && !touched; ddx++) {
-                    for (var ddy = -1; ddy <= 2; ddy++) {
-                        if (ddx >= 0 && ddx <= 1 && ddy >= 0 && ddy <= 1) continue;
-                        if ((ddx === -1 || ddx === 2) && (ddy === -1 || ddy === 2)) continue;
+                for (var ddx = minC; ddx <= maxC && !touched; ddx++) {
+                    for (var ddy = minC; ddy <= maxC; ddy++) {
+                        if (ddx >= off && ddx < off + sz && ddy >= off && ddy < off + sz) continue;
+                        if ((ddx === minC || ddx === maxC) && (ddy === minC || ddy === maxC)) continue;
                         var nt = Vars.world.tile(bx + ddx, by + ddy);
                         if (nt && nt.build && !nt.build.dead && nt.build.team === col.team && colonyMod.isNeoplasmOrgan(nt.build.block)) {
                             touched = true;

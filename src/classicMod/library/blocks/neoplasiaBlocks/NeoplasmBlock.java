@@ -98,6 +98,17 @@ public class NeoplasmBlock extends Block {
         return t != null && t.build instanceof CausticCord.CordBuild;
     }
 
+    /** Places a block on {@code tile} synced across multiplayer clients when running on host/server. */
+    public static void setTileSynced(Tile tile, Block block, mindustry.game.Team team, int rotation) {
+        if (tile == null || block == null || team == null || Vars.net.client()) return;
+        tile.setNet(block, team, rotation);
+    }
+
+    /** Places a block on {@code tile} with default rotation 0, synced across multiplayer clients. */
+    public static void setTileSynced(Tile tile, Block block, mindustry.game.Team team) {
+        setTileSynced(tile, block, team, 0);
+    }
+
     /** Computes cardinal direction (0..3) pointing outward from {@code from} toward {@code to}. */
     public static int outwardDirection(Tile from, Tile to) {
         if (from == null || to == null) return 0;
@@ -307,7 +318,7 @@ public class NeoplasmBlock extends Block {
                                 && !(other.block() instanceof StaticWall) && !other.solid()) {
                             steam += other.floor().attributes.get(Attribute.steam);
                             if (other.floor().attributes.get(Attribute.steam) >= 1) {
-                                if (other.build == null) other.setBlock(cordPlacement, team, rotation);
+                                if (other.build == null) setTileSynced(other, cordPlacement, team, rotation);
                             }
                         }
                     }
@@ -316,7 +327,7 @@ public class NeoplasmBlock extends Block {
             if (steam >= 9f) {
                 Tile replacement = Vars.world.tile(this.tile.x, this.tile.y);
                 if (replacement != null) {
-                    replacement.setBlock(replacmentBlock, team, rotation);
+                    setTileSynced(replacement, replacmentBlock, team, rotation);
                     RFx.adrenalPulse.at(replacement.worldx(), replacement.worldy());
                 }
             }
@@ -346,7 +357,7 @@ public class NeoplasmBlock extends Block {
         public boolean ReplaceTo(Block toBlock) {
             if (toBlock == null || this.tile == null) return false;
             if (canFitBlockAt(this.tile, toBlock)) {
-                this.tile.setBlock(toBlock, team, rotation);
+                setTileSynced(this.tile, toBlock, team, rotation);
                 return this.tile.block() == toBlock;
             }
             return false;
@@ -363,7 +374,7 @@ public class NeoplasmBlock extends Block {
                 for (Point2 p : Geometry.d8) {
                     Tile candidate = Vars.world.tile(this.tile.x + p.x * r, this.tile.y + p.y * r);
                     if (candidate != null && canFitBlockAt(candidate, toBlock)) {
-                        candidate.setBlock(toBlock, team, rotation);
+                        setTileSynced(candidate, toBlock, team, rotation);
                         if (candidate.block() == toBlock) return true;
                     }
                 }
@@ -441,7 +452,7 @@ public class NeoplasmBlock extends Block {
             }
 
             if (bestAnchor != null && bestScore > 0) {
-                bestAnchor.setBlock(drill, team, 0);
+                setTileSynced(bestAnchor, drill, team, 0);
                 return bestAnchor.block() == drill;
             }
             return false;
@@ -467,7 +478,7 @@ public class NeoplasmBlock extends Block {
                         }
                         if (adjCords > 0) continue;
 
-                        target.setBlock(block, team);
+                        setTileSynced(target, block, team);
                         if (target.build instanceof CausticCord.CordBuild cordBuild) {
                             int dir = outwardDirection(this.tile, target);
                             cordBuild.facingRot = dir;
@@ -560,10 +571,12 @@ public class NeoplasmBlock extends Block {
             if (bullet != null && bullet.type != null && NeoplasmSettings.elementalCounterplay) {
                 var bt = bullet.type;
                 Liquid liq = bt instanceof LiquidBulletType lbt ? lbt.liquid : bt.puddleLiquid;
-                boolean isWater = liq == Liquids.water || liq == Liquids.cryofluid
-                        || bt.status == StatusEffects.wet || bt.status == StatusEffects.freezing;
+                boolean waterFuels = arc.Core.settings == null || arc.Core.settings.getBool("neoplasm-apex-water-fuel", true);
+                boolean isCryoOrWater = liq == Liquids.cryofluid || liq == Liquids.nitrogen
+                        || bt.status == StatusEffects.freezing
+                        || (!waterFuels && (liq == Liquids.water || bt.status == StatusEffects.wet));
                 boolean isThermal = bt.makeFire
-                        || liq == Liquids.slag
+                        || liq == Liquids.slag || liq == Liquids.cyanogen
                         || bt.status == StatusEffects.burning
                         || bt.status == StatusEffects.melting;
 
@@ -574,7 +587,7 @@ public class NeoplasmBlock extends Block {
                         damage(bullet.damage * 0.25f);
                     }
                 }
-                if (isWater) {
+                if (isCryoOrWater) {
                     elementalSlowTimer = Math.max(elementalSlowTimer, 180f);
                     NeoplasmColonyManager.recordWaterHit(team, 1.4f);
                     float extra = Math.max(4f, bullet.damage * 0.35f);
@@ -589,10 +602,13 @@ public class NeoplasmBlock extends Block {
 
         private void processEnvironmentalCounterplay() {
             if (!NeoplasmSettings.elementalCounterplay || tile == null || Vars.net.client()) return;
+            boolean waterFuels = arc.Core.settings == null || arc.Core.settings.getBool("neoplasm-apex-water-fuel", true);
 
             Puddle puddle = Puddles.get(tile);
             if (puddle != null && puddle.liquid != null && puddle.amount > 1.5f) {
-                if (puddle.liquid == Liquids.water || puddle.liquid == Liquids.cryofluid) {
+                boolean isCryoOrWaterPuddle = puddle.liquid == Liquids.cryofluid
+                        || (!waterFuels && puddle.liquid == Liquids.water);
+                if (isCryoOrWaterPuddle) {
                     elementalSlowTimer = Math.max(elementalSlowTimer, 120f);
                     NeoplasmColonyManager.recordWaterHit(team, 0.7f);
                     float reactDmg = puddle.liquid == Liquids.cryofluid ? 8f : 6f;
@@ -618,6 +634,9 @@ public class NeoplasmBlock extends Block {
         }
 
         public void death() {
+            if (this.dead) return;
+            this.dead = true;
+
             Tile deadTile = this.tile;
             boolean thermalKill = NeoplasmSettings.elementalCounterplay
                     && deadTile != null
@@ -655,7 +674,11 @@ public class NeoplasmBlock extends Block {
             destroySound.at(this);
 
             if (deadTile != null && deadTile != Vars.emptyTile) {
-                deadTile.remove();
+                if (!Vars.net.client()) {
+                    deadTile.removeNet();
+                } else {
+                    deadTile.remove();
+                }
             }
 
             this.remove();
@@ -665,7 +688,6 @@ public class NeoplasmBlock extends Block {
         @Override
         public void killed() {
             death();
-            super.killed();
         }
 
         public float moveFromLiquid(Building from, Liquid liquid) {

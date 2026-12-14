@@ -866,9 +866,9 @@ function placeBuildingSafe(block, team, tx, ty, rot) {
     if (!tile) return null;
     try {
         if (typeof rot === "number") {
-            tile.setBlock(block, team, rot & 3);
+            colonyMod.setTileNet(tile, block, team, rot & 3);
         } else {
-            tile.setBlock(block, team);
+            colonyMod.setTileNet(tile, block, team, 0);
         }
         if (tile.build && typeof tile.build.onProximityUpdate === "function") {
             tile.build.onProximityUpdate();

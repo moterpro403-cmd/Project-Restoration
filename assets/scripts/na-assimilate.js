@@ -335,7 +335,8 @@ function executeTakeoverNow(tile, entry, neoTeam, hpFrac, oldRot) {
     try {
         var wx = tile.worldx();
         var wy = tile.worldy();
-        tile.setBlock(entry.infBlock, neoTeam);
+        var initRot = (typeof oldRot === "number") ? (Math.floor(oldRot) & 3) : 0;
+        colonyMod.setTileNet(tile, entry.infBlock, neoTeam, initRot);
 
         var nb = tile.build;
         if (nb) {
@@ -393,6 +394,8 @@ function canPlaceCleanlyAt(cx, cy, size) {
 
 function applyDropInfestationShock(wx, wy, neoTeam, amount) {
     if (!config.assimilateEnabled() || !neoTeam) return;
+    var secProfD = campaignMod.isCampaignPacingActive() ? campaignMod.getSectorProfile() : null;
+    if (secProfD && secProfD.allowAssimilate === false) return;
     var snap = colonyMod.getSnapshot();
     if (!snap) return;
 
@@ -619,6 +622,7 @@ function trySpawnFromCapturedBay(b, unitType, cap) {
 
 function updateInfestedSustenanceAndIndustry(snap, dtSec) {
     ensureSpawnUnitRefs();
+    ensureLiqRefs();
     var refs = colonyMod.refs;
 
     // 1. Infested Turret cord-linked regeneration / cut-off decay
@@ -704,7 +708,7 @@ function updateInfestedSustenanceAndIndustry(snap, dtSec) {
                     if (!ct || ct.solid() || ct.build != null) continue;
                     var fl = ct.floor ? ct.floor() : null;
                     if (fl && ((fl.isDeep && fl.isDeep()) || (typeof fl.damageTaken === "number" && fl.damageTaken > 0))) continue;
-                    try { ct.setBlock(refs.cordBlock, ib.team); } catch (eC) {}
+                    try { colonyMod.setTileNet(ct, refs.cordBlock, ib.team, 0); } catch (eC) {}
                     break;
                 }
             }
@@ -882,7 +886,8 @@ function updateAssimilate() {
     var snap = colonyMod.getSnapshot();
     if (!snap) return;
 
-    if (config.assimilateEnabled()) {
+    var secProfU = campaignMod.isCampaignPacingActive() ? campaignMod.getSectorProfile() : null;
+    if (config.assimilateEnabled() && (!secProfU || secProfU.allowAssimilate !== false)) {
         tickAccum += dtSec;
         if (tickAccum >= 0.65) {
             var stepDt = tickAccum;

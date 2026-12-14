@@ -437,7 +437,7 @@ function executeCordHealJob(job) {
     var centerT = Vars.world.tile(cx, cy);
     if (centerT && !centerT.solid() && centerT.build == null) {
         try {
-            centerT.setBlock(cordBlk, team);
+            colonyMod.setTileNet(centerT, cordBlk, team, 0);
         } catch (eHub) {}
     }
 
@@ -456,7 +456,7 @@ function executeCordHealJob(job) {
             var stepT = Vars.world.tile(tx, ty);
             if (stepT && !stepT.solid() && stepT.build == null) {
                 try {
-                    stepT.setBlock(cordBlk, team);
+                    colonyMod.setTileNet(stepT, cordBlk, team, 0);
                 } catch (eStep) {}
             }
         }
@@ -519,7 +519,7 @@ function hatchApexPod(b, spec, col) {
     if (selfDestruct) {
         healJob = captureSelfDestructAnchors(b);
         try {
-            if (b.tile) b.tile.remove();
+            if (b.tile) colonyMod.removeTileNet(b.tile);
         } catch (eRem) {}
     }
 

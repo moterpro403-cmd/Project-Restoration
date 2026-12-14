@@ -49,7 +49,7 @@ function placePodAtSpot(podBlock, team, spot) {
     try {
         var tile = Vars.world.tile(spot.x, spot.y);
         if (!tile) return null;
-        tile.setBlock(podBlock, team);
+        colonyMod.setTileNet(tile, podBlock, team, 0);
         var pFx = colonyMod.getHatchEffect();
         if (pFx) {
             pFx.at(spot.x * Vars.tilesize, spot.y * Vars.tilesize);
