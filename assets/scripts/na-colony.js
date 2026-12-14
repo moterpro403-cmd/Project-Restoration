@@ -132,6 +132,8 @@ var refs = {
     sterileStatus: null,
     frenzyStatus: null,
     shockedStatus: null,
+    creepSurgeStatus: null,
+    creepMireStatus: null,
     tierItems: null,
     oxideItem: null,
     graphiteItem: null,
@@ -287,6 +289,8 @@ function ensureRefs() {
     if (!refs.sterileStatus) refs.sterileStatus = safeStatus("restored-mind-thermal-sterilized");
     if (!refs.frenzyStatus) refs.frenzyStatus = safeStatus("restored-mind-adrenal-frenzy");
     if (!refs.shockedStatus) refs.shockedStatus = safeStatus("restored-mind-bio-shocked");
+    if (!refs.creepSurgeStatus) refs.creepSurgeStatus = safeStatus("restored-mind-creep-surge");
+    if (!refs.creepMireStatus) refs.creepMireStatus = safeStatus("restored-mind-creep-mire");
 
     if (!refs.tierItems) {
         var t0 = [];
@@ -1707,6 +1711,41 @@ function isTeamUnderGlobalBioCap(team, col) {
     return getTeamBioUnitCount(team) < cap;
 }
 
+function setTileNet(tile, block, team, rot) {
+    if (!tile || !block || !team) return false;
+    if (Vars.net && Vars.net.client()) return false;
+    var r = (typeof rot === "number") ? (rot & 3) : 0;
+    try {
+        if (typeof tile.setNet === "function") {
+            tile.setNet(block, team, r);
+            return true;
+        }
+    } catch (eNet) {}
+    try {
+        tile.setBlock(block, team, r);
+        return true;
+    } catch (eBlk) {
+        return false;
+    }
+}
+
+function removeTileNet(tile) {
+    if (!tile) return false;
+    if (Vars.net && Vars.net.client()) return false;
+    try {
+        if (typeof tile.removeNet === "function") {
+            tile.removeNet();
+            return true;
+        }
+    } catch (eNet) {}
+    try {
+        tile.remove();
+        return true;
+    } catch (eRem) {
+        return false;
+    }
+}
+
 module.exports = {
     loadClassicClass: loadClassicClass,
     chargeAdrenal: chargeAdrenal,
@@ -1739,6 +1778,8 @@ module.exports = {
     getTeamGlobalBioCap: getTeamGlobalBioCap,
     isTeamUnderGlobalBioCap: isTeamUnderGlobalBioCap,
     registerSpawnedBioUnit: registerSpawnedBioUnit,
+    setTileNet: setTileNet,
+    removeTileNet: removeTileNet,
     forceRefresh: forceRefresh,
     resetWorld: resetWorld
 };

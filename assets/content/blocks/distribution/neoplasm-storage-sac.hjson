@@ -1,4 +1,5 @@
 type: StorageBlock
+update: true
 envDisabled: 0
 size: 2
 health: 460

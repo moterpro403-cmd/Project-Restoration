@@ -1125,10 +1125,19 @@ function updateCampaign(snap, metaMod) {
             if (!victoryDebriefSent) {
                 victoryDebriefSent = true;
                 // Unlock next tier immediately on victory so player sees their new campaign blueprints!
-                if (activeProfile.id === "canyon")  unlockContentList(TIER2_BLOCKS, safeBlock);
+                if (activeProfile.id === "canyon") {
+                    unlockContentList(TIER2_BLOCKS, safeBlock);
+                    unlockContentList(["restored-mind-sterilizer-drone"], function(nm) { try { return Vars.content.unit(nm); } catch (e) { return null; } });
+                }
+                if (activeProfile.id === "atolls") {
+                    unlockContentList(TIER3B_THERMAL_BLOCKS, safeBlock);
+                    unlockContentList(["restored-mind-cleanser-tank"], function(nm) { try { return Vars.content.unit(nm); } catch (e) { return null; } });
+                }
                 if (activeProfile.id === "subzero") unlockContentList(TIER3A_CRYO_BLOCKS, safeBlock);
-                if (activeProfile.id === "caldera") unlockContentList(TIER3B_THERMAL_BLOCKS, safeBlock);
-                if (activeProfile.id === "rift" || activeProfile.id === "trench") unlockContentList(TIER4_ENDGAME_BLOCKS, safeBlock);
+                if (activeProfile.id === "caldera" || activeProfile.id === "rift" || activeProfile.id === "trench") {
+                    unlockContentList(TIER4_ENDGAME_BLOCKS, safeBlock);
+                    unlockContentList(["restored-mind-ashgate-purifier", "restored-mind-aegis-sovereign"], function(nm) { try { return Vars.content.unit(nm); } catch (e) { return null; } });
+                }
                 rebuildBuildHudSafely();
                 showCampaignBanner(activeProfile.victory || "[#92dd7e]All Cardius Hearts purged — Neoplasm Hive Core collapsing![]");
             }

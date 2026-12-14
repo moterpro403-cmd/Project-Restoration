@@ -269,7 +269,7 @@ public class CausticSpawner extends NeoplasmBlock {
                         }
                     }
 
-                    center.setBlock(pipe, team);
+                    setTileSynced(center, pipe, team);
                     int minX = center.x - (size - 1) / 2;
                     int minY = center.y - (size - 1) / 2;
                     int maxX = minX + size - 1;
@@ -359,7 +359,7 @@ public class CausticSpawner extends NeoplasmBlock {
         private void placeBridgeStep(Tile step) {
             if (step != null && step.build == null && !CantReplace(step.block())
                     && passable(step, true) && !NeoplasmColonyManager.isCauterized(step) && !wouldForm2x2Cord(step)) {
-                step.setBlock(pipe, team);
+                setTileSynced(step, pipe, team);
             }
         }
 

@@ -817,6 +817,8 @@ function cleanseUnit(u, amount) {
 function applyDropUnitShock(wx, wy, neoTeam, baseShock) {
     if (Vars.net && Vars.net.client()) return;
     if (!config.assimilateEnabled() || !neoTeam) return;
+    var secProfU = campaignMod.isCampaignPacingActive() ? campaignMod.getSectorProfile() : null;
+    if (secProfU && secProfU.allowAssimilate === false) return;
     var snap = colonyMod.getSnapshot();
     if (!snap || !snap.erekirUnits) return;
 
@@ -926,7 +928,8 @@ function updateUnitInfect() {
     var snap = colonyMod.getSnapshot();
     if (!snap) return;
 
-    if (config.assimilateEnabled()) {
+    var secProfLive = campaignMod.isCampaignPacingActive() ? campaignMod.getSectorProfile() : null;
+    if (config.assimilateEnabled() && (!secProfLive || secProfLive.allowAssimilate !== false)) {
         infectAccum += dtSec;
         if (infectAccum >= 0.40) {
             var stepDt = infectAccum;

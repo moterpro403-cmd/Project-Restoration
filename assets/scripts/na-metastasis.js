@@ -22,6 +22,7 @@ var prevHeartsByTeam = {};
 var heartLossesByTeam = {};
 var metastasisCyclesByTeam = {};
 var activeMetaByTeam = {}; // tid -> { team, active, startedAt, expireAt, vesicles: [], node, nodeX, nodeY, progress, durationSec, stage }
+var backupVesicles = [];   // [{ team, ev, expireAt }] tracked multi-heart trauma backup vent runners
 var lastHeartPosByTeam = {}; // tid -> { x, y, stage }
 var alertRings = [];
 var tmpVec = null;
@@ -98,11 +99,11 @@ function seedCardiusHeartAt(cx, cy, team, hpFrac) {
             for (var dx = -1; dx <= 1; dx++) {
                 var nt = Vars.world.tile(cx + dx, cy + dy);
                 if (nt && nt.build && !nt.build.dead && nt.build.team === team) {
-                    if (nt.build.tile) nt.build.tile.remove();
+                    if (nt.build.tile) colonyMod.removeTileNet(nt.build.tile);
                 }
             }
         }
-        center.setBlock(refs.heartBlock, team);
+        colonyMod.setTileNet(center, refs.heartBlock, team, 0);
         if (center.build && !center.build.dead) {
             center.build.health = Math.max(250, center.build.maxHealth * (hpFrac || 0.60));
         }
@@ -115,7 +116,7 @@ function seedCardiusHeartAt(cx, cy, team, hpFrac) {
                 var rfl = rt.floor();
                 if (!rfl || (rfl.isDeep && rfl.isDeep()) || (typeof rfl.damageTaken === "number" && rfl.damageTaken > 0)) continue;
                 if (colonyMod.isTileCauterized(rt.x, rt.y)) continue;
-                try { rt.setBlock(refs.cordBlock, team); } catch (eC) {}
+                try { colonyMod.setTileNet(rt, refs.cordBlock, team, 0); } catch (eC) {}
             }
         }
         var wx = cx * Vars.tilesize;
@@ -368,7 +369,10 @@ function handleSingleHeartLossAdaptation(team, hx, hy, remainingHearts, col) {
         if (allowBackup) {
             var backupVent = findBestEscapeVent(hx, hy, team);
             if (backupVent) {
-                spawnEscapeVesicle(team, hx, hy, backupVent, 0);
+                var bv = spawnEscapeVesicle(team, hx, hy, backupVent, 0);
+                if (bv && backupVesicles.length < 6) {
+                    backupVesicles.push({ team: team, ev: bv, expireAt: Time.time + 45.0 * 60.0 });
+                }
             }
         }
         showMetaAlert("[#fbc0ff]Colony Trauma Adaptation![] Surviving Hearts tightened their garrison (" + remainingHearts + " Heart(s) remain).");
@@ -495,6 +499,49 @@ function updateMetastasis() {
     var snap = colonyMod.getSnapshot();
     var now = Time.time;
 
+    // 0. Per-frame steering & vent-seeding for multi-heart trauma backup Escape Vesicles
+    if (backupVesicles.length > 0) {
+        var aliveBackup = [];
+        for (var bi = 0; bi < backupVesicles.length; bi++) {
+            var bEntry = backupVesicles[bi];
+            if (!bEntry || !bEntry.ev || !bEntry.team) continue;
+            var bev = bEntry.ev;
+            if (!bev.unit || bev.unit.dead || (typeof bev.unit.isValid === "function" && !bev.unit.isValid())) continue;
+            if (now >= bEntry.expireAt) continue;
+
+            var bTid = String(bEntry.team.id);
+            var colB = (snap && snap.teams) ? snap.teams[bTid] : null;
+            var capBlocked = false;
+            if (campaignMod.isCampaignPacingActive()) {
+                var profB = campaignMod.getSectorProfile();
+                var curHeartsB = colB ? (colB.hearts | 0) : 0;
+                if (profB && typeof profB.maxHeartsCap === "number" && curHeartsB >= profB.maxHeartsCap) {
+                    capBlocked = true;
+                }
+            }
+
+            var bd2 = ((bev.wx - bev.unit.x) * (bev.wx - bev.unit.x)) + ((bev.wy - bev.unit.y) * (bev.wy - bev.unit.y));
+            if (bd2 <= 26 * 26) {
+                var bVentOpen = (droppodsMod.classifyVentState(bev.vx, bev.vy, bEntry.team) === "open");
+                if (!capBlocked && bVentOpen && seedCardiusHeartAt(bev.vx, bev.vy, bEntry.team, 0.55)) {
+                    try { bev.unit.kill(); } catch (eBK) {}
+                    showMetaAlert("[#ff6b88]BACKUP HEART SEEDED![] A trauma-spawned Escape Vesicle established a new Cardius Heart at (" + bev.vx + ", " + bev.vy + ")!");
+                    continue;
+                } else if (!capBlocked) {
+                    var nbv = findBestEscapeVent(bev.unit.x, bev.unit.y, bEntry.team);
+                    if (nbv) {
+                        bev.vx = nbv.vx; bev.vy = nbv.vy; bev.wx = nbv.wx; bev.wy = nbv.wy;
+                    }
+                } else {
+                    continue;
+                }
+            }
+            steerVesicleToVent(bev);
+            aliveBackup.push(bEntry);
+        }
+        backupVesicles = aliveBackup;
+    }
+
     // 1. Per-frame Escape Vesicle steering + Metamorphosis progression
     for (var tid in activeMetaByTeam) {
         if (!Object.prototype.hasOwnProperty.call(activeMetaByTeam, tid)) continue;
@@ -560,7 +607,7 @@ function updateMetastasis() {
                     var ntx = st.node.tile.x;
                     var nty = st.node.tile.y;
                     if (isHeartFootprintClear(ntx, nty, st.team)) {
-                        try { if (st.node.tile) st.node.tile.remove(); } catch (eRmN) {}
+                        try { if (st.node.tile) colonyMod.removeTileNet(st.node.tile); } catch (eRmN) {}
                         if (seedCardiusHeartAt(ntx, nty, st.team, 0.62)) {
                             showMetaAlert("[#ff6b88]CARDIUS METAMORPHOSIS COMPLETE![] A decentralized organ evolved into a new Cardius Heart at (" + ntx + ", " + nty + ")!");
                             delete activeMetaByTeam[tid];
@@ -625,7 +672,7 @@ function updateMetastasis() {
 
 function drawMetastasisEffects() {
     if (!Vars.state || !Vars.state.isPlaying()) return;
-    var hasActive = (alertRings.length > 0);
+    var hasActive = (alertRings.length > 0 || backupVesicles.length > 0);
     if (!hasActive) {
         for (var k in activeMetaByTeam) {
             if (Object.prototype.hasOwnProperty.call(activeMetaByTeam, k) && activeMetaByTeam[k].active) {
@@ -652,6 +699,22 @@ function drawMetastasisEffects() {
             Draw.alpha(r.alpha * 0.85);
             Lines.stroke(3.0 * r.alpha + 0.6);
             Lines.circle(r.x, r.y, r.radius);
+        }
+
+        for (var bi = 0; bi < backupVesicles.length; bi++) {
+            var bEntry = backupVesicles[bi];
+            var bev = bEntry ? bEntry.ev : null;
+            if (!bev || !bev.unit || bev.unit.dead) continue;
+            if (Math.abs(bev.unit.x - camX) > halfW && Math.abs(bev.wx - camX) > halfW) continue;
+            if (Math.abs(bev.unit.y - camY) > halfH && Math.abs(bev.wy - camY) > halfH) continue;
+            var bvp = 10 + ((Time.time * 0.65) % 10);
+            Draw.color(Pal.neoplasm1);
+            Draw.alpha(0.85);
+            Lines.stroke(1.8);
+            Lines.poly(bev.unit.x, bev.unit.y, 4, bvp, 45);
+            Draw.alpha(0.28);
+            Lines.stroke(1.0);
+            Lines.line(bev.unit.x, bev.unit.y, bev.wx, bev.wy);
         }
 
         for (var tid in activeMetaByTeam) {
@@ -734,6 +797,10 @@ function getHeartLossCount(team) {
     return heartLossesByTeam[String(team.id)] || 0;
 }
 
+function getBackupVesicleCount() {
+    return backupVesicles.length;
+}
+
 function resetWorld() {
     updateAccum = 0;
     prevHeartsByTeam = {};
@@ -742,6 +809,7 @@ function resetWorld() {
     activeMetaByTeam = {};
     lastHeartPosByTeam = {};
     alertRings = [];
+    backupVesicles = [];
 }
 
 module.exports = {
@@ -752,5 +820,6 @@ module.exports = {
     getMetastasisState: getMetastasisState,
     getPrimaryMetastasisSummary: getPrimaryMetastasisSummary,
     getHeartLossCount: getHeartLossCount,
+    getBackupVesicleCount: getBackupVesicleCount,
     resetWorld: resetWorld
 };

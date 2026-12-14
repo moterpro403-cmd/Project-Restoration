@@ -85,7 +85,8 @@ function boostNearbySpawners(fermBuild, comp) {
                 var bn = String(sb.block.name || "");
                 var maxBoost = (bn.indexOf("mite-pod") >= 0 || bn.indexOf("viper-pod") >= 0 ||
                     bn.indexOf("matriarch-pod") >= 0 || bn.indexOf("leviathan-pod") >= 0 ||
-                    bn.indexOf("infector-pod") >= 0)
+                    bn.indexOf("infector-pod") >= 0 || bn.indexOf("ram-pod") >= 0 ||
+                    bn.indexOf("wasp-pod") >= 0 || bn.indexOf("colossus-pod") >= 0)
                     ? (sTime * 0.92) : sTime;
                 if (sb.progress < maxBoost) {
                     sb.progress = Math.min(maxBoost, sb.progress + 58);

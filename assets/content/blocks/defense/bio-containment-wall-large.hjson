@@ -1,4 +1,5 @@
 type: Wall
+update: true
 envDisabled: 0
 size: 3
 health: 6800

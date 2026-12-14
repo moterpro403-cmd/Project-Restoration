@@ -348,7 +348,7 @@ function trySeedHeartAtVent(vx, vy, team) {
     if (!centerTile) return null;
 
     try {
-        centerTile.setBlock(heartBlk, team);
+        colonyMod.setTileNet(centerTile, heartBlk, team, 0);
         var hb = centerTile.build;
         if (hb) {
             var maxHp = heartBlk.health || hb.maxHealth || 1400;
@@ -373,7 +373,7 @@ function trySeedHeartAtVent(vx, vy, team) {
                     var ct = Vars.world.tile(cx, cy);
                     if (!ct) continue;
                     try {
-                        ct.setBlock(cordBlk, team);
+                        colonyMod.setTileNet(ct, cordBlk, team, 0);
                         placed++;
                     } catch (eC) {}
                 }
@@ -538,7 +538,7 @@ function trySpreadCordFromHusk(cx, cy, team, maxPlace) {
         var t = Vars.world.tile(tx, ty);
         if (!t) continue;
         try {
-            t.setBlock(cordBlk, team);
+            colonyMod.setTileNet(t, cordBlk, team, 0);
             placed++;
         } catch (eC) {}
     }
@@ -563,7 +563,7 @@ function tryPlaceDropHusk(wx, wy, team) {
         var tile = Vars.world.tile(cx, cy);
         if (!tile) continue;
         try {
-            tile.setBlock(huskBlk, team);
+            colonyMod.setTileNet(tile, huskBlk, team, 0);
             if (tile.build) {
                 if (typeof tile.build.onProximityUpdate === "function") {
                     tile.build.onProximityUpdate();
