@@ -1,0 +1,109 @@
+parent: erekir
+solarSystem: sun
+radius: 0.72
+sectorSize: 2
+orbitRadius: 6.2
+orbitTime: 1800
+rotateTime: 300
+orbitOffset: 35
+accessible: true
+visible: true
+alwaysUnlocked: true
+drawOrbit: true
+bloom: false
+updateLighting: false
+atmosphereColor: "77252b"
+atmosphereRadIn: 0.02
+atmosphereRadOut: 0.28
+iconColor: "cd6240"
+startSector: 12
+generator: ErekirPlanetGenerator
+defaultCore: core-bastion
+defaultEnv: 17
+clearSectorOnLose: true
+allowLaunchToNumbered: false
+allowSectorInvasion: false
+allowLaunchSchematics: false
+allowLaunchLoadout: true
+allowCampaignRules: true
+autoAssignPlanet: true
+enemyBuildSpeedMultiplier: 0.4
+unlockedOnLand: [
+  core-bastion
+]
+mesh: [
+  {
+    type: NoiseMesh
+    seed: 42
+    divisions: 5
+    radius: 0.72
+    octaves: 4
+    persistence: 0.62
+    scale: 1.15
+    mag: 0.48
+    color1: "3a2828"
+    color2: "6e362c"
+    coct: 3
+    cper: 0.55
+    cscl: 1.2
+    cthresh: 0.9
+  }
+  {
+    type: NoiseMesh
+    seed: 109
+    divisions: 5
+    radius: 0.728
+    octaves: 4
+    persistence: 0.58
+    scale: 1.55
+    mag: 0.52
+    color1: "77252b"
+    color2: "cd6240"
+    coct: 3
+    cper: 0.60
+    cscl: 1.4
+    cthresh: 1.1
+  }
+  {
+    type: NoiseMesh
+    seed: 277
+    divisions: 5
+    radius: 0.724
+    octaves: 3
+    persistence: 0.52
+    scale: 2.10
+    mag: 0.45
+    color1: "5d2e85"
+    color2: "c370c9"
+    coct: 2
+    cper: 0.50
+    cscl: 1.6
+    cthresh: 1.25
+  }
+]
+cloudMesh: [
+  {
+    type: HexSkyMesh
+    seed: 19
+    speed: 0.75
+    radius: 0.08
+    divisions: 5
+    color: "cd624044"
+    octaves: 3
+    persistence: 0.55
+    scl: 1.0
+    thresh: 0.46
+  }
+  {
+    type: HexSkyMesh
+    seed: 83
+    speed: -0.45
+    radius: 0.13
+    divisions: 5
+    color: "c370c93a"
+    octaves: 3
+    persistence: 0.52
+    scl: 1.25
+    thresh: 0.50
+  }
+]

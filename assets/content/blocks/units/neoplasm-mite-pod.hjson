@@ -1,0 +1,22 @@
+type: classicMod.library.blocks.neoplasiaBlocks.CausticSpawner
+envDisabled: 0
+size: 2
+health: 220
+armor: 1
+selfDestruct: false
+sclOffset: 0.14
+spawnCount: 1
+spawnTime: 540
+spawn: blight-mite
+spawnEffect: neoplasiaSmoke
+spawnColor: "8ead44"
+category: units
+requirements: [
+  beryllium/35
+  graphite/15
+]
+consumes: {
+  items: [
+    beryllium/2
+  ]
+}

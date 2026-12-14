@@ -1,0 +1,58 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: tank
+omniMovement: false
+faceTarget: false
+health: 2200
+armor: 8
+speed: 0.76
+rotateSpeed: 3.0
+hitSize: 15
+outlineColor: "33181f"
+healColor: "fbc0ff"
+immunities: [
+  bio-rot
+  corroded
+  creep-mire
+]
+abilities: [
+  {
+    type: LiquidExplodeAbility
+    liquid: neoplasm
+    amount: 55
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 4.5
+    y: 6
+    mirror: true
+    reload: 32
+    recoil: 1.8
+    shootSound: shoot
+    bullet: {
+      type: BasicBulletType
+      damage: 46
+      splashDamage: 26
+      splashDamageRadius: 22
+      speed: 6.0
+      lifetime: 32
+      width: 9
+      height: 14
+      pierce: true
+      pierceCap: 2
+      frontColor: "fbc0ff"
+      backColor: "9f3836"
+      status: bio-rot
+      statusDuration: 280
+      puddleLiquid: neoplasm
+      puddles: 2
+      puddleRange: 10
+      puddleAmount: 16
+    }
+  }
+]

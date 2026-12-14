@@ -218,9 +218,7 @@ public class CausticSpawner extends NeoplasmBlock {
             if (efficiency > 0f) {
                 float surgeMult = NeoplasmColonyManager.isAdrenalActive(team) ? 1.45f : 1f;
                 float slowMult = isElementallySlowed() ? 0.5f : 1f;
-                float mutMult = NeoplasmColonyManager.hasMutation(team, 2, NeoplasmColonyManager.MUT_SPORE_BURST) ? 0.91f : 1f;
-                float shockMult = NeoplasmColonyManager.isVascularShocked(team) ? 0.55f : 1f;
-                progress += delta() * efficiency * Math.max(0.35f, speedScl) * surgeMult * slowMult * mutMult * shockMult;
+                progress += delta() * efficiency * Math.max(0.35f, speedScl) * surgeMult * slowMult;
                 speedScl = Mathf.lerpDelta(speedScl, 1f, 0.08f);
             } else {
                 speedScl = Mathf.lerpDelta(speedScl, 0f, 0.05f);

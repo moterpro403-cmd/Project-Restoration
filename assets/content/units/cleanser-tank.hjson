@@ -1,0 +1,85 @@
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: tank
+health: 1950
+armor: 10
+speed: 0.95
+rotateSpeed: 3.4
+hitSize: 18
+outlineColor: "2b2d36"
+healColor: "7be3ff"
+faceTarget: false
+omniMovement: false
+alwaysUnlocked: true
+immunities: [
+  bio-rot
+  creep-mire
+  burning
+]
+weapons: [
+  {
+    name: "restored-mind-cleanser-tank-cannon"
+    x: 0
+    y: 0
+    shootX: -3.5
+    shootY: 11.0
+    mirror: false
+    top: true
+    rotate: true
+    rotateSpeed: 4.8
+    reload: 34
+    recoil: 2.4
+    shootSound: shootLaser
+    bullet: {
+      type: BasicBulletType
+      damage: 74
+      splashDamage: 52
+      splashDamageRadius: 30
+      speed: 7.0
+      lifetime: 32
+      width: 11
+      height: 17
+      pierce: true
+      pierceCap: 2
+      buildingDamageMultiplier: 1.35
+      frontColor: "fff2b8"
+      backColor: "e8662a"
+      trailColor: "ffad42"
+      trailWidth: 2.5
+      trailLength: 7
+      status: thermal-sterilized
+      statusDuration: 360
+      puddleLiquid: slag
+      puddles: 3
+      puddleRange: 10
+      puddleAmount: 14
+    }
+  }
+  {
+    name: ""
+    x: 0
+    y: 0
+    shootX: 3.5
+    shootY: 11.0
+    mirror: false
+    rotate: true
+    rotateSpeed: 4.8
+    reload: 18
+    shootSound: shoot
+    bullet: {
+      type: BasicBulletType
+      damage: 24
+      splashDamage: 20
+      splashDamageRadius: 22
+      speed: 6.4
+      lifetime: 32
+      width: 8
+      height: 12
+      frontColor: "e0faff"
+      backColor: "3fa6cc"
+      status: freezing
+      statusDuration: 260
+    }
+  }
+]

@@ -1,0 +1,6 @@
+color: "ffa448"
+damage: 0.55
+speedMultiplier: 0.88
+damageMultiplier: 0.85
+reloadMultiplier: 0.85
+effect: "burning"

@@ -91,27 +91,15 @@ public class NeoplasmOverlay {
                     body.label(() -> {
                         var s = NeoplasmColonyManager.getPrimaryTrackedColony();
                         if (s == null) return "";
-                        String sov = s.sovereigns > 0 ? "  [#fbc0ff]SOVEREIGN[]" : "";
-                        return "Hearts: [accent]" + s.hearts + "[]  Organs: [white]" + s.totalOrgans + "[]" + sov;
+                        return "Hearts: [accent]" + s.hearts + "[]  Organs: [white]" + s.totalOrgans + "[]";
                     }).fontScale(0.86f).row();
-
-                    body.label(() -> {
-                        var s = NeoplasmColonyManager.getPrimaryTrackedColony();
-                        if (s == null) return "";
-                        int[] colonies = {0};
-                        NeoplasmColonyManager.forEachActiveColony(c -> colonies[0]++);
-                        String rivals = colonies[0] > 1 ? "  [gray]|[] [#cd6240]Colonies: " + colonies[0] + "[]" : "";
-                        return "Mut: [#92dd7e]" + NeoplasmColonyManager.getMutationShortCode(s) + "[]" + rivals;
-                    }).fontScale(0.84f).row();
 
                     body.label(() -> {
                         var s = NeoplasmColonyManager.getPrimaryTrackedColony();
                         if (s == null) return "";
                         int cap = s.unitBudget();
                         String status;
-                        if (s.vascularShockTime > 0f) {
-                            status = "[#c370c9]SHOCK " + Math.max(1, Math.round(s.vascularShockTime / 60f)) + "s[]";
-                        } else if (s.isAdrenalActive()) {
+                        if (s.isAdrenalActive()) {
                             status = "[scarlet]ADRENAL " + Math.max(1, Math.round(s.adrenalTime / 60f)) + "s[]";
                         } else if (s.waveDirective == 2) {
                             status = "[#cd6240]ASSAULT (CMD)[]";
@@ -137,9 +125,6 @@ public class NeoplasmOverlay {
         int adapt = NeoplasmColonyManager.getAdaptationMode(team);
         return "S" + s.stage + " | " + NeoplasmColonyManager.getStrainLabel(strain)
                 + " | " + NeoplasmColonyManager.getAdaptationLabel(adapt)
-                + " | Mut=" + NeoplasmColonyManager.getMutationShortCode(s)
-                + (s.sovereigns > 0 ? " | SOVEREIGN" : "")
-                + (s.vascularShockTime > 0f ? " | SHOCK" : "")
                 + " | Hearts=" + s.hearts + " Organs=" + s.totalOrgans
                 + " Brood=" + s.team.data().unitCount + "/" + s.unitBudget();
     }

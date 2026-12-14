@@ -1,0 +1,24 @@
+type: classicMod.library.blocks.neoplasiaBlocks.CausticSpawner
+envDisabled: 0
+size: 3
+health: 480
+armor: 3
+selfDestruct: false
+sclOffset: 0.14
+spawnCount: 1
+spawnTime: 780
+spawn: carrion-ram
+spawnEffect: neoplasiaSmoke
+spawnColor: "cd6240"
+category: units
+requirements: [
+  beryllium/75
+  graphite/65
+  oxide/35
+]
+consumes: {
+  items: [
+    graphite/4
+    oxide/1
+  ]
+}

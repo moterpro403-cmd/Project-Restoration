@@ -1,0 +1,18 @@
+type: classicMod.library.blocks.neoplasiaBlocks.CausticSynapse
+envDisabled: 0
+size: 3
+health: 1250
+armor: 6
+healRange: 108
+buildingHealFraction: 0.14
+unitHealFraction: 0.10
+maxUnitHeal: 120
+healPerBeat: 1
+relayHopDist: 10
+category: effect
+requirements: [
+  beryllium/80
+  graphite/60
+  oxide/45
+  tungsten/25
+]

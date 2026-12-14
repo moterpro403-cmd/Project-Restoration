@@ -1,0 +1,26 @@
+type: classicMod.library.blocks.neoplasiaBlocks.CausticSpawner
+envDisabled: 0
+size: 4
+health: 780
+armor: 4
+selfDestruct: true
+sclOffset: 0.13
+spawnCount: 1
+spawnTime: 1080
+spawn: plague-colossus
+spawnEffect: neoplasiaSmoke
+spawnColor: "fbc0ff"
+category: units
+requirements: [
+  beryllium/140
+  graphite/110
+  oxide/80
+  tungsten/55
+]
+consumes: {
+  items: [
+    graphite/5
+    oxide/4
+    tungsten/2
+  ]
+}

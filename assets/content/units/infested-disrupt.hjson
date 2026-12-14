@@ -1,0 +1,82 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: flying
+flying: true
+lowAltitude: false
+accel: 0.06
+drag: 0.04
+engineSize: 0
+faceTarget: true
+health: 15500
+armor: 16
+speed: 1.05
+rotateSpeed: 2.0
+hitSize: 34
+outlineColor: "33181f"
+healColor: "fbc0ff"
+immunities: [
+  bio-rot
+  corroded
+  creep-mire
+]
+abilities: [
+  {
+    type: ForceFieldAbility
+    radius: 72
+    regen: 1.8
+    max: 1600
+    cooldown: 380
+  }
+  {
+    type: LiquidExplodeAbility
+    liquid: neoplasm
+    amount: 140
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 14
+    y: 10
+    mirror: true
+    reload: 68
+    recoil: 3.5
+    shootSound: shootBig
+    bullet: {
+      type: BasicBulletType
+      damage: 215
+      splashDamage: 180
+      splashDamageRadius: 58
+      speed: 5.8
+      lifetime: 58
+      width: 18
+      height: 26
+      frontColor: "fbc0ff"
+      backColor: "8a54a6"
+      status: bio-rot
+      statusDuration: 520
+      puddleLiquid: neoplasm
+      puddles: 7
+      puddleRange: 22
+      puddleAmount: 30
+      fragBullets: 5
+      fragBullet: {
+        type: BasicBulletType
+        damage: 42
+        splashDamage: 36
+        splashDamageRadius: 24
+        speed: 4.6
+        lifetime: 22
+        width: 9
+        height: 12
+        frontColor: "92dd7e"
+        backColor: "9f3836"
+        status: bio-rot
+        statusDuration: 280
+      }
+    }
+  }
+]

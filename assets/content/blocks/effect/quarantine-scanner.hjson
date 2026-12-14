@@ -1,0 +1,18 @@
+type: Radar
+envDisabled: 0
+size: 2
+health: 780
+fogRadius: 38
+discoveryTime: 360
+outlineColor: "2b2d36"
+glowColor: "82e0ff"
+rotateSpeed: 2.4
+category: effect
+alwaysUnlocked: true
+consumes: {
+  power: 2.0
+}
+requirements: [
+  graphite/60
+  silicon/70
+]

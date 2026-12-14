@@ -1,0 +1,5 @@
+color: "ffa448"
+healthMultiplier: 1.08
+speedMultiplier: 1.06
+effect: "neoplasiaSmoke"
+effectChance: 0.05

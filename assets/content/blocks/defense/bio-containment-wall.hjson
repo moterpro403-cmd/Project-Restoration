@@ -1,0 +1,13 @@
+type: Wall
+envDisabled: 0
+size: 2
+health: 3400
+armor: 10
+absorbLasers: true
+insulated: true
+category: defense
+alwaysUnlocked: true
+requirements: [
+  graphite/24
+  silicon/20
+]

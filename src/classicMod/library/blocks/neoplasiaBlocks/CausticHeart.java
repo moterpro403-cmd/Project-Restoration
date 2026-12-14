@@ -27,9 +27,6 @@ public class CausticHeart extends NeoplasmBlock {
     public static final int CMD_CYCLE_WAVE = 2;
     public static final int CMD_CYCLE_FOCUS = 3;
     public static final int CMD_TOGGLE_RALLY = 4;
-    public static final int CMD_PICK_MUT1 = 10;
-    public static final int CMD_PICK_MUT2 = 11;
-    public static final int CMD_PICK_MUT3 = 12;
 
     public float minEfficiency;
     public Attribute attribute;
@@ -70,21 +67,6 @@ public class CausticHeart extends NeoplasmBlock {
                     state.rallyX = build.x;
                     state.rallyY = build.y;
                 }
-            } else if (cmd == CMD_PICK_MUT1 && state.stage >= 2) {
-                int next = state.mut1 == NeoplasmColonyManager.MUT_HYDROPHOBIC
-                        ? NeoplasmColonyManager.MUT_VASCULAR
-                        : NeoplasmColonyManager.MUT_HYDROPHOBIC;
-                NeoplasmColonyManager.setMutation(build.team, 1, next);
-            } else if (cmd == CMD_PICK_MUT2 && state.stage >= 3) {
-                int next = state.mut2 == NeoplasmColonyManager.MUT_SPORE_BURST
-                        ? NeoplasmColonyManager.MUT_SYMBIOSIS
-                        : NeoplasmColonyManager.MUT_SPORE_BURST;
-                NeoplasmColonyManager.setMutation(build.team, 2, next);
-            } else if (cmd == CMD_PICK_MUT3 && state.stage >= 4) {
-                int next = state.mut3 == NeoplasmColonyManager.MUT_DEEP_ROOTS
-                        ? NeoplasmColonyManager.MUT_BROODLINK
-                        : NeoplasmColonyManager.MUT_DEEP_ROOTS;
-                NeoplasmColonyManager.setMutation(build.team, 3, next);
             }
         });
     }
@@ -181,23 +163,7 @@ public class CausticHeart extends NeoplasmBlock {
                                 ? Core.bundle.get("cmd.neoplasm-rally-clear", "Clear Custom Rally")
                                 : Core.bundle.get("cmd.neoplasm-rally-here", "Set Rally Here"));
                     })
-                    .checked(b -> state.customRally && Mathf.within(state.rallyX, state.rallyY, x, y, 16f)).width(168f).height(34f).row();
-
-            if (state.stage >= 2) {
-                table.button("", Styles.flatt, () -> configure(CMD_PICK_MUT1))
-                        .update(b -> b.setText("S2: " + NeoplasmColonyManager.getMutationLabel(1, state.mut1)))
-                        .width(168f).height(32f).row();
-            }
-            if (state.stage >= 3) {
-                table.button("", Styles.flatt, () -> configure(CMD_PICK_MUT2))
-                        .update(b -> b.setText("S3: " + NeoplasmColonyManager.getMutationLabel(2, state.mut2)))
-                        .width(168f).height(32f).row();
-            }
-            if (state.stage >= 4) {
-                table.button("", Styles.flatt, () -> configure(CMD_PICK_MUT3))
-                        .update(b -> b.setText("S4: " + NeoplasmColonyManager.getMutationLabel(3, state.mut3)))
-                        .width(168f).height(32f);
-            }
+                    .checked(b -> state.customRally && Mathf.within(state.rallyX, state.rallyY, x, y, 16f)).width(156f).height(34f);
         }
 
         @Nullable
@@ -259,7 +225,7 @@ public class CausticHeart extends NeoplasmBlock {
             // paced by a cooldown so colonies don't instantly flood every vent on the map in seconds.
             if (vesicleCooldown > 0) {
                 vesicleCooldown--;
-            } else if (!Vars.net.client() && !NeoplasmColonyManager.isVascularShocked(team)) {
+            } else if (!Vars.net.client()) {
                 Tile openVent = getClosestVent();
                 var state = NeoplasmColonyManager.get(team);
                 if (openVent != null && (state == null || state.autoExpand)) {
@@ -289,20 +255,13 @@ public class CausticHeart extends NeoplasmBlock {
             super.update();
 
             boolean adrenal = NeoplasmColonyManager.isAdrenalActive(team);
-            boolean shocked = NeoplasmColonyManager.isVascularShocked(team);
             inDanger = (health < maxHealth);
 
             if (grown && source) {
                 priority = 0;
                 beatTimer += delta();
                 float baseInterval = (adrenal || inDanger) ? 34f : 52f;
-                if (!adrenal && !inDanger && NeoplasmColonyManager.hasMutation(team, 3, NeoplasmColonyManager.MUT_BROODLINK)) {
-                    baseInterval *= 1.08f; // Apex Broodlink trade-off: +8% idle Heart interval
-                }
-                if (shocked) {
-                    baseInterval *= 1.55f; // Sovereign Collapse: colony-wide Vascular Shock
-                }
-                float interval = Mathf.clamp(baseInterval / NeoplasmSettings.effectiveSpeed(), 14f, 130f);
+                float interval = Mathf.clamp(baseInterval / NeoplasmSettings.effectiveSpeed(), 14f, 110f);
                 if (beatTimer >= interval) {
                     int waveId = allocateWaveId();
                     lastWaveId = waveId;
@@ -311,7 +270,7 @@ public class CausticHeart extends NeoplasmBlock {
                     propagatePulse(waveId);
                     updateBeat();
                     var state = NeoplasmColonyManager.get(team);
-                    if (!shocked && (state == null || state.autoExpand)) {
+                    if (state == null || state.autoExpand) {
                         growCord(pipe);
                     }
                 }
@@ -325,7 +284,6 @@ public class CausticHeart extends NeoplasmBlock {
 
         @Override
         public void draw() {
-            drawLivingCreep(size * 6.5f);
             int stage = NeoplasmColonyManager.getStage(team);
             boolean adrenal = NeoplasmColonyManager.isAdrenalActive(team);
             if (stage >= 2 || adrenal) {

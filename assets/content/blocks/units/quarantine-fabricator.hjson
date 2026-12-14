@@ -1,0 +1,46 @@
+type: UnitFactory
+envDisabled: 0
+size: 3
+health: 1450
+armor: 5
+category: units
+alwaysUnlocked: true
+consumes: {
+  power: 3.5
+}
+plans: [
+  {
+    unit: sterilizer-drone
+    time: 1080
+    requirements: [
+      beryllium/30
+      graphite/20
+      silicon/25
+    ]
+  }
+  {
+    unit: cleanser-tank
+    time: 1920
+    requirements: [
+      graphite/55
+      silicon/60
+      tungsten/40
+    ]
+  }
+  {
+    unit: ashgate-purifier
+    time: 3120
+    requirements: [
+      silicon/90
+      tungsten/85
+      carbide/50
+      oxide/30
+    ]
+  }
+]
+requirements: [
+  beryllium/90
+  graphite/70
+  silicon/80
+  tungsten/40
+]

@@ -1,0 +1,32 @@
+type: GenericCrafter
+envDisabled: 0
+size: 3
+health: 1650
+armor: 6
+hasPower: false
+hasItems: true
+itemCapacity: 20
+hasLiquids: true
+liquidCapacity: 20
+craftTime: 999999
+updateEffect: neoplasiaSmoke
+updateEffectChance: 0.03
+category: crafting
+requirements: [
+  beryllium/1
+]
+drawer: {
+  type: DrawMulti
+  drawers: [
+    {
+      type: DrawRegion
+      suffix: ""
+      layer: 30
+    }
+    {
+      type: DrawRegion
+      suffix: "-overgrowth"
+      layer: 31.8
+    }
+  ]
+}

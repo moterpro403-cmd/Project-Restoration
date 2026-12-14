@@ -1,0 +1,84 @@
+type: LiquidTurret
+envDisabled: 0
+size: 2
+health: 1280
+range: 195
+reload: 4
+inaccuracy: 4
+recoil: 1
+liquidCapacity: 40
+extinguish: true
+targetAir: true
+targetGround: true
+category: turret
+alwaysUnlocked: true
+drawer: {
+  type: DrawTurret
+  basePrefix: "restored-mind-reinforced-"
+  parts: [
+    {
+      type: RegionPart
+      suffix: "-nozzle"
+      mirror: true
+      under: true
+      outline: false
+      progress: recoil
+      moveY: -1.6
+    }
+    {
+      type: RegionPart
+      suffix: "-glow"
+      mirror: false
+      outline: false
+      blending: additive
+      progress: warmup
+      color: "7be3ff00"
+      colorTo: "e0faffee"
+    }
+  ]
+}
+requirements: [
+  graphite/50
+  silicon/40
+]
+ammoTypes: {
+  nitrogen: {
+    type: LiquidBulletType
+    liquid: nitrogen
+    damage: 20
+    speed: 6.0
+    lifetime: 35
+    orbSize: 4.5
+    puddleSize: 8
+    knockback: 1.5
+    drag: 0.01
+    status: freezing
+    statusDuration: 240
+  }
+  cryofluid: {
+    type: LiquidBulletType
+    liquid: cryofluid
+    damage: 26
+    speed: 5.6
+    lifetime: 38
+    orbSize: 5.0
+    puddleSize: 9
+    knockback: 1.6
+    drag: 0.01
+    status: freezing
+    statusDuration: 320
+  }
+  cyanogen: {
+    type: LiquidBulletType
+    liquid: cyanogen
+    damage: 32
+    speed: 5.8
+    lifetime: 38
+    orbSize: 5.0
+    puddleSize: 8
+    knockback: 1.4
+    drag: 0.01
+    status: thermal-sterilized
+    statusDuration: 320
+  }
+}

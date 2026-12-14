@@ -1,0 +1,27 @@
+type: MassDriver
+envDisabled: 0
+size: 3
+health: 920
+armor: 4
+itemCapacity: 100
+minDistribute: 8
+range: 540
+reload: 115
+rotateSpeed: 4.5
+knockback: 4
+translation: 7
+shake: 2.5
+hasPower: false
+hasItems: true
+unloadable: true
+outlineColor: "33181f"
+shootSound: shootArtillery
+shootEffect: neoplasiaSmoke
+smokeEffect: neoplasiaSmoke
+receiveEffect: neoplasiaSmoke
+category: distribution
+requirements: [
+  beryllium/95
+  graphite/75
+  oxide/35
+]

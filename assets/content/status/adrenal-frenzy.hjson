@@ -1,0 +1,6 @@
+color: "fbc0ff"
+speedMultiplier: 1.16
+damageMultiplier: 1.12
+reloadMultiplier: 1.18
+effect: "neoplasiaSmoke"
+effectChance: 0.08

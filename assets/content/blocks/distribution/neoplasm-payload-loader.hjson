@@ -1,0 +1,23 @@
+type: PayloadLoader
+envDisabled: 0
+size: 3
+health: 760
+armor: 4
+hasPower: false
+consumesPower: false
+outputsPower: false
+loadPowerDynamic: false
+hasItems: true
+hasLiquids: true
+itemCapacity: 40
+liquidCapacity: 80
+itemsLoaded: 10
+liquidsLoaded: 40
+loadTime: 2
+maxBlockSize: 3
+category: distribution
+requirements: [
+  beryllium/70
+  graphite/55
+  oxide/25
+]

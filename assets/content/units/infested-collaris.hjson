@@ -1,0 +1,85 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: legs
+legCount: 6
+legLength: 30
+legBaseOffset: 7
+legExtension: -2
+legMoveSpace: 1.1
+hovering: true
+allowLegStep: true
+faceTarget: true
+health: 17800
+armor: 18
+speed: 0.46
+rotateSpeed: 1.7
+hitSize: 34
+outlineColor: "33181f"
+healColor: "fbc0ff"
+immunities: [
+  bio-rot
+  corroded
+  creep-mire
+]
+abilities: [
+  {
+    type: RepairFieldAbility
+    amount: 85
+    reload: 180
+    range: 95
+  }
+  {
+    type: LiquidExplodeAbility
+    liquid: neoplasm
+    amount: 145
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 15
+    y: 10
+    mirror: true
+    reload: 74
+    recoil: 4.2
+    shootSound: shootBig
+    bullet: {
+      type: BasicBulletType
+      damage: 240
+      splashDamage: 165
+      splashDamageRadius: 56
+      speed: 6.6
+      lifetime: 56
+      width: 18
+      height: 26
+      pierce: true
+      pierceCap: 2
+      frontColor: "92dd7e"
+      backColor: "8a54a6"
+      status: bio-rot
+      statusDuration: 520
+      puddleLiquid: neoplasm
+      puddles: 6
+      puddleRange: 20
+      puddleAmount: 30
+      fragBullets: 4
+      fragBullet: {
+        type: BasicBulletType
+        damage: 44
+        splashDamage: 38
+        splashDamageRadius: 24
+        speed: 4.4
+        lifetime: 22
+        width: 9
+        height: 13
+        frontColor: "fbc0ff"
+        backColor: "9f3836"
+        status: bio-rot
+        statusDuration: 280
+      }
+    }
+  }
+]

@@ -1,0 +1,22 @@
+type: Radar
+envDisabled: 0
+size: 4
+health: 2800
+armor: 10
+fogRadius: 56
+discoveryTime: 300
+outlineColor: "2b2d36"
+glowColor: "ffad42"
+rotateSpeed: 1.6
+category: effect
+alwaysUnlocked: true
+consumes: {
+  power: 11.0
+}
+requirements: [
+  silicon/280
+  tungsten/240
+  carbide/160
+  surge-alloy/120
+  oxide/100
+]
