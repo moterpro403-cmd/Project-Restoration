@@ -1,16 +1,18 @@
 package classicMod.library.ai;
 
 import arc.math.*;
-import arc.math.geom.Position;
+import arc.math.geom.*;
 import arc.util.*;
+import mindustry.Vars;
+import mindustry.entities.Predict;
 import mindustry.entities.Units;
 import mindustry.entities.units.AIController;
 import mindustry.gen.*;
 import mindustry.world.blocks.defense.turrets.Turret;
 
 /**
- * Fixed homing AI for Pore Missiles: locks onto enemy turrets and units and detonates
- * reliably on contact with both air and ground targets.
+ * Predictive homing AI for Pore Missiles: leads moving targets via Predict.intercept,
+ * locks onto enemy turrets and units, and detonates reliably on contact with host authority.
  */
 public class MissileTargetAI extends AIController {
 
@@ -64,11 +66,18 @@ public class MissileTargetAI extends AIController {
         timeDelta += Time.delta;
         targetRot = unit.rotation;
         if (timeDelta >= unit.type.homingDelay && target != null) {
-            targetRot = angleTo(target, unit);
+            if (target instanceof Unit) {
+                Vec2 pred = Predict.intercept(unit, target, Math.max(unit.speed(), 1f));
+                targetRot = Angles.angle(unit.x, unit.y, pred.x, pred.y);
+            } else {
+                targetRot = angleTo(target, unit);
+            }
         }
 
         float accelFrac = unit.type.missileAccelTime <= 0f ? 1f : Mathf.pow(Math.min(time / unit.type.missileAccelTime, 1f), 2f);
         unit.moveAt(vec.trns(unit.rotation, accelFrac * unit.speed()));
+
+        if (Vars.net.client()) return;
 
         if (target instanceof Unit targetUnit && targetUnit.isValid()) {
             float hitRad = targetUnit.hitSize * 0.5f + unit.hitSize * 0.5f + 5f;

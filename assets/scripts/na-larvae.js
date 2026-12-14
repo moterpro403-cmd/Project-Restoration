@@ -380,13 +380,20 @@ function updateLarvaeLogic(snap, dtSec) {
             }
         }
 
-        // Update foraging target (prefer nearby Biomass orb, else crawl around Heart/Creep)
+        // Update foraging target (prefer safe nearby Biomass orb, else crawl around safe Heart/Creep)
         if (now >= st.nextWanderAt) {
             st.nextWanderAt = now + 150 + Math.random() * 120;
             var nearOrb = (!st.fed && typeof biomassMod.findNearestClusterForLarva === "function")
                 ? biomassMod.findNearestClusterForLarva(u.x, u.y, 220)
                 : null;
+            var orbSafe = false;
             if (nearOrb) {
+                var otx = Math.floor(nearOrb.x / Vars.tilesize);
+                var oty = Math.floor(nearOrb.y / Vars.tilesize);
+                var oThr = colonyMod.isDeathAvoidanceEnabled() ? colonyMod.getGroundThreat(u.team, otx, oty) : 0;
+                if (oThr < 2.5) orbSafe = true;
+            }
+            if (nearOrb && orbSafe) {
                 st.wanderX = nearOrb.x;
                 st.wanderY = nearOrb.y;
             } else {
@@ -399,10 +406,16 @@ function updateLarvaeLogic(snap, dtSec) {
                         anchorY = h0.y;
                     }
                 }
-                var pt = findSpawnPointNear(anchorX, anchorY, 24, 96);
-                if (pt) {
-                    st.wanderX = pt.x;
-                    st.wanderY = pt.y;
+                for (var wp = 0; wp < 3; wp++) {
+                    var pt = findSpawnPointNear(anchorX, anchorY, 24, 96);
+                    if (!pt) break;
+                    var wtx = Math.floor(pt.x / Vars.tilesize);
+                    var wty = Math.floor(pt.y / Vars.tilesize);
+                    if (!colonyMod.isDeathAvoidanceEnabled() || colonyMod.getGroundThreat(u.team, wtx, wty) < 2.5) {
+                        st.wanderX = pt.x;
+                        st.wanderY = pt.y;
+                        break;
+                    }
                 }
             }
         }
@@ -436,19 +449,42 @@ function holdCocoonsPerFrame() {
 
 function steerLarvaeAndHoldCocoons() {
     var v = ensureVec();
+    var ts = Vars.tilesize;
     for (var id in larvaStateById) {
         if (!Object.prototype.hasOwnProperty.call(larvaStateById, id)) continue;
         var st = larvaStateById[id];
         if (!st || !isUnitValid(st.unit) || st.cocooning) continue;
         var u = st.unit;
         if (!colonyMod.useColonyAI(u)) continue;
+        try { if (typeof u.isShooting === "function" && u.isShooting()) continue; } catch (eSh) {}
 
         var dx = st.wanderX - u.x;
         var dy = st.wanderY - u.y;
         if (dx * dx + dy * dy > 16 * 16) {
+            var baseAng = Math.atan2(dy, dx);
+            var moveAng = baseAng;
+            var stepX = u.x + Math.cos(baseAng) * 12;
+            var stepY = u.y + Math.sin(baseAng) * 12;
+            var avoidOn = colonyMod.isDeathAvoidanceEnabled();
+            var stepThr = avoidOn ? colonyMod.getGroundThreat(u.team, Math.floor(stepX / ts), Math.floor(stepY / ts)) : 0;
+            if (!isTileWalkable(Math.floor(stepX / ts), Math.floor(stepY / ts)) || stepThr >= 2.2) {
+                var aPos = baseAng + 0.70;
+                var aNeg = baseAng - 0.70;
+                var pX = Math.floor((u.x + Math.cos(aPos) * 14) / ts);
+                var pY = Math.floor((u.y + Math.sin(aPos) * 14) / ts);
+                var nX = Math.floor((u.x + Math.cos(aNeg) * 14) / ts);
+                var nY = Math.floor((u.y + Math.sin(aNeg) * 14) / ts);
+                var okP = isTileWalkable(pX, pY);
+                var okN = isTileWalkable(nX, nY);
+                if (okP && (!okN || !avoidOn || colonyMod.getGroundThreat(u.team, pX, pY) <= colonyMod.getGroundThreat(u.team, nX, nY))) {
+                    moveAng = aPos;
+                } else if (okN) {
+                    moveAng = aNeg;
+                }
+            }
             try {
                 var spd = (u.type && u.type.speed) ? u.type.speed : 0.78;
-                v.set(dx, dy).setLength(spd * 0.92);
+                v.set(Math.cos(moveAng), Math.sin(moveAng)).setLength(spd * 0.92);
                 if (typeof u.movePref === "function") u.movePref(v);
                 else if (typeof u.moveAt === "function") u.moveAt(v);
             } catch (eMv) {}
@@ -540,14 +576,9 @@ function updateLarvae() {
         updateLarvaeLogic(snap, lDt);
     }
 
-    // Lock all pupating Cocoons stationary every frame (prevents CrawlUnit AI drift!)
+    // Lock all pupating Cocoons stationary & smoothly steer active foraging Larvae every frame
     holdCocoonsPerFrame();
-
-    steerAccum += dtSec;
-    if (steerAccum >= 0.10) {
-        steerAccum = 0;
-        steerLarvaeAndHoldCocoons();
-    }
+    steerLarvaeAndHoldCocoons();
 }
 
 function drawLarvaeEffects() {

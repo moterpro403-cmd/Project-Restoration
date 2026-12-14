@@ -109,7 +109,7 @@ public class PathfinderCustom implements Runnable {
             this.stop();
             PathfinderExtended.refreshWorldTiles();
             this.lastTargetRefreshMs = 0L;
-            this.lastThreatDirtyMs = 0L;
+            Arrays.fill(this.lastThreatDirtyByTeam, 0L);
             this.tiles = new int[Vars.world.width() * Vars.world.height()];
             wwidth = Vars.world.width();
             wheight = Vars.world.height();
@@ -174,7 +174,7 @@ public class PathfinderCustom implements Runnable {
     }
 
     private void clearCache() {
-        this.cache = new Flowfield[256][5][5];
+        this.cache = new Flowfield[256][maxCosts][5];
     }
 
     /** Packs a tile into its internal representation. */
@@ -297,17 +297,14 @@ public class PathfinderCustom implements Runnable {
         }
     }
 
-    private long lastThreatDirtyMs = 0L;
+    private final long[] lastThreatDirtyByTeam = new long[256];
 
-    /**
-     * Marks flowfields for {@code team} dirty on a 1.2s throttle when fresh combat killzones form,
-     * letting units and cords globally reroute around fortified choke points with zero main-thread lag.
-     */
-    public void markThreatDirty(Team team) {
+    private void postThreatDirty(Team team, long minCooldownMs) {
         if (Vars.net.client() || team == null) return;
+        int tid = team.id & 0xFF;
         long now = Time.millis();
-        if (now - lastThreatDirtyMs < 1200L) return;
-        lastThreatDirtyMs = now;
+        if (now - lastThreatDirtyByTeam[tid] < minCooldownMs) return;
+        lastThreatDirtyByTeam[tid] = now;
         this.queue.post(() -> {
             for (int i = 0; i < this.threadList.size; i++) {
                 Flowfield data = this.threadList.get(i);
@@ -316,6 +313,19 @@ public class PathfinderCustom implements Runnable {
                 }
             }
         });
+    }
+
+    /**
+     * Marks flowfields for {@code team} dirty on a 1.2s per-team throttle when fresh combat killzones form,
+     * letting units and cords globally reroute around fortified choke points with zero main-thread lag.
+     */
+    public void markThreatDirty(Team team) {
+        postThreatDirty(team, 1200L);
+    }
+
+    /** High-priority reroute trigger used when an enemy turret breach carves open a previously deadlocked lane. */
+    public void markThreatDirtyNow(Team team) {
+        postThreatDirty(team, 350L);
     }
 
     public void run() {
@@ -347,6 +357,9 @@ public class PathfinderCustom implements Runnable {
     }
 
     public Flowfield getField(Team team, int costType, int fieldType) {
+        if (costType < 0 || costType >= costTypes.size || costType >= maxCosts) {
+            costType = costGround;
+        }
         if (this.cache[team.id][costType][fieldType] == null) {
             Flowfield field = (Flowfield)((Prov)fieldTypes.get(fieldType)).get();
             field.team = team;
@@ -552,8 +565,14 @@ public class PathfinderCustom implements Runnable {
             Arrays.fill(path.searches, (short)0);
             path.search = 1;
         }
+        if(path.inQueue != null){
+            Arrays.fill(path.inQueue, false);
+        }
 
         synchronized(path.targets){
+            if(path.targets.size == 0){
+                path.hasComplete = false;
+            }
             //add targets
             for(int i = 0; i < path.targets.size; i++){
                 int pos = path.targets.get(i);
@@ -562,7 +581,10 @@ public class PathfinderCustom implements Runnable {
 
                 path.weights[pos] = 0;
                 path.searches[pos] = (short)path.search;
-                path.frontier.addFirst(pos);
+                if(path.inQueue == null || !path.inQueue[pos]){
+                    path.frontier.addFirst(pos);
+                    if(path.inQueue != null) path.inQueue[pos] = true;
+                }
             }
         }
     }
@@ -584,13 +606,19 @@ public class PathfinderCustom implements Runnable {
 
         //fill with impassables by default
         Arrays.fill(path.weights, impassable);
+        if(path.inQueue != null){
+            Arrays.fill(path.inQueue, false);
+        }
 
         //add targets
         for(int i = 0; i < path.targets.size; i++){
             int pos = path.targets.get(i);
             if(pos < 0 || pos >= path.weights.length) continue;
             path.weights[pos] = 0;
-            path.frontier.addFirst(pos);
+            if(path.inQueue == null || !path.inQueue[pos]){
+                path.frontier.addFirst(pos);
+                if(path.inQueue != null) path.inQueue[pos] = true;
+            }
         }
     }
 
@@ -598,9 +626,13 @@ public class PathfinderCustom implements Runnable {
         boolean hadAny = path.frontier.size > 0;
         long start = Time.nanos();
         int counter = 0;
+        boolean[] queued = path.inQueue;
 
         while(path.frontier.size > 0) {
             int tile = path.frontier.removeLast();
+            if (queued != null && tile >= 0 && tile < queued.length) {
+                queued[tile] = false;
+            }
             if (path.weights == null) {
                 return;
             }
@@ -608,6 +640,7 @@ public class PathfinderCustom implements Runnable {
             int cost = path.weights[tile];
             if (path.frontier.size >= Vars.world.width() * Vars.world.height()) {
                 path.frontier.clear();
+                if (queued != null) Arrays.fill(queued, false);
                 return;
             }
 
@@ -627,9 +660,12 @@ public class PathfinderCustom implements Runnable {
                             otherCost += classicMod.library.blocks.neoplasiaBlocks.NeoplasmColonyManager.getGlobalFlowPenalty(
                                     path.team.id, dx, dy, isCordField);
                             if (path.weights[newPos] > cost + otherCost || path.searches[newPos] < path.search) {
-                                path.frontier.addFirst(newPos);
                                 path.weights[newPos] = cost + otherCost;
                                 path.searches[newPos] = (short)path.search;
+                                if (queued == null || !queued[newPos]) {
+                                    path.frontier.addFirst(newPos);
+                                    if (queued != null) queued[newPos] = true;
+                                }
                             }
                         }
                     }
@@ -673,6 +709,8 @@ public class PathfinderCustom implements Runnable {
         public short[] searches;
         /** the last "complete" weights of this tilemap. */
         public int[] completeWeights;
+        /** per-tile queued flag preventing duplicate SPFA frontier pushes under heavy cost deltas. */
+        protected boolean[] inQueue;
 
         /** Scaling factor. For example, resolution = 2 means tiles are twice as large. */
         public final int resolution;
@@ -705,6 +743,7 @@ public class PathfinderCustom implements Runnable {
             this.weights = new int[length];
             this.searches = new short[length];
             this.completeWeights = new int[length];
+            this.inQueue = new boolean[length];
             this.frontier.ensureCapacity((length) / 4);
             this.initialized = true;
         }

@@ -1,19 +1,22 @@
 package classicMod.library.ai;
 
+import arc.math.Mathf;
 import arc.util.*;
 import classicMod.content.RUnitTypes;
+import classicMod.library.blocks.neoplasiaBlocks.NeoplasmColonyManager;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.entities.Units;
 import mindustry.gen.*;
 import mindustry.world.*;
 import mindustry.world.blocks.payloads.UnitPayload;
+import mindustry.world.meta.Attribute;
 
 import static arc.util.Time.delta;
 
 /**
  * Matte bio-carrier AI: picks up stranded Vesicles, flanks threat zones via routeAirTo(),
- * and air-drops them beside safe unclaimed steam vents to expand the colony across barriers.
+ * retreats to sanctuary if heavily damaged, and air-drops Vesicles beside safe unclaimed steam vents.
  */
 public class HelperBlobAI extends NeoplasmAIController {
 
@@ -47,7 +50,7 @@ public class HelperBlobAI extends NeoplasmAIController {
 
     @Nullable
     public Tile getEmptyLand(int range) {
-        int maxRadius = Math.min(Math.max(range, 1), 16);
+        int maxRadius = Math.min(Math.max(range, 1), 24);
         int cx = unit.tileX();
         int cy = unit.tileY();
 
@@ -76,6 +79,21 @@ public class HelperBlobAI extends NeoplasmAIController {
         return null;
     }
 
+    private boolean isBlobAlreadyAtOpenVent(Unit u) {
+        Tile closestVent = null;
+        float bestD2 = 64f * 64f;
+        for (Tile v : PathfinderExtended.SteamVents) {
+            if (v == null || v.block() != Blocks.air || v.floor() == null) continue;
+            if (v.floor().attributes.get(Attribute.steam) < 1f) continue;
+            float d2 = u.dst2(v.worldx(), v.worldy());
+            if (d2 < bestD2) {
+                bestD2 = d2;
+                closestVent = v;
+            }
+        }
+        return closestVent != null;
+    }
+
     @Override
     public void updateMovement() {
         if (timer > 0f) {
@@ -85,16 +103,32 @@ public class HelperBlobAI extends NeoplasmAIController {
         }
 
         if (unit instanceof PayloadUnit payloadUnit) {
+            if (!carryingBlob(payloadUnit) && tryRetreatToSanctuary()) {
+                faceMovement();
+                return;
+            }
+
             if (stage == 2) {
-                // Prioritize stranded vesicles first, otherwise ferry any vesicle toward distant vents.
-                Unit blob = Units.closest(unit.team, unit.x, unit.y, u -> u.controller() instanceof SteamHugAI hug && hug.isStucked());
+                // Prioritize stranded vesicles first, then ferry vesicles not already beside an open vent.
+                Unit blob = Units.closest(unit.team, unit.x, unit.y,
+                        u -> u.controller() instanceof SteamHugAI hug && hug.isStucked());
                 if (blob == null) {
-                    blob = Units.closest(unit.team, unit.x, unit.y, u -> u.type == RUnitTypes.blob);
+                    blob = Units.closest(unit.team, unit.x, unit.y,
+                            u -> u.type == RUnitTypes.blob && !isBlobAlreadyAtOpenVent(u));
                 }
                 if (blob != null) {
                     routeAirTo(blob.x(), blob.y());
                     if (unit.within(blob, unit.hitSize + 6f)) {
                         payloadUnit.pickup(blob);
+                    }
+                } else {
+                    // Orbit smoothly around colony sanctuary while waiting for fresh Vesicles.
+                    NeoplasmColonyManager.ColonyState state = NeoplasmColonyManager.get(unit.team);
+                    if (state != null && state.sanctX >= 0f) {
+                        float ang = Time.time * 0.018f + (unit.id % 6);
+                        float ox = state.sanctX + Mathf.cos(ang) * 76f;
+                        float oy = state.sanctY + Mathf.sin(ang) * 76f;
+                        routeAirTo(ox, oy);
                     }
                 }
             } else if (stage == 1) {
@@ -120,7 +154,12 @@ public class HelperBlobAI extends NeoplasmAIController {
                     landingTile = null;
                 } else {
                     landingTile = getEmptyLand(14);
-                    if (landingTile != null) stage = 4;
+                    if (landingTile == null) landingTile = getEmptyLand(24);
+                    if (landingTile != null) {
+                        stage = 4;
+                    } else {
+                        stage = 1;
+                    }
                 }
             } else if (stage == 4) {
                 if (landingTile == null || landingTile.block() != Blocks.air) {

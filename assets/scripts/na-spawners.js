@@ -190,6 +190,51 @@ function bindApexContent() {
     fixUnitSpawnAbilities(refs.leviathanUnit, refs.miteUnit);
     fixUnitSpawnAbilities(refs.aegisSovereignUnit, refs.sterilizerDroneUnit);
 
+    // Bind native 60 FPS NeoplasmHugAI / NeoplasmFlyingAI across all 15 Parasitic Infested Erekir units
+    // (preserving player RTS CommandAI ownership via shouldUseColonyAI and keeping tank faceTarget: false intact).
+    var infTanks = [
+        "restored-mind-infested-stell", "restored-mind-infested-locus", "restored-mind-infested-precept",
+        "restored-mind-infested-vanquish", "restored-mind-infested-conquer"
+    ];
+    var infMechs = [
+        "restored-mind-infested-merui", "restored-mind-infested-cleroi", "restored-mind-infested-anthicus",
+        "restored-mind-infested-tecta", "restored-mind-infested-collaris"
+    ];
+    var infShips = [
+        "restored-mind-infested-elude", "restored-mind-infested-avert", "restored-mind-infested-obviate",
+        "restored-mind-infested-quell", "restored-mind-infested-disrupt"
+    ];
+    function getInfSafe(nm) {
+        try { return Vars.content.unit(nm); } catch (eInf) { return null; }
+    }
+    for (var it = 0; it < infTanks.length; it++) {
+        var uTk = getInfSafe(infTanks[it]);
+        if (uTk) {
+            try { uTk.envEnabled = -1; uTk.envDisabled = 0; uTk.envRequired = 0; uTk.useUnitCap = false; } catch (eTk) {}
+            bindColonyAI(uTk, false);
+        }
+    }
+    for (var im = 0; im < infMechs.length; im++) {
+        var uMc = getInfSafe(infMechs[im]);
+        if (uMc) {
+            try {
+                uMc.envEnabled = -1; uMc.envDisabled = 0; uMc.envRequired = 0; uMc.useUnitCap = false;
+                if (typeof Pathfinder !== "undefined" && typeof Pathfinder.costLegs === "number") {
+                    uMc.flowfieldPathType = Pathfinder.costLegs;
+                    uMc.allowLegStep = true;
+                }
+            } catch (eMc) {}
+            bindColonyAI(uMc, false);
+        }
+    }
+    for (var ish = 0; ish < infShips.length; ish++) {
+        var uSh = getInfSafe(infShips[ish]);
+        if (uSh) {
+            try { uSh.envEnabled = -1; uSh.envDisabled = 0; uSh.envRequired = 0; uSh.useUnitCap = false; } catch (eSh) {}
+            bindColonyAI(uSh, true);
+        }
+    }
+
     bound = true;
 }
 

@@ -12,6 +12,7 @@ import classicMod.content.RVars;
 import classicMod.library.blocks.neoplasiaBlocks.CausticHeart;
 import classicMod.library.blocks.neoplasiaBlocks.NeoplasmColonyManager;
 import mindustry.Vars;
+import mindustry.ai.Pathfinder;
 import mindustry.content.Blocks;
 import mindustry.entities.Units;
 import mindustry.entities.units.AIController;
@@ -19,15 +20,90 @@ import mindustry.gen.*;
 import mindustry.world.*;
 
 /**
- * Shared threat-aware biological AI controller powered by NeoplasmColonyManager's
- * split Ground/Air death-avoidance grids and coordinated assault wave rallying.
+ * Shared 60 FPS threat-aware biological AI controller powered by NeoplasmColonyManager's
+ * split Ground/Air death-avoidance grids, sticky multi-depth aerial flanking, wounded retreat,
+ * turret breach surging, and local obstacle stuck recovery.
  */
 public class NeoplasmAIController extends AIController {
-    private static final float[] AIR_FAN_ANGLES = {0f, 35f, -35f, 70f, -70f, 105f, -105f};
+    public static final int
+            ROLE_NORMAL = 0,
+            ROLE_SPEARHEAD = 1,
+            ROLE_ARTILLERY = 2,
+            ROLE_BREAKER = 3,
+            ROLE_SUPPORT = 4,
+            ROLE_INFECTOR = 5,
+            ROLE_AIR_STRIKER = 6;
+
+    private static final float[] AIR_FAN_ANGLES = {0f, 28f, -28f, 56f, -56f, 88f, -88f, 120f, -120f};
+    private static final float[] GROUND_FAN_ANGLES = {0f, 35f, -35f, 70f, -70f};
     protected static final Vec2 rallyTmp = new Vec2();
 
     public boolean ignore;
     protected float rallyWait = 0f;
+
+    private int cachedRole = -1;
+    protected int flankSign = 0;
+    protected float flankCommitTimer = 0f;
+    protected int strafeSign = 0;
+    protected boolean retreating = false;
+    protected float stuckCheckX = -1f, stuckCheckY = -1f, stuckSec = 0f, unstickTimer = 0f;
+
+    public int getUnitRole() {
+        if (cachedRole >= 0) return cachedRole;
+        if (unit == null || unit.type == null) return ROLE_NORMAL;
+        String nm = unit.type.name != null ? unit.type.name : "";
+        if (nm.equals("restored-mind-pallium")
+                || nm.equals("restored-mind-neoplasm-behemoth")
+                || nm.equals("restored-mind-abyssal-leviathan")
+                || nm.equals("restored-mind-infested-conquer")
+                || nm.equals("restored-mind-infested-collaris")
+                || nm.equals("restored-mind-infested-disrupt")) {
+            cachedRole = ROLE_SPEARHEAD;
+        } else if (nm.equals("restored-mind-viper-siphon")
+                || nm.equals("restored-mind-neoplasm-lancer")
+                || nm.equals("restored-mind-plague-colossus")
+                || nm.equals("restored-mind-infested-tecta")
+                || nm.equals("restored-mind-infested-anthicus")
+                || nm.equals("restored-mind-infested-quell")) {
+            cachedRole = ROLE_ARTILLERY;
+        } else if (nm.equals("restored-mind-vesicle")
+                || nm.equals("restored-mind-matte")
+                || nm.equals("restored-mind-neoplasm-leech")
+                || nm.equals("restored-mind-spore-scavenger")) {
+            cachedRole = ROLE_SUPPORT;
+        } else if (nm.equals("restored-mind-spore-infector")) {
+            cachedRole = ROLE_INFECTOR;
+        } else if (nm.equals("restored-mind-flying-neoplasm-squid")
+                || nm.equals("restored-mind-kalyx")
+                || nm.equals("restored-mind-blight-wasp")
+                || nm.equals("restored-mind-spore-matriarch")
+                || nm.equals("restored-mind-infested-elude")
+                || nm.equals("restored-mind-infested-avert")
+                || nm.equals("restored-mind-infested-obviate")) {
+            cachedRole = ROLE_AIR_STRIKER;
+        } else if (nm.equals("restored-mind-carrion-ram")
+                || nm.equals("restored-mind-mule")
+                || nm.equals("restored-mind-worm")
+                || nm.equals("restored-mind-blight-mite")
+                || nm.equals("restored-mind-infested-stell")
+                || nm.equals("restored-mind-infested-locus")
+                || nm.equals("restored-mind-infested-precept")
+                || nm.equals("restored-mind-infested-vanquish")
+                || nm.equals("restored-mind-infested-merui")
+                || nm.equals("restored-mind-infested-cleroi")) {
+            cachedRole = ROLE_BREAKER;
+        } else {
+            cachedRole = ROLE_NORMAL;
+        }
+        return cachedRole;
+    }
+
+    protected int ensureStrafeSign() {
+        if (strafeSign == 0 && unit != null) {
+            strafeSign = ((unit.id >> 1) & 1) == 0 ? 1 : -1;
+        }
+        return strafeSign != 0 ? strafeSign : 1;
+    }
 
     @Nullable
     public Tile getClosestVent(boolean dontPlaceNearDangerous) {
@@ -68,7 +144,10 @@ public class NeoplasmAIController extends AIController {
      */
     protected boolean shouldRallyAtFront() {
         if (!NeoplasmSettings.coordinatedAssaults) return false;
-        if (unit.type == RUnitTypes.pallium || unit.type == RUnitTypes.hydroBomber
+        int role = getUnitRole();
+        if (role == ROLE_SPEARHEAD || role == ROLE_SUPPORT
+                || unit.type == RUnitTypes.pallium || unit.type == RUnitTypes.behemoth
+                || unit.type == RUnitTypes.hydroBomber
                 || unit.type == RUnitTypes.blob || unit.type == RUnitTypes.matte) {
             return false;
         }
@@ -84,74 +163,263 @@ public class NeoplasmAIController extends AIController {
     }
 
     /**
-     * Multi-probe threat-aware aerial steering: scans 7 fan directions at near (48px) and far (112px)
-     * depths using the dedicated Air Threat grid so flyers arc smoothly around wide AA umbrellas.
+     * Evaluates whether a damaged high-value or fragile unit should pull back to ColonyState's
+     * designated sanctuary (Aegis Gland -> Synapse -> Cardius Heart) with hysteresis.
+     */
+    protected boolean tryRetreatToSanctuary() {
+        if (!NeoplasmSettings.globalDeathAvoidance || this instanceof SuicideBomberAI) {
+            retreating = false;
+            return false;
+        }
+        if (unit.maxHealth <= 0f) return false;
+
+        int role = getUnitRole();
+        float enterFrac;
+        float exitFrac;
+        switch (role) {
+            case ROLE_SPEARHEAD:
+                enterFrac = 0.28f;
+                exitFrac = 0.56f;
+                break;
+            case ROLE_ARTILLERY:
+                enterFrac = 0.34f;
+                exitFrac = 0.62f;
+                break;
+            case ROLE_INFECTOR:
+                enterFrac = 0.36f;
+                exitFrac = 0.64f;
+                break;
+            case ROLE_SUPPORT:
+                enterFrac = 0.48f;
+                exitFrac = 0.74f;
+                break;
+            default:
+                retreating = false;
+                return false;
+        }
+
+        float hpFrac = unit.health / unit.maxHealth;
+        if (!retreating) {
+            if (hpFrac < enterFrac) retreating = true;
+        } else if (hpFrac >= exitFrac) {
+            retreating = false;
+        }
+        if (!retreating) return false;
+
+        NeoplasmColonyManager.ColonyState state = NeoplasmColonyManager.get(unit.team);
+        if (state == null || state.sanctX < 0f || state.sanctY < 0f) return false;
+        if (unit.within(state.sanctX, state.sanctY, 44f)) return true;
+
+        if (unit.isFlying()) {
+            routeAirTo(state.sanctX, state.sanctY);
+        } else if (!moveTowardGroundSafe(state.sanctX, state.sanctY, 1.0f, true)) {
+            pathfind(PathfinderCustom.fieldCore);
+        }
+        return true;
+    }
+
+    /** Surges ground breakers & spearheads toward freshly opened enemy turret breaches. */
+    protected boolean tryPushBreach() {
+        if (unit.isFlying() || !NeoplasmSettings.globalDeathAvoidance) return false;
+        int role = getUnitRole();
+        if (role != ROLE_SPEARHEAD && role != ROLE_BREAKER) return false;
+        NeoplasmColonyManager.ColonyState state = NeoplasmColonyManager.get(unit.team);
+        if (state == null || state.breachExpire <= Time.time || state.breachX < 0f) return false;
+
+        float dst = unit.dst(state.breachX, state.breachY);
+        if (dst <= 280f && dst > 36f) {
+            return moveTowardGroundSafe(state.breachX, state.breachY, 1.0f, false);
+        }
+        return false;
+    }
+
+    /**
+     * Multi-probe threat-aware aerial steering with coarse flank waypoints, 3-depth smooth lookahead,
+     * and sticky flank commitment hysteresis so flyers never ping-pong outside AA lines.
      */
     public void routeAir() {
         if (target == null) return;
+        int role = getUnitRole();
+        if (!ignore && (role == ROLE_AIR_STRIKER || role == ROLE_INFECTOR)
+                && NeoplasmSettings.globalDeathAvoidance
+                && !NeoplasmColonyManager.isAdrenalActive(unit.team)) {
+            NeoplasmColonyManager.ColonyState state = NeoplasmColonyManager.get(unit.team);
+            if (state != null && state.airFlankActive && state.airFlankX >= 0f
+                    && unit.dst(target) > 220f
+                    && !unit.within(state.airFlankX, state.airFlankY, 72f)
+                    && unit.dst(state.airFlankEnemyX, state.airFlankEnemyY) > 190f) {
+                routeAirTo(state.airFlankX, state.airFlankY);
+                return;
+            }
+        }
         routeAirTo(target.getX(), target.getY());
     }
 
     public void routeAirTo(float destX, float destY) {
+        if (flankSign == 0 && unit != null) {
+            flankSign = (unit.id & 1) == 0 ? 1 : -1;
+        }
+        flankCommitTimer = Math.max(0f, flankCommitTimer - Time.delta);
+
         float directAngle = unit.angleTo(destX, destY);
         float dist = unit.dst(destX, destY);
 
-        // Close to target, surging, or death avoidance disabled: commit straight in!
-        if (ignore || !NeoplasmSettings.globalDeathAvoidance || dist < 72f || NeoplasmColonyManager.isAdrenalActive(unit.team)) {
+        int role = getUnitRole();
+        boolean adrenal = NeoplasmColonyManager.isAdrenalActive(unit.team);
+        // Support flyers always dodge threats; combat flyers reduce avoidance during Adrenal Surge.
+        if (ignore || !NeoplasmSettings.globalDeathAvoidance || dist < 56f) {
             unit.movePref(vec.trns(directAngle, unit.speed()));
             return;
         }
 
-        float nearProbe = Math.min(48f, dist * 0.55f);
-        float farProbe = Math.min(112f, dist * 0.85f);
+        float threatScale;
+        if (role == ROLE_SUPPORT) {
+            threatScale = 1.85f;
+        } else if (role == ROLE_INFECTOR) {
+            threatScale = adrenal ? 0.70f : 1.35f;
+        } else if (role == ROLE_SPEARHEAD) {
+            threatScale = adrenal ? 0.15f : 0.45f;
+        } else {
+            threatScale = adrenal ? 0.55f : 1.10f;
+        }
 
-        float aheadRisk = sampleAirThreatAt(unit.x + Angles.trnsx(directAngle, nearProbe),
-                unit.y + Angles.trnsy(directAngle, nearProbe))
-                + 0.7f * sampleAirThreatAt(unit.x + Angles.trnsx(directAngle, farProbe),
-                unit.y + Angles.trnsy(directAngle, farProbe));
+        float nearProbe = Math.min(52f, dist * 0.42f);
+        float midProbe = Math.min(128f, dist * 0.72f);
+        float farProbe = Math.min(208f, dist * 0.92f);
 
+        float directScore = scoreAirRay(directAngle, nearProbe, midProbe, farProbe, threatScale);
         float chosenAngle = directAngle;
-        if (aheadRisk >= 0.9f) {
-            float bestScore = Float.MAX_VALUE;
+
+        if (directScore >= 0.45f) {
+            float bestScore = directScore;
+            float bestOffset = 0f;
             for (float offset : AIR_FAN_ANGLES) {
+                if (offset == 0f) continue;
                 float candAngle = directAngle + offset;
-                float nearT = sampleAirThreatAt(unit.x + Angles.trnsx(candAngle, nearProbe),
-                        unit.y + Angles.trnsy(candAngle, nearProbe));
-                float farT = sampleAirThreatAt(unit.x + Angles.trnsx(candAngle, farProbe),
-                        unit.y + Angles.trnsy(candAngle, farProbe));
-                // Balance threat avoidance against angular detour so flyers never loop backwards endlessly.
-                float score = (nearT * 1.4f + farT) * 10f + Math.abs(offset) * 0.14f;
+                float rayRisk = scoreAirRay(candAngle, nearProbe, midProbe, farProbe, threatScale);
+                float sideSwitchPenalty = (flankCommitTimer > 0f && (offset > 0f ? 1 : -1) != flankSign) ? 6.5f : 0f;
+                float score = rayRisk + Math.abs(offset) * 0.085f + sideSwitchPenalty;
                 if (score < bestScore) {
                     bestScore = score;
+                    bestOffset = offset;
                     chosenAngle = candAngle;
                 }
+            }
+            if (bestOffset != 0f && bestScore < directScore - 1.5f) {
+                flankSign = bestOffset > 0f ? 1 : -1;
+                flankCommitTimer = 90f;
             }
         }
 
         unit.movePref(vec.trns(chosenAngle, unit.speed()));
     }
 
+    private float scoreAirRay(float angleDeg, float nearProbe, float midProbe, float farProbe, float threatScale) {
+        float cos = Angles.trnsx(angleDeg, 1f);
+        float sin = Angles.trnsy(angleDeg, 1f);
+        float x1 = unit.x + cos * nearProbe, y1 = unit.y + sin * nearProbe;
+        float x2 = unit.x + cos * midProbe, y2 = unit.y + sin * midProbe;
+        float x3 = unit.x + cos * farProbe, y3 = unit.y + sin * farProbe;
+
+        float edgePenalty = 0f;
+        float worldW = Vars.world.unitWidth();
+        float worldH = Vars.world.unitHeight();
+        if (x1 < 16f || y1 < 16f || x1 > worldW - 16f || y1 > worldH - 16f
+                || x2 < 16f || y2 < 16f || x2 > worldW - 16f || y2 > worldH - 16f) {
+            edgePenalty = 25f;
+        }
+
+        float t1 = sampleAirThreatAt(x1, y1);
+        float t2 = sampleAirThreatAt(x2, y2);
+        float t3 = sampleAirThreatAt(x3, y3);
+        return (t1 * 1.6f + t2 * 1.1f + t3 * 0.65f) * 8.5f * threatScale + edgePenalty;
+    }
+
     protected float sampleAirThreatAt(float wx, float wy) {
-        int tx = Mathf.clamp((int) (wx / Vars.tilesize), 0, Vars.world.width() - 1);
-        int ty = Mathf.clamp((int) (wy / Vars.tilesize), 0, Vars.world.height() - 1);
-        return NeoplasmColonyManager.getAirThreat(unit.team, tx, ty);
+        return NeoplasmColonyManager.sampleAirThreatSmooth(unit.team, wx, wy);
+    }
+
+    protected float sampleGroundThreatAt(float wx, float wy) {
+        return NeoplasmColonyManager.sampleGroundThreatSmooth(unit.team, wx, wy);
+    }
+
+    /** Obstacle- & threat-aware ground steering raycast (avoids solid walls, deep water, and damaging floors). */
+    protected boolean moveTowardGroundSafe(float destX, float destY, float speedScale, boolean avoidThreat) {
+        Tile curTile = unit.tileOn();
+        float baseAng = unit.angleTo(destX, destY);
+        int role = getUnitRole();
+        float threatMult = !avoidThreat ? 0f : (role == ROLE_SPEARHEAD ? 0.5f : (role == ROLE_SUPPORT ? 5.0f : 2.2f));
+
+        float bestScore = Float.MAX_VALUE;
+        float bestAng = baseAng;
+        boolean found = false;
+
+        for (float offset : GROUND_FAN_ANGLES) {
+            float candAng = baseAng + offset;
+            float cos = Angles.trnsx(candAng, 1f);
+            float sin = Angles.trnsy(candAng, 1f);
+            if (!isGroundPointPassable(unit.x + cos * 12f, unit.y + sin * 12f, curTile)
+                    || !isGroundPointPassable(unit.x + cos * 22f, unit.y + sin * 22f, curTile)) {
+                continue;
+            }
+            float thr = threatMult > 0f ? sampleGroundThreatAt(unit.x + cos * 22f, unit.y + sin * 22f) * threatMult : 0f;
+            float score = Math.abs(offset) * 0.08f + thr;
+            if (score < bestScore) {
+                bestScore = score;
+                bestAng = candAng;
+                found = true;
+            }
+        }
+
+        if (!found) return false;
+        unit.movePref(vec.trns(bestAng, unit.speed() * speedScale));
+        return true;
+    }
+
+    protected boolean isGroundPointPassable(float wx, float wy, @Nullable Tile curTile) {
+        if (unit.isFlying()) return true;
+        int tx = Mathf.floor(wx / Vars.tilesize);
+        int ty = Mathf.floor(wy / Vars.tilesize);
+        if (tx < 1 || ty < 1 || tx >= Vars.world.width() - 1 || ty >= Vars.world.height() - 1) return false;
+        Tile t = Vars.world.tile(tx, ty);
+        if (t == null || !unit.canPass(tx, ty)) return false;
+        return !t.dangerous() || (curTile != null && curTile.dangerous());
     }
 
     /**
      * Global + local threat-aware ground pathing using PathfinderCustom (which already bakes
-     * global groundThreat costs into the flowfield) plus local ground-threat sidestepping.
+     * global groundThreat costs into the flowfield) with vanilla Pathfinder fallback if stalled.
      */
     @Override
     public void pathfind(int pathTarget) {
         Tile tile = this.unit.tileOn();
-        if (tile == null || RVars.pathfinderCustom == null) return;
+        if (tile == null) return;
 
         int costType = this.unit.type.flowfieldPathType;
-        PathfinderCustom.Flowfield field = RVars.pathfinderCustom.getField(this.unit.team, costType, pathTarget);
-        if (field == null) return;
+        Tile bestTile = null;
 
-        boolean avoid = NeoplasmSettings.globalDeathAvoidance && !NeoplasmColonyManager.isAdrenalActive(unit.team);
-        Tile bestTile = selectThreatAwareStep(tile, field, avoid);
+        if (RVars.pathfinderCustom != null) {
+            PathfinderCustom.Flowfield field = RVars.pathfinderCustom.getField(this.unit.team, costType, pathTarget);
+            if (field != null) {
+                boolean avoid = NeoplasmSettings.globalDeathAvoidance && !NeoplasmColonyManager.isAdrenalActive(unit.team);
+                bestTile = selectThreatAwareStep(tile, field, avoid);
+            }
+        }
+
+        // Seamless fallback to vanilla Pathfinder if custom flowfield hasn't initialized or hit a local dead-zone.
+        if ((bestTile == null || bestTile == tile) && Vars.pathfinder != null) {
+            Pathfinder.Flowfield vf = Vars.pathfinder.getField(this.unit.team, costType, Pathfinder.fieldCore);
+            if (vf != null) {
+                bestTile = Vars.pathfinder.getTargetTile(tile, vf);
+            }
+            if ((bestTile == null || bestTile == tile) && costType != Pathfinder.costLegs) {
+                Pathfinder.Flowfield lf = Vars.pathfinder.getField(this.unit.team, Pathfinder.costLegs, Pathfinder.fieldCore);
+                if (lf != null) {
+                    bestTile = Vars.pathfinder.getTargetTile(tile, lf);
+                }
+            }
+        }
+
         if (bestTile != null && bestTile != tile) {
             if (costType != PathfinderCustom.costNaval || bestTile.floor().isLiquid) {
                 this.unit.movePref(vec.trns(
@@ -167,10 +435,16 @@ public class NeoplasmAIController extends AIController {
         Tile direct = RVars.pathfinderCustom.getTargetTile(tile, field, true);
         if (!avoidThreat || direct == null || direct == tile) return direct;
 
+        int role = getUnitRole();
+        if (role == ROLE_SPEARHEAD) return direct;
+
         float directThreat = NeoplasmColonyManager.getGroundThreat(unit.team, direct);
         if (directThreat < 1.0f) return direct;
 
         int selfWeight = field.weightAt(tile);
+        if (selfWeight < 0) return direct;
+
+        float roleMult = (role == ROLE_SUPPORT) ? 9.0f : 3.5f;
         Tile best = direct;
         float bestScore = Float.MAX_VALUE;
 
@@ -178,22 +452,57 @@ public class NeoplasmAIController extends AIController {
             Tile other = Vars.world.tile(tile.x + p.x, tile.y + p.y);
             if (other == null) continue;
             if (!unit.canPass(other.x, other.y)) continue;
+            if (other.dangerous() && !tile.dangerous()) continue;
             if (p.x != 0 && p.y != 0
                     && (!unit.canPass(tile.x + p.x, tile.y) || !unit.canPass(tile.x, tile.y + p.y))) {
                 continue;
             }
 
             int w = field.weightAt(other);
-            if (w < 0) continue;
-            if (selfWeight >= 0 && w > selfWeight + 5) continue;
+            // Strictly require forward/lateral progress so local sidestepping NEVER oscillates backwards!
+            if (w < 0 || w > selfWeight) continue;
 
             float t = NeoplasmColonyManager.getGroundThreat(unit.team, other);
-            float score = w + t * 14f;
+            float score = w + t * roleMult;
             if (score < bestScore) {
                 bestScore = score;
                 best = other;
             }
         }
         return best;
+    }
+
+    /** Native 60 FPS corner/edge stuck recovery for ground combat units. */
+    protected void tickGroundStuckRecovery() {
+        if (unit.isFlying() || unit.isShooting()) {
+            stuckSec = 0f;
+            unstickTimer = 0f;
+            stuckCheckX = unit.x;
+            stuckCheckY = unit.y;
+            return;
+        }
+        float dtSec = Time.delta / 60f;
+        if (unstickTimer > 0f) {
+            unstickTimer -= dtSec;
+            float baseAng = target != null ? unit.angleTo(target) : unit.rotation;
+            float jukeAng = baseAng + ensureStrafeSign() * 72f;
+            unit.movePref(vec.trns(jukeAng, unit.speed()));
+            return;
+        }
+        if (stuckCheckX < 0f) {
+            stuckCheckX = unit.x;
+            stuckCheckY = unit.y;
+            return;
+        }
+        stuckSec += dtSec;
+        if (stuckSec >= 1.4f) {
+            if (unit.within(stuckCheckX, stuckCheckY, 8f)) {
+                strafeSign = -ensureStrafeSign();
+                unstickTimer = 0.6f;
+            }
+            stuckCheckX = unit.x;
+            stuckCheckY = unit.y;
+            stuckSec = 0f;
+        }
     }
 }

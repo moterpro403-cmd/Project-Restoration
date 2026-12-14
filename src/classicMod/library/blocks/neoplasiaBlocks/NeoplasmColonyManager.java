@@ -72,6 +72,7 @@ public class NeoplasmColonyManager {
     /** Lock-free per-cell cauterization counts for background PathfinderCustom thread. */
     private static volatile byte[] cauterizedCells = new byte[1];
     private static float lastDecayTime = 0f;
+    private static float lastDecayRefreshTime = 0f;
     private static float lastNetSyncTime = -999f;
     private static volatile boolean chunkLoadedThisWorld = false;
 
@@ -175,6 +176,12 @@ public class NeoplasmColonyManager {
         public volatile String evoSummaryLine = "";
         public volatile String evoTiersLine = "";
 
+        /** Runtime tactical directives bridged from na-tactics.js so native Java AI steers at 60 FPS without tether lag. */
+        public volatile float breachX = -1f, breachY = -1f, breachExpire = 0f;
+        public volatile float airFlankX = -1f, airFlankY = -1f, airFlankEnemyX = -1f, airFlankEnemyY = -1f;
+        public volatile boolean airFlankActive = false;
+        public volatile float sanctX = -1f, sanctY = -1f;
+
         /** Forward frontier rally point for coordinated assault waves. */
         public float rallyX = -1f, rallyY = -1f;
 
@@ -208,6 +215,11 @@ public class NeoplasmColonyManager {
             lastAnnouncedAdapt = 0;
             evoSummaryLine = "";
             evoTiersLine = "";
+            breachX = breachY = -1f;
+            breachExpire = 0f;
+            airFlankX = airFlankY = airFlankEnemyX = airFlankEnemyY = -1f;
+            airFlankActive = false;
+            sanctX = sanctY = -1f;
             adrenalCharge = 0f;
             adrenalTime = 0f;
             assaultTime = 0f;
@@ -258,6 +270,7 @@ public class NeoplasmColonyManager {
             float bestRallyScore = Float.MAX_VALUE;
             float rx = -1f, ry = -1f;
             float fallbackHeartX = -1f, fallbackHeartY = -1f;
+            float fallbackSynX = -1f, fallbackSynY = -1f;
 
             var blds = team.data().buildings;
             for (int i = 0; i < blds.size; i++) {
@@ -292,6 +305,10 @@ public class NeoplasmColonyManager {
                         tu++;
                     } else if (b instanceof CausticSynapse.CausticSynapseBuild) {
                         sy++;
+                        if (fallbackSynX < 0f) {
+                            fallbackSynX = b.x;
+                            fallbackSynY = b.y;
+                        }
                     } else if (b instanceof CausticCarapace.CausticCarapaceBuild) {
                         ca++;
                     } else if (b instanceof CausticCord.CordBuild) {
@@ -308,6 +325,16 @@ public class NeoplasmColonyManager {
             carapaces = ca;
             cords = co;
             totalOrgans = all;
+
+            if (sanctX < 0f) {
+                if (fallbackSynX >= 0f) {
+                    sanctX = fallbackSynX;
+                    sanctY = fallbackSynY;
+                } else if (fallbackHeartX >= 0f) {
+                    sanctX = fallbackHeartX;
+                    sanctY = fallbackHeartY;
+                }
+            }
 
             // Count living combat troops (excluding Vesicles, Mattes, Larvae, Scavengers, and Pore Missiles) for wave coordination.
             int combat = 0;
@@ -474,25 +501,45 @@ public class NeoplasmColonyManager {
             if (u == null || u.team == null) return;
             if (isNeoplasmTeam(u.team)) {
                 ColonyState state = get(u.team);
-                float weight = (u.type == RUnitTypes.pallium || u.type == RUnitTypes.behemoth)
-                        ? 4.8f
-                        : (u.type == RUnitTypes.mule ? 3.2f : 2.4f);
-                if (u.isFlying()) {
-                    addAirThreat(u.team, u.x, u.y, weight);
-                    if (state != null) state.recentAirLosses = Math.min(30f, state.recentAirLosses + (u.type == RUnitTypes.pallium ? 2.5f : 1f));
+                String unm = u.type != null && u.type.name != null ? u.type.name : "";
+                boolean isLarva = unm.equals("restored-mind-neoplasm-larva");
+                boolean isScav = unm.equals("restored-mind-spore-scavenger");
+                boolean isNonCombat = isLarva || isScav || u.type == RUnitTypes.blob || u.type == RUnitTypes.matte;
+
+                float weight;
+                if (isLarva) {
+                    weight = 0.35f;
+                } else if (isScav) {
+                    weight = 0.90f;
+                } else if (u.type == RUnitTypes.blob) {
+                    weight = 1.6f;
+                } else if (u.type == RUnitTypes.matte) {
+                    weight = 2.0f;
                 } else {
-                    addGroundThreat(u.team, u.x, u.y, weight);
-                    if (state != null && u.type != RUnitTypes.blob) {
-                        float loss = u.type == RUnitTypes.behemoth ? 2.5f : (u.type == RUnitTypes.mule ? 1.8f : 1f);
+                    // Unified HP- and tier-scaled weight covering Java base, Apex HJSON, and all 15 Infested Erekir units.
+                    weight = Mathf.clamp(1.25f + u.maxHealth / 1200f, 1.35f, 5.2f);
+                }
+
+                int radCells = weight >= 3.8f ? 6 : 5;
+                if (u.isFlying()) {
+                    addAirThreat(u.team, u.x, u.y, weight, radCells);
+                    if (state != null && !isNonCombat) {
+                        float loss = Mathf.clamp(0.8f + u.maxHealth / 1200f, 0.9f, 2.5f);
+                        state.recentAirLosses = Math.min(30f, state.recentAirLosses + loss);
+                    }
+                } else {
+                    addGroundThreat(u.team, u.x, u.y, weight, radCells);
+                    if (state != null && !isNonCombat) {
+                        float loss = Mathf.clamp(0.8f + u.maxHealth / 1200f, 0.9f, 2.5f);
                         state.recentGroundLosses = Math.min(30f, state.recentGroundLosses + loss);
                     }
                 }
-                if (state != null && u.type != RUnitTypes.blob
+                if (state != null && !isNonCombat
                         && Units.findEnemyTile(u.team, u.x, u.y, 140f,
                         b -> b.isValid() && b instanceof mindustry.world.blocks.defense.turrets.Turret.TurretBuild) != null) {
                     state.recentTurretLosses = Math.min(25f, state.recentTurretLosses + 1.35f);
                 }
-                chargeAdrenal(u.team, 0.045f * NeoplasmSettings.difficultyAdrenalMult());
+                chargeAdrenal(u.team, (isNonCombat ? 0.015f : 0.045f) * NeoplasmSettings.difficultyAdrenalMult());
             }
         });
 
@@ -542,6 +589,7 @@ public class NeoplasmColonyManager {
         cauterizedTiles.clear();
         cauterizedCells = new byte[Math.max(1, gridW * gridH)];
         lastDecayTime = Time.time;
+        lastDecayRefreshTime = Time.time;
         lastNetSyncTime = -999f;
         jsSaveBlob = "";
         pendingJsLoadBlob = "";
@@ -632,16 +680,23 @@ public class NeoplasmColonyManager {
         // Decay threat grids, multi-axis telemetry counters, and expired cauterized tiles globally every ~1 second.
         if (now - lastDecayTime >= 60f) {
             lastDecayTime = now;
+            boolean triggerDecayRefresh = (now - lastDecayRefreshTime >= 360f);
+            if (triggerDecayRefresh) {
+                lastDecayRefreshTime = now;
+            }
             for (int t = 0; t < teamStates.length; t++) {
                 ColonyState c = teamStates[t];
                 if (c == null) continue;
-                decayArray(c.groundThreat);
+                boolean groundDecayed = decayArray(c.groundThreat);
                 decayArray(c.airThreat);
                 c.recentGroundLosses = c.recentGroundLosses > 0.05f ? c.recentGroundLosses * 0.94f : 0f;
                 c.recentAirLosses = c.recentAirLosses > 0.05f ? c.recentAirLosses * 0.94f : 0f;
                 c.recentWaterHits = c.recentWaterHits > 0.05f ? c.recentWaterHits * 0.94f : 0f;
                 c.recentThermalHits = c.recentThermalHits > 0.05f ? c.recentThermalHits * 0.94f : 0f;
                 c.recentTurretLosses = c.recentTurretLosses > 0.05f ? c.recentTurretLosses * 0.94f : 0f;
+                if (triggerDecayRefresh && groundDecayed && NeoplasmSettings.globalDeathAvoidance && RVars.pathfinderCustom != null) {
+                    RVars.pathfinderCustom.markThreatDirty(c.team);
+                }
             }
             pruneCauterizedTiles(now);
         }
@@ -665,12 +720,22 @@ public class NeoplasmColonyManager {
         }
     }
 
-    private static void decayArray(float[] arr) {
-        if (arr == null) return;
+    private static boolean decayArray(float[] arr) {
+        if (arr == null) return false;
+        boolean changed = false;
         for (int i = 0; i < arr.length; i++) {
-            if (arr[i] > 0.03f) arr[i] *= 0.96f;
-            else arr[i] = 0f;
+            float v = arr[i];
+            if (v > 0.03f) {
+                // Fortified killzones (>= 3.0) fade slowly (~50s half-life) so follow-up waves remember heavy defenses;
+                // minor skirmishes fade quickly (~20s half-life) so temporary raids don't linger.
+                arr[i] = v * (v >= 3.0f ? 0.986f : 0.965f);
+                changed = true;
+            } else if (v != 0f) {
+                arr[i] = 0f;
+                changed = true;
+            }
         }
+        return changed;
     }
 
     public static void triggerAdrenalSurge(Team team, CausticHeart.HeartBuilding origin) {
@@ -833,11 +898,11 @@ public class NeoplasmColonyManager {
         return state != null ? state.stage : 1;
     }
 
-    private static void stampRadialThreat(float[] grid, float worldX, float worldY, float amount) {
+    private static void stampRadialThreat(float[] grid, float worldX, float worldY, float amount, int radiusCells) {
         if (grid == null || amount <= 0f) return;
         int cx = mindustry.core.World.toTile(worldX) >> CELL_SHIFT;
         int cy = mindustry.core.World.toTile(worldY) >> CELL_SHIFT;
-        int r = THREAT_RADIUS_CELLS;
+        int r = Mathf.clamp(radiusCells, 2, 8);
         float maxDist = r + 0.5f;
 
         for (int dy = -r; dy <= r; dy++) {
@@ -862,18 +927,74 @@ public class NeoplasmColonyManager {
     }
 
     public static void addGroundThreat(Team team, float worldX, float worldY, float amount) {
+        addGroundThreat(team, worldX, worldY, amount, THREAT_RADIUS_CELLS);
+    }
+
+    public static void addGroundThreat(Team team, float worldX, float worldY, float amount, int radiusCells) {
         ColonyState state = get(team);
         if (state == null || amount <= 0f) return;
-        stampRadialThreat(state.groundThreat, worldX, worldY, amount);
+        stampRadialThreat(state.groundThreat, worldX, worldY, amount, radiusCells);
         if (NeoplasmSettings.globalDeathAvoidance && amount >= 1.5f && RVars.pathfinderCustom != null) {
             RVars.pathfinderCustom.markThreatDirty(team);
         }
     }
 
     public static void addAirThreat(Team team, float worldX, float worldY, float amount) {
+        addAirThreat(team, worldX, worldY, amount, THREAT_RADIUS_CELLS);
+    }
+
+    public static void addAirThreat(Team team, float worldX, float worldY, float amount, int radiusCells) {
         ColonyState state = get(team);
         if (state == null || amount <= 0f) return;
-        stampRadialThreat(state.airThreat, worldX, worldY, amount);
+        stampRadialThreat(state.airThreat, worldX, worldY, amount, radiusCells);
+    }
+
+    /**
+     * Rhino-safe static dispatch bridge for numeric-arg calls from JS.
+     * Mindustry disables Rhino primitive wrapping, converting Float/Integer back to Double before
+     * Method.invoke(null, Object[]), which otherwise causes IllegalArgumentException on float/int params.
+     */
+    public static Object jsInvoke(String op, Object a0, Object a1, Object a2, Object a3, Object a4) {
+        if (op == null) return null;
+        try {
+            if ("addGroundThreat".equals(op) && a0 instanceof Team && a1 instanceof Number && a2 instanceof Number && a3 instanceof Number) {
+                float wx = ((Number) a1).floatValue();
+                float wy = ((Number) a2).floatValue();
+                float amt = ((Number) a3).floatValue();
+                if (a4 instanceof Number) {
+                    addGroundThreat((Team) a0, wx, wy, amt, ((Number) a4).intValue());
+                } else {
+                    addGroundThreat((Team) a0, wx, wy, amt);
+                }
+                return null;
+            }
+            if ("addAirThreat".equals(op) && a0 instanceof Team && a1 instanceof Number && a2 instanceof Number && a3 instanceof Number) {
+                float wx = ((Number) a1).floatValue();
+                float wy = ((Number) a2).floatValue();
+                float amt = ((Number) a3).floatValue();
+                if (a4 instanceof Number) {
+                    addAirThreat((Team) a0, wx, wy, amt, ((Number) a4).intValue());
+                } else {
+                    addAirThreat((Team) a0, wx, wy, amt);
+                }
+                return null;
+            }
+            if ("chargeAdrenal".equals(op) && a0 instanceof Team && a1 instanceof Number) {
+                chargeAdrenal((Team) a0, ((Number) a1).floatValue());
+                return null;
+            }
+            if ("cauterizeTile".equals(op) && a0 instanceof Number && a1 instanceof Number && a2 instanceof Number) {
+                cauterizeTile(((Number) a0).intValue(), ((Number) a1).intValue(), ((Number) a2).floatValue());
+                return null;
+            }
+            if ("getGroundThreat".equals(op) && a0 instanceof Team && a1 instanceof Number && a2 instanceof Number) {
+                return getGroundThreat((Team) a0, ((Number) a1).intValue(), ((Number) a2).intValue());
+            }
+            if ("getAirThreat".equals(op) && a0 instanceof Team && a1 instanceof Number && a2 instanceof Number) {
+                return getAirThreat((Team) a0, ((Number) a1).intValue(), ((Number) a2).intValue());
+            }
+        } catch (Throwable ignored) {}
+        return null;
     }
 
     /** Backwards-compatible alias stamping ground threat (used by tests & general callers). */
@@ -889,6 +1010,20 @@ public class NeoplasmColonyManager {
     public static float getAirThreat(Team team, int tileX, int tileY) {
         if (team == null || team.id < 0 || team.id >= teamStates.length) return 0f;
         return sampleGrid(teamStates[team.id] != null ? teamStates[team.id].airThreat : null, tileX, tileY);
+    }
+
+    /** Smooth 5-point cross sampler across 2x2 threat cells to prevent jagged boundary steering. */
+    public static float sampleGroundThreatSmooth(Team team, float worldX, float worldY) {
+        if (team == null || team.id < 0 || team.id >= teamStates.length) return 0f;
+        ColonyState state = teamStates[team.id];
+        return state != null ? sampleGridSmooth(state.groundThreat, worldX, worldY) : 0f;
+    }
+
+    /** Smooth 5-point cross sampler across 2x2 air threat cells for fluid AA dodging. */
+    public static float sampleAirThreatSmooth(Team team, float worldX, float worldY) {
+        if (team == null || team.id < 0 || team.id >= teamStates.length) return 0f;
+        ColonyState state = teamStates[team.id];
+        return state != null ? sampleGridSmooth(state.airThreat, worldX, worldY) : 0f;
     }
 
     public static float getThreat(Team team, int tileX, int tileY) {
@@ -916,9 +1051,23 @@ public class NeoplasmColonyManager {
         return (idx >= 0 && idx < grid.length) ? grid[idx] : 0f;
     }
 
+    private static float sampleGridSmooth(float[] grid, float worldX, float worldY) {
+        if (grid == null || Vars.world == null) return 0f;
+        int maxTX = Math.max(0, Vars.world.width() - 1);
+        int maxTY = Math.max(0, Vars.world.height() - 1);
+        int tx = Mathf.clamp((int) (worldX / Vars.tilesize), 0, maxTX);
+        int ty = Mathf.clamp((int) (worldY / Vars.tilesize), 0, maxTY);
+        float c = sampleGrid(grid, tx, ty);
+        float n = sampleGrid(grid, tx, Math.min(maxTY, ty + 2));
+        float s = sampleGrid(grid, tx, Math.max(0, ty - 2));
+        float e = sampleGrid(grid, Math.min(maxTX, tx + 2), ty);
+        float w = sampleGrid(grid, Math.max(0, tx - 2), ty);
+        return c * 0.48f + (n + s + e + w) * 0.13f;
+    }
+
     /**
-     * Thread-safe O(1) extra flowfield cost fed directly into PathfinderCustom.updateFrontier()
-     * so the entire swarm & cord network globally routes around fortified killzones & scorched firebreaks!
+     * Thread-safe O(1) nonlinear flowfield cost fed directly into PathfinderCustom.updateFrontier()
+     * so units take light detours around minor skirmishes while decisively rerouting around heavy killzones.
      */
     public static int getGlobalFlowPenalty(int teamId, int tileX, int tileY, boolean isCord) {
         int penalty = 0;
@@ -938,10 +1087,16 @@ public class NeoplasmColonyManager {
 
         if (NeoplasmSettings.globalDeathAvoidance && teamId >= 0 && teamId < teamStates.length) {
             ColonyState state = teamStates[teamId];
-            if (state != null && state.totalOrgans > 0) {
+            if (state != null && state.groundThreat != null) {
                 float t = sampleGrid(state.groundThreat, tileX, tileY);
                 if (t > 0.15f) {
-                    penalty += Math.min(140, Math.round(t * (isCord ? 8f : 14f)));
+                    if (t <= 2.5f) {
+                        penalty += Math.round(t * (isCord ? 5f : 7f));
+                    } else {
+                        float base = 2.5f * (isCord ? 5f : 7f);
+                        float extra = (t - 2.5f) * (isCord ? 12f : 24f);
+                        penalty += Math.min(isCord ? 95 : 210, Math.round(base + extra));
+                    }
                 }
             }
         }

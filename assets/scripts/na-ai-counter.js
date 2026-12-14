@@ -192,6 +192,26 @@ function collectNeoplasmTargetsForTeam(aiTeam, aiCores, snap) {
         pushTarget(bTur, "infested", 115);
     }
 
+    // Also track live T4/T5 Neoplasm bosses menacing AI bases as high-priority emergency intercept targets!
+    var bosses = snap.liveT5Bosses || [];
+    for (var bi = 0; bi < bosses.length; bi++) {
+        var bossU = bosses[bi];
+        if (!bossU || bossU.dead || bossU.team === aiTeam) continue;
+        var bCore = aiCores.length > 0 ? minDistToList(bossU.x, bossU.y, aiCores) : 99999;
+        if (bCore <= 95 * Vars.tilesize) {
+            targets.push({
+                build: bossU,
+                id: "u" + String(bossU.id),
+                x: bossU.x,
+                y: bossU.y,
+                kind: "boss",
+                basePriority: 320,
+                dCore: bCore,
+                emergency: true
+            });
+        }
+    }
+
     return targets;
 }
 
@@ -208,7 +228,9 @@ function pickBestTargetForSquad(sx, sy, isAir, targets) {
         var distTiles = dist / Vars.tilesize;
 
         var score = t.basePriority - distTiles * (isAir ? 0.55 : 0.95);
-        if (isAir) {
+        if (t.kind === "boss") {
+            score += 90;
+        } else if (isAir) {
             // Air wings prefer decapitation strikes on Hearts, Drop Sacs & Catapults!
             if (t.kind === "heart") score += 45;
             else if (t.kind === "launcher" || t.kind === "catapult") score += 30;
@@ -245,6 +267,13 @@ function issueAttackOrderSafe(u, targetBuild, allowConvertWaveAI) {
 
         var cmd = u.command();
         if (!cmd) return false;
+
+        // Do not overwrite an AI unit that is already actively shooting a closer valid hostile target!
+        if (typeof u.isShooting === "function" && u.isShooting() && cmd.attackTarget && !cmd.attackTarget.dead) {
+            var rng = (u.type && u.type.range) ? u.type.range : 160;
+            var curD2 = ((cmd.attackTarget.x - u.x) * (cmd.attackTarget.x - u.x)) + ((cmd.attackTarget.y - u.y) * (cmd.attackTarget.y - u.y));
+            if (curD2 <= (rng * 1.1) * (rng * 1.1)) return true;
+        }
 
         // Use native CommandAI.commandTarget(Teamc) so Mindustry pathfinding, weapon range & kiting work naturally!
         if (typeof cmd.commandTarget === "function") {

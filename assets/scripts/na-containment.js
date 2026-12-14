@@ -553,6 +553,102 @@ function sweepQuarantineScanners(snap) {
     }
 }
 
+var tmpDroneVec = null;
+
+function tickAutonomousSterilizerDrones(snap) {
+    if ((Vars.net && Vars.net.client())) return;
+    if (!snap || !snap.sterilizerDrones || snap.sterilizerDrones.length === 0) return;
+
+    var drones = snap.sterilizerDrones;
+    var refs = colonyMod.refs;
+    var rMax = 320;
+    var rMax2 = rMax * rMax;
+
+    for (var i = 0; i < drones.length; i++) {
+        var d = drones[i];
+        if (!isUnitValid(d)) continue;
+        try {
+            if (typeof d.isPlayer === "function" && d.isPlayer()) continue;
+            // Respect human RTS CommandAI orders completely!
+            if (typeof d.isCommandable === "function" && d.isCommandable()) {
+                var cmd = d.command();
+                if (cmd && (cmd.targetPos != null || cmd.attackTarget != null)) continue;
+            }
+        } catch (eCmd) {}
+
+        // 1. Seek nearest infected, Bio-Rotted, or wounded friendly unit within 320px
+        var bestAlly = null;
+        var bestScore = rMax2;
+        if (Groups && Groups.unit) {
+            try {
+                // Lightweight priority scan across team units without capturing per-frame closures
+                var allyList = (d.team && d.team.data && d.team.data().units) ? d.team.data().units : null;
+                if (allyList && allyList.size > 0) {
+                    var lim = Math.min(allyList.size, 80);
+                    for (var ai = 0; ai < lim; ai++) {
+                        var a = allyList.get(ai);
+                        if (!a || a === d || !isUnitValid(a)) continue;
+                        var dx = a.x - d.x;
+                        var dy = a.y - d.y;
+                        var d2 = dx * dx + dy * dy;
+                        if (d2 > rMax2) continue;
+
+                        var hasRot = !!(refs.rotStatus && a.hasEffect && a.hasEffect(refs.rotStatus));
+                        var infProg = unitInfectMod.getInfestedUnitProgress(a);
+                        var hurt = (a.maxHealth > 0 && a.health < a.maxHealth * 0.88);
+                        if (!hasRot && infProg <= 0.05 && !hurt) continue;
+
+                        var sc = d2 * (infProg > 0.20 ? 0.35 : (hasRot ? 0.55 : 0.90));
+                        if (sc < bestScore) {
+                            bestScore = sc;
+                            bestAlly = a;
+                        }
+                    }
+                }
+            } catch (eSc) {}
+        }
+
+        var goalX = -1, goalY = -1, holdR = 36;
+        if (bestAlly) {
+            goalX = bestAlly.x;
+            goalY = bestAlly.y;
+            holdR = 40;
+        } else {
+            // 2. Otherwise escort the nearest Aegis Sovereign flagship or Ashgate Purifier on the same team
+            var flagships = snap.sovereignFlagships || [];
+            var bestFd2 = 420 * 420;
+            for (var fi = 0; fi < flagships.length; fi++) {
+                var fs = flagships[fi];
+                if (!isUnitValid(fs) || fs.team !== d.team || fs === d) continue;
+                var fdx = fs.x - d.x;
+                var fdy = fs.y - d.y;
+                var fd2 = fdx * fdx + fdy * fdy;
+                if (fd2 < bestFd2) {
+                    bestFd2 = fd2;
+                    goalX = fs.x;
+                    goalY = fs.y;
+                    holdR = 64;
+                }
+            }
+        }
+
+        if (goalX < 0) continue;
+        var gdx = goalX - d.x;
+        var gdy = goalY - d.y;
+        var gd2 = gdx * gdx + gdy * gdy;
+        if (gd2 > holdR * holdR) {
+            try {
+                if (!tmpDroneVec) tmpDroneVec = new Vec2();
+                var spd = (d.type && d.type.speed) ? d.type.speed : 2.35;
+                tmpDroneVec.set(gdx, gdy).setLength(spd * 0.90);
+                if (typeof d.movePref === "function") d.movePref(tmpDroneVec);
+                else if (typeof d.moveAt === "function") d.moveAt(tmpDroneVec);
+                if (typeof d.lookAt === "function") d.lookAt(goalX, goalY);
+            } catch (eMv) {}
+        }
+    }
+}
+
 function updateContainment() {
     if (!Vars.state.isPlaying() || Vars.state.isPaused() || Vars.state.isEditor()) return;
 
@@ -577,6 +673,9 @@ function updateContainment() {
 
     var snap = colonyMod.getSnapshot();
     if (!snap) return;
+
+    // 0. Per-frame idle support patrol for uncommanded Sterilizer Drones (respects RTS orders!)
+    tickAutonomousSterilizerDrones(snap);
 
     // 1. Pylon & Cryo-Dome pulse timer (4.0s independent cadence)
     pylonTickAccum += dtSec;

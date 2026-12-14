@@ -1,22 +1,71 @@
 package classicMod.library.ai;
 
+import arc.math.Angles;
 import arc.math.Mathf;
 import arc.math.geom.*;
+import classicMod.content.NeoplasmSettings;
 import mindustry.core.World;
 import mindustry.entities.Sized;
-import mindustry.gen.Building;
+import mindustry.entities.Units;
+import mindustry.gen.*;
 import mindustry.world.Tile;
+import mindustry.world.blocks.defense.turrets.Turret;
+import mindustry.world.meta.BlockFlag;
 
 import static mindustry.Vars.*;
 
 /**
- * Ground assault & flanking AI for Renale, Worm, Mule, and Immitis Stalker.
+ * Role-specialized ground assault, tank standoff, crawler crush, and artillery kiting AI
+ * for base Java ground units, Apex ground units, and Infested Erekir ground tanks/mechs.
  */
 public class NeoplasmHugAI extends NeoplasmAIController {
+
+    @Override
+    public Teamc findTarget(float x, float y, float range, boolean air, boolean ground) {
+        // Immediate self-defense against nearby hostile units or turrets shooting at this unit.
+        float defenseR = Math.max(unit.type.range * 1.1f, 128f);
+        Teamc closeThreat = Units.closestTarget(unit.team, x, y, defenseR,
+                u -> u.isValid() && u.checkTarget(air, ground),
+                t -> ground && t.isValid() && (t instanceof Turret.TurretBuild || t.within(x, y, Math.max(unit.hitSize * 2.5f, 48f))));
+        if (closeThreat != null) return closeThreat;
+
+        var result = findMainTarget(x, y, range, air, ground);
+        if (checkTarget(result, x, y, range)) {
+            Teamc near = target(x, y, range, air, ground);
+            if (near != null) return near;
+        }
+        return result != null ? result : target(x, y, 600f, air, ground);
+    }
+
+    @Override
+    public Teamc findMainTarget(float x, float y, float range, boolean air, boolean ground) {
+        var core = targetFlag(x, y, BlockFlag.core, true);
+        if (core != null && Mathf.within(x, y, core.getX(), core.getY(), range)) {
+            return core;
+        }
+        if (unit.type != null && unit.type.targetFlags != null) {
+            for (var flag : unit.type.targetFlags) {
+                if (flag == null) {
+                    Teamc result = target(x, y, range, air, ground);
+                    if (result != null) return result;
+                } else if (ground) {
+                    Teamc result = targetFlag(x, y, flag, true);
+                    if (result != null) return result;
+                }
+            }
+        }
+        Teamc fallback = target(x, y, range, air, ground);
+        return fallback != null ? fallback : core;
+    }
+
     @Override
     public void updateMovement() {
-        Building core = unit.closestEnemyCore();
+        if (tryRetreatToSanctuary()) {
+            faceMovement();
+            return;
+        }
 
+        Building core = unit.closestEnemyCore();
         if (core != null && unit.within(core, unit.range() / 1.1f + core.block.size * tilesize / 2f)) {
             target = core;
             for (var mount : unit.mounts) {
@@ -32,34 +81,84 @@ public class NeoplasmHugAI extends NeoplasmAIController {
             if (spawner != null && unit.within(spawner, state.rules.dropZoneRadius + 120f)) move = false;
         }
 
-        if (target != null && unit.within(target, Math.max(unit.type.range, 64f)) && !World.raycast(unit.tileX(), unit.tileY(), target.tileX(), target.tileY(), (x, y) -> {
+        float effRange = Math.max(unit.type.range, 64f);
+        Building targetBuild = target instanceof Building ? (Building) target : null;
+        if (target != null && unit.within(target, effRange) && !World.raycast(unit.tileX(), unit.tileY(), target.tileX(), target.tileY(), (x, y) -> {
             for (Point2 p : Geometry.d4c) {
-                if (!unit.canPass(x + p.x, y + p.y)) {
+                int nx = x + p.x, ny = y + p.y;
+                Tile nt = world.tile(nx, ny);
+                if (targetBuild != null && nt != null && nt.build == targetBuild) continue;
+                if (!unit.canPass(nx, ny)) {
                     return true;
                 }
             }
             return false;
         })) {
-            float desiredRange = unit.hasWeapons() && unit.type.range > 48f
-                    ? unit.type.range * 0.75f
-                    : (unit.hitSize + (target instanceof Sized s ? s.hitSize() : 1f)) * 0.5f;
+            stuckSec = 0f;
+            unstickTimer = 0f;
+            stuckCheckX = unit.x;
+            stuckCheckY = unit.y;
 
-            if (unit.within(target, desiredRange)) {
-                // Orbit / strafe target cleanly
-                unit.movePref(vec.set(target).sub(unit).rotate(90f).setLength(unit.speed()));
+            int role = getUnitRole();
+            boolean isCrawler = !unit.type.omniMovement && unit.type.crushDamage > 0f;
+            boolean isTank = !unit.type.omniMovement && !unit.type.faceTarget;
+
+            if (isCrawler) {
+                // Crawlers (Worm, Mule) drive directly forward to train fixed maws and connect crush damage!
+                float tgtHit = target instanceof Sized s ? s.hitSize() : 1f;
+                float contactDist = (unit.hitSize + tgtHit) * 0.45f;
+                if (!unit.within(target, contactDist)) {
+                    unit.movePref(vec.set(target).sub(unit).limit(unit.speed()));
+                }
+            } else if (isTank) {
+                // Rotating-turret tanks hold steady standoff without awkward sideways strafe.
+                if (unit.within(target, effRange * 0.42f)) {
+                    float backX = unit.x + (unit.x - target.getX());
+                    float backY = unit.y + (unit.y - target.getY());
+                    moveTowardGroundSafe(backX, backY, 0.85f, true);
+                } else if (!unit.within(target, effRange * 0.74f)) {
+                    moveTowardGroundSafe(target.getX(), target.getY(), 1.0f, true);
+                }
+            } else if (role == ROLE_ARTILLERY) {
+                // Artillery & Snipers hold [0.62..0.84 * range], backing away if rushed and strafing safely!
+                if (unit.within(target, effRange * 0.56f)) {
+                    float kiteX = unit.x + (unit.x - target.getX());
+                    float kiteY = unit.y + (unit.y - target.getY());
+                    moveTowardGroundSafe(kiteX, kiteY, 0.95f, true);
+                } else if (!unit.within(target, effRange * 0.84f)) {
+                    moveTowardGroundSafe(target.getX(), target.getY(), 1.0f, true);
+                } else {
+                    performSafeGroundStrafe(true);
+                }
             } else {
-                unit.movePref(vec.set(target).sub(unit).limit(unit.speed()));
+                // Omni brawlers & T5 Spearheads close comfortably and sidestep obstacles safely.
+                float holdMult = (role == ROLE_SPEARHEAD) ? 0.70f : 0.58f;
+                if (unit.within(target, effRange * holdMult)) {
+                    performSafeGroundStrafe(role != ROLE_SPEARHEAD);
+                } else {
+                    moveTowardGroundSafe(target.getX(), target.getY(), 1.0f, role != ROLE_SPEARHEAD);
+                }
             }
         } else if (move) {
-            if (shouldRallyAtFront()) {
+            if (tryPushBreach()) {
+                // Actively storming an opened turret breach.
+            } else if (shouldRallyAtFront()) {
                 if (!unit.within(rallyTmp.x, rallyTmp.y, 44f)) {
-                    unit.movePref(vec.set(rallyTmp.x, rallyTmp.y).sub(unit).limit(unit.speed()));
+                    if (!moveTowardGroundSafe(rallyTmp.x, rallyTmp.y, 1.0f, true)) {
+                        pathfind(PathfinderCustom.fieldCore);
+                    }
                 } else {
-                    // Gently mill around rally point so pack doesn't clump on one tile
-                    unit.movePref(vec.set(rallyTmp.x, rallyTmp.y).sub(unit).rotate(90f).setLength(unit.speed() * 0.35f));
+                    Tile cur = unit.tileOn();
+                    float ang = unit.angleTo(rallyTmp.x, rallyTmp.y) + 90f * ensureStrafeSign();
+                    float sx = unit.x + Angles.trnsx(ang, 16f);
+                    float sy = unit.y + Angles.trnsy(ang, 16f);
+                    if (isGroundPointPassable(sx, sy, cur)) {
+                        unit.movePref(vec.trns(ang, unit.speed() * 0.35f));
+                    }
                 }
             } else {
                 pathfind(PathfinderCustom.fieldCore);
+                tickGroundStuckRecovery();
             }
         }
 
@@ -67,6 +166,36 @@ public class NeoplasmHugAI extends NeoplasmAIController {
             unit.elevation = Mathf.approachDelta(unit.elevation, 0f, unit.type.riseSpeed);
         }
 
-        faceTarget();
+        if (unit.type.faceTarget) {
+            faceTarget();
+        } else {
+            faceMovement();
+        }
+    }
+
+    private void performSafeGroundStrafe(boolean avoidThreat) {
+        if (target == null) return;
+        Tile cur = unit.tileOn();
+        int sign = ensureStrafeSign();
+        float toTgt = unit.angleTo(target);
+        float a1 = toTgt + 90f * sign;
+        float x1 = unit.x + Angles.trnsx(a1, 18f);
+        float y1 = unit.y + Angles.trnsy(a1, 18f);
+        float curThr = avoidThreat && NeoplasmSettings.globalDeathAvoidance ? sampleGroundThreatAt(unit.x, unit.y) : 0f;
+
+        if (isGroundPointPassable(x1, y1, cur)
+                && (!avoidThreat || !NeoplasmSettings.globalDeathAvoidance || sampleGroundThreatAt(x1, y1) <= curThr + 0.5f)) {
+            unit.movePref(vec.trns(a1, unit.speed() * 0.90f));
+            return;
+        }
+
+        // Flip strafe direction when blocked by walls/cliffs or higher threat
+        strafeSign = -sign;
+        float a2 = toTgt + 90f * strafeSign;
+        float x2 = unit.x + Angles.trnsx(a2, 18f);
+        float y2 = unit.y + Angles.trnsy(a2, 18f);
+        if (isGroundPointPassable(x2, y2, cur)) {
+            unit.movePref(vec.trns(a2, unit.speed() * 0.90f));
+        }
     }
 }

@@ -139,22 +139,13 @@ function hookDeathAndBreachEvents() {
     if (eventsHooked) return;
     eventsHooked = true;
 
-    // 1. Custom Apex Unit Death Weighting
+    // 1. Clean up live HP tracking on unit death (Java NeoplasmColonyManager.UnitDestroyEvent stamps
+    //    unified HP/tier-scaled threat for all base Java, Apex HJSON, and Infested Erekir units!)
     try {
         if (typeof UnitDestroyEvent !== "undefined") {
             Events.on(UnitDestroyEvent, function(e) {
-                if (Vars.net && Vars.net.client()) return;
-                if (!e || !e.unit || !e.unit.type || !e.unit.team) return;
-                var u = e.unit;
-                var nm = String(u.type.name || "");
-                var w = APEX_UNIT_DEATH_WEIGHTS[nm];
-                if (!w) return;
-
-                if (w.ground > 0) colonyMod.addGroundThreat(u.team, u.x, u.y, w.ground);
-                if (w.air > 0) colonyMod.addAirThreat(u.team, u.x, u.y, w.air);
-
-                // Clean up HP tracker
-                delete lastHpByUnitId[String(u.id)];
+                if (!e || !e.unit || !e.unit.id) return;
+                delete lastHpByUnitId[String(e.unit.id)];
             });
         }
     } catch (eU) {
@@ -177,11 +168,11 @@ function hookDeathAndBreachEvents() {
                 // [A] Custom high-value Neoplasm organ destroyed -> stamp strong ground threat
                 var orgWeight = HIGH_VALUE_ORGAN_DEATH_WEIGHTS[bn];
                 if (orgWeight && orgWeight > 0) {
-                    colonyMod.addGroundThreat(b.team, wx, wy, orgWeight);
+                    colonyMod.addGroundThreat(b.team, wx, wy, orgWeight, 5);
                     return;
                 }
 
-                // [B] Enemy turret destroyed -> carve out heatmap around rubble & trigger breach surge!
+                // [B] Enemy turret destroyed -> carve out heatmap around rubble & wake breach surge!
                 if (isTurretBlock(blk) && !colonyMod.isNeoplasmOrgan(blk)) {
                     var snap = colonyMod.getSnapshot();
                     if (!snap || !snap.teamList) return;
@@ -200,16 +191,22 @@ function hookDeathAndBreachEvents() {
                         var localA = colonyMod.getAirThreat(col.team, e.tile.x, e.tile.y);
                         if (dx * dx + dy * dy <= maxDist2 || localG >= 0.4 || localA >= 0.4) {
                             colonyMod.carveThreatRadius(col.team, wx, wy, 5, 0.10);
+                            colonyMod.markPathfinderThreatDirtyNow(col.team);
                             breachByTeam[String(col.team.id)] = {
                                 x: wx,
                                 y: wy,
                                 expire: Time.time + 600
                             };
-                            // Break rally immediately inside existing Java NeoplasmHugAI/FlyingAI to flood the breach!
+                            // Break rally & bridge breach point directly into 60 FPS Java NeoplasmAIController!
                             try {
                                 var stBr = colonyMod.getColonyStateObj(col.team);
-                                if (stBr && typeof stBr.assaultTime === "number" && stBr.assaultTime < 720) {
-                                    stBr.assaultTime = 720;
+                                if (stBr) {
+                                    if (typeof stBr.assaultTime === "number" && stBr.assaultTime < 720) {
+                                        stBr.assaultTime = 720;
+                                    }
+                                    stBr.breachX = wx;
+                                    stBr.breachY = wy;
+                                    stBr.breachExpire = Time.time + 600;
                                 }
                             } catch (eBr) {}
                         }
@@ -249,9 +246,9 @@ function senseLiveDamageAndTurrets(snap) {
                     var stampAmt = Math.min(maxAmt, 0.80 + lostFrac * 2.8);
                     var flying = !!(u.type && u.type.flying);
                     if (flying) {
-                        colonyMod.addAirThreat(u.team, u.x, u.y, stampAmt);
+                        colonyMod.addAirThreat(u.team, u.x, u.y, stampAmt, 4);
                     } else {
-                        colonyMod.addGroundThreat(u.team, u.x, u.y, stampAmt);
+                        colonyMod.addGroundThreat(u.team, u.x, u.y, stampAmt, 4);
                     }
                 }
             }
@@ -267,10 +264,12 @@ function senseLiveDamageAndTurrets(snap) {
 
 function scoutSightedTurrets(snap) {
     if (!colonyMod.isDeathAvoidanceEnabled()) return;
-    // 2. Sighted Enemy Turret Scouting (throttled to 5.5s so PathfinderCustom flowfield never starves!)
+    // 2. Sighted Enemy Turret, Pylon & Cryo-Dome Scouting (throttled to 4.5s)
     var units = snap.bioUnits;
     var turretsList = snap.enemyTurrets || [];
-    if (turretsList.length === 0 || snap.teamList.length === 0) return;
+    var pylonsList = snap.pylons || [];
+    var domesList = snap.cryoDomes || [];
+    if ((turretsList.length === 0 && pylonsList.length === 0 && domesList.length === 0) || snap.teamList.length === 0) return;
     var isGiant = (Vars.world.width() * Vars.world.height() >= 140000);
 
     for (var ti = 0; ti < snap.teamList.length; ti++) {
@@ -278,30 +277,31 @@ function scoutSightedTurrets(snap) {
         if (!col || col.hearts <= 0) continue;
         var cTeam = col.team;
 
-        // Gather up to 10 scout positions (combat units + frontline hearts)
+        // Gather up to 12 scout positions (combat units + frontline hearts)
         var scouts = [];
-        for (var ui = 0; ui < units.length && scouts.length < 8; ui++) {
+        for (var ui = 0; ui < units.length && scouts.length < 9; ui++) {
             var su = units[ui];
             if (su && !su.dead && su.team === cTeam) {
                 scouts.push({ x: su.x, y: su.y });
             }
         }
-        var mainC = col.components[0];
-        if (mainC && mainC.hearts) {
-            for (var hi = 0; hi < mainC.hearts.length && scouts.length < 10; hi++) {
-                var hb = mainC.hearts[hi];
+        for (var ci = 0; ci < col.components.length && scouts.length < 16; ci++) {
+            var comp = col.components[ci];
+            if (!comp || !comp.hearts) continue;
+            for (var hi = 0; hi < comp.hearts.length && scouts.length < 16; hi++) {
+                var hb = comp.hearts[hi];
                 if (hb && !hb.dead) scouts.push({ x: hb.x, y: hb.y });
             }
         }
         if (scouts.length === 0) continue;
 
         var stamped = 0;
-        for (var ei = 0; ei < turretsList.length && stamped < 10; ei++) {
+        for (var ei = 0; ei < turretsList.length && stamped < 14; ei++) {
             var et = turretsList[ei];
             if (!et.build || et.build.dead || et.team === cTeam) continue;
 
             // Check if any scout is within firing/sight range of this enemy turret
-            var sightR = et.range + 48;
+            var sightR = (et.range || 160) + 48;
             var sightR2 = sightR * sightR;
             var spotted = false;
             for (var si = 0; si < scouts.length; si++) {
@@ -316,12 +316,56 @@ function scoutSightedTurrets(snap) {
 
             var tx = Math.floor(et.x / Vars.tilesize);
             var ty = Math.floor(et.y / Vars.tilesize);
-            // Keep sighted ground-threat stamps gentle so PathfinderCustom stays smooth
-            if (et.targetGround && !isGiant && colonyMod.getGroundThreat(cTeam, tx, ty) < 2.6) {
-                colonyMod.addGroundThreat(cTeam, et.x, et.y, 0.75);
+            var radCells = Math.max(3, Math.min(7, Math.round((et.range || 160) / 44)));
+            if (et.targetGround && colonyMod.getGroundThreat(cTeam, tx, ty) < 2.8) {
+                colonyMod.addGroundThreat(cTeam, et.x, et.y, isGiant ? 0.55 : 0.75, radCells);
             }
             if (et.targetAir && colonyMod.getAirThreat(cTeam, tx, ty) < 4.5) {
-                colonyMod.addAirThreat(cTeam, et.x, et.y, 0.85);
+                colonyMod.addAirThreat(cTeam, et.x, et.y, 0.90, radCells);
+            }
+            stamped++;
+        }
+
+        // Also stamp active enemy Quarantine Pylons and Cryo-Domes near friendly units/hearts
+        var containR2 = 176 * 176;
+        for (var pi = 0; pi < pylonsList.length && stamped < 18; pi++) {
+            var py = pylonsList[pi];
+            if (!py || !py.build || py.build.dead || py.team === cTeam) continue;
+            var pySpotted = false;
+            for (var s1 = 0; s1 < scouts.length; s1++) {
+                var pdx = scouts[s1].x - py.x;
+                var pdy = scouts[s1].y - py.y;
+                if (pdx * pdx + pdy * pdy <= containR2) { pySpotted = true; break; }
+            }
+            if (!pySpotted) continue;
+            var ptx = Math.floor(py.x / Vars.tilesize);
+            var pty = Math.floor(py.y / Vars.tilesize);
+            if (colonyMod.getGroundThreat(cTeam, ptx, pty) < 3.6) {
+                colonyMod.addGroundThreat(cTeam, py.x, py.y, 1.6, 5);
+            }
+            if (colonyMod.getAirThreat(cTeam, ptx, pty) < 3.6) {
+                colonyMod.addAirThreat(cTeam, py.x, py.y, 1.3, 5);
+            }
+            stamped++;
+        }
+
+        for (var di = 0; di < domesList.length && stamped < 20; di++) {
+            var dm = domesList[di];
+            if (!dm || dm.dead || dm.team === cTeam) continue;
+            var dmSpotted = false;
+            for (var s2 = 0; s2 < scouts.length; s2++) {
+                var ddx = scouts[s2].x - dm.x;
+                var ddy = scouts[s2].y - dm.y;
+                if (ddx * ddx + ddy * ddy <= containR2) { dmSpotted = true; break; }
+            }
+            if (!dmSpotted) continue;
+            var dtx = Math.floor(dm.x / Vars.tilesize);
+            var dty = Math.floor(dm.y / Vars.tilesize);
+            if (colonyMod.getGroundThreat(cTeam, dtx, dty) < 3.0) {
+                colonyMod.addGroundThreat(cTeam, dm.x, dm.y, 1.2, 5);
+            }
+            if (colonyMod.getAirThreat(cTeam, dtx, dty) < 3.0) {
+                colonyMod.addAirThreat(cTeam, dm.x, dm.y, 1.0, 5);
             }
             stamped++;
         }
@@ -330,7 +374,7 @@ function scoutSightedTurrets(snap) {
 
 function sampleLaneAirThreat(team, x0, y0, x1, y1, mx, my) {
     var sum = 0;
-    var steps = 6;
+    var steps = 8;
     for (var s = 1; s < steps; s++) {
         var t = s / steps;
         var omt = 1.0 - t;
@@ -344,9 +388,37 @@ function sampleLaneAirThreat(team, x0, y0, x1, y1, mx, my) {
     return sum;
 }
 
+function syncColonySanctuaryToJava(col, jst) {
+    if (!col || !jst || !col.components || col.components.length === 0) return;
+    var main = col.components[0];
+    var pick = null;
+    if (main.aegisGlands && main.aegisGlands.length > 0) pick = main.aegisGlands[0];
+    if (!pick && main.synapses && main.synapses.length > 0) pick = main.synapses[0];
+    if (!pick && main.hearts && main.hearts.length > 0) pick = main.hearts[0];
+    if (pick && !pick.dead) {
+        try {
+            jst.sanctX = pick.x;
+            jst.sanctY = pick.y;
+        } catch (eS) {}
+    }
+}
+
 function updateAirFlankWaypoints(snap) {
     if (!colonyMod.isDeathAvoidanceEnabled()) {
         airFlankByTeam = {};
+        if (snap && snap.teamList) {
+            for (var ci = 0; ci < snap.teamList.length; ci++) {
+                var cOff = snap.teamList[ci];
+                if (!cOff) continue;
+                var stOff = colonyMod.getColonyStateObj(cOff.team);
+                if (stOff) {
+                    try {
+                        stOff.airFlankActive = false;
+                        syncColonySanctuaryToJava(cOff, stOff);
+                    } catch (eOff) {}
+                }
+            }
+        }
         return;
     }
 
@@ -356,11 +428,15 @@ function updateAirFlankWaypoints(snap) {
     for (var i = 0; i < snap.teamList.length; i++) {
         var col = snap.teamList[i];
         var tid = String(col.team.id);
+        var jst = colonyMod.getColonyStateObj(col.team);
         var main = col.components[0];
         if (!main || col.hearts <= 0) {
             delete airFlankByTeam[tid];
+            if (jst) { try { jst.airFlankActive = false; } catch (eA0) {} }
             continue;
         }
+
+        if (jst) syncColonySanctuaryToJava(col, jst);
 
         var sx = main.centerX * Vars.tilesize;
         var sy = main.centerY * Vars.tilesize;
@@ -372,6 +448,7 @@ function updateAirFlankWaypoints(snap) {
         } catch (eEc) {}
         if (!ec) {
             delete airFlankByTeam[tid];
+            if (jst) { try { jst.airFlankActive = false; } catch (eA1) {} }
             continue;
         }
 
@@ -382,6 +459,7 @@ function updateAirFlankWaypoints(snap) {
         var dist = Math.sqrt(dx * dx + dy * dy);
         if (dist < 200) {
             delete airFlankByTeam[tid];
+            if (jst) { try { jst.airFlankActive = false; } catch (eA2) {} }
             continue;
         }
 
@@ -392,23 +470,32 @@ function updateAirFlankWaypoints(snap) {
         var aaTier = evoMod.getTraitTier(col.team, "antiAir");
         var specFl = evoMod.getSpecialization(col.team);
         var wideFlank = (aaTier >= 2 || specFl === "skyraider");
-        var flankOff = Math.min((wideFlank ? 44 : 34) * Vars.tilesize, dist * (wideFlank ? 0.50 : 0.42));
 
-        var leftX = Math.max(48, Math.min(worldW - 48, midX + px * flankOff));
-        var leftY = Math.max(48, Math.min(worldH - 48, midY + py * flankOff));
-        var rightX = Math.max(48, Math.min(worldW - 48, midX - px * flankOff));
-        var rightY = Math.max(48, Math.min(worldH - 48, midY - py * flankOff));
+        var nearOff = Math.min(24 * Vars.tilesize, dist * 0.30);
+        var wideOff = Math.min((wideFlank ? 48 : 40) * Vars.tilesize, dist * (wideFlank ? 0.52 : 0.44));
+        var candOffs = [nearOff, -nearOff, wideOff, -wideOff];
 
         var directThr = sampleLaneAirThreat(col.team, sx, sy, ex, ey, midX, midY);
-        var leftThr = sampleLaneAirThreat(col.team, sx, sy, ex, ey, leftX, leftY);
-        var rightThr = sampleLaneAirThreat(col.team, sx, sy, ex, ey, rightX, rightY);
+        var bestSideX = midX;
+        var bestSideY = midY;
+        var bestSideThr = 999999;
 
-        var bestSideX = (leftThr <= rightThr) ? leftX : rightX;
-        var bestSideY = (leftThr <= rightThr) ? leftY : rightY;
-        var bestSideThr = Math.min(leftThr, rightThr);
+        for (var c = 0; c < candOffs.length; c++) {
+            var off = candOffs[c];
+            var cx = Math.max(48, Math.min(worldW - 48, midX + px * off));
+            var cy = Math.max(48, Math.min(worldH - 48, midY + py * off));
+            var cThr = sampleLaneAirThreat(col.team, sx, sy, ex, ey, cx, cy);
+            // Tiny preference for inner near-flank when threats match closely
+            var score = cThr + (Math.abs(off) > nearOff * 1.1 ? 0.15 : 0.0);
+            if (score < bestSideThr) {
+                bestSideThr = cThr;
+                bestSideX = cx;
+                bestSideY = cy;
+            }
+        }
 
-        var triggerThr = wideFlank ? 2.2 : 4.5;
-        var marginMult = wideFlank ? 0.78 : 0.60;
+        var triggerThr = wideFlank ? 2.2 : 4.2;
+        var marginMult = wideFlank ? 0.78 : 0.62;
         if (directThr >= triggerThr && bestSideThr < directThr * marginMult) {
             airFlankByTeam[tid] = {
                 x: bestSideX,
@@ -419,8 +506,18 @@ function updateAirFlankWaypoints(snap) {
                 enemyX: ex,
                 enemyY: ey
             };
+            if (jst) {
+                try {
+                    jst.airFlankX = bestSideX;
+                    jst.airFlankY = bestSideY;
+                    jst.airFlankEnemyX = ex;
+                    jst.airFlankEnemyY = ey;
+                    jst.airFlankActive = true;
+                } catch (eJ1) {}
+            }
         } else {
             delete airFlankByTeam[tid];
+            if (jst) { try { jst.airFlankActive = false; } catch (eJ2) {} }
         }
     }
 }
@@ -496,8 +593,6 @@ function applySafeSteer(u, targetX, targetY, strength) {
 
 function updateRoleBasedSteering(snap) {
     if (!colonyMod.isDeathAvoidanceEnabled()) return;
-    var units = snap.bioUnits;
-    if (!units || units.length === 0) return;
 
     var now = Time.time;
 
@@ -507,163 +602,50 @@ function updateRoleBasedSteering(snap) {
         if (breachByTeam[bk].expire <= now) delete breachByTeam[bk];
     }
 
+    // Sanctuary retreat, spearhead breach push, wide air flanking, and artillery standoff kiting now run
+    // natively at 60 FPS inside NeoplasmAIController / NeoplasmHugAI / NeoplasmFlyingAI.
+    // JS only retains Containment-evolved Quarantine Pylon avoidance so units don't fight Java steering.
+    if (!snap.pylons || snap.pylons.length === 0) return;
+    var units = snap.bioUnits;
+    if (!units || units.length === 0) return;
+
+    var contTierByTid = {};
+
     for (var i = 0; i < units.length; i++) {
         var u = units[i];
         if (!u || u.dead || !u.type || !u.team) continue;
-        // Never hijack player-controlled or player RTS-commanded units!
         if (!colonyMod.useColonyAI(u)) continue;
 
         var nm = String(u.type.name || "");
-        if (nm === "restored-mind-spore-scavenger" || nm === "restored-mind-neoplasm-larva") continue;
+        if (!ROLE_FRAGILE_SUPPORT[nm]) continue;
         if (nm === "restored-mind-vesicle" && metaMod.isMetastasisActive(u.team)) continue;
-        // Let active Cardius Heart defenders stay locked on defense without offense steering pulling them away!
         var dEntry = heartDefenderById[String(u.id)];
         if (dEntry && dEntry.expire > now) continue;
+
         var tid = String(u.team.id);
-        var col = snap.teams[tid];
-        if (!col) continue;
-
-        var tx = Math.floor(u.x / Vars.tilesize);
-        var ty = Math.floor(u.y / Vars.tilesize);
-        var hpFrac = (u.maxHealth > 0) ? (u.health / u.maxHealth) : 1.0;
-        var breach = breachByTeam[tid];
-
-        var uSpec = evoMod.getSpecialization(u.team);
-        var uDir = evoMod.getColonyDirective(u.team);
-        var uFortT = evoMod.getTraitTier(u.team, "fortress");
-        var uThermT = evoMod.getTraitTier(u.team, "thermal");
-        var uContT = evoMod.getTraitTier(u.team, "containment");
-        var uSwT = evoMod.getTraitTier(u.team, "swarm");
-
-        // ROLE 1: T4/T5 Siege Spearheads -> soak turret fire & push harder under Siege Carapace (Juggernaut)!
-        if (ROLE_T5_SPEARHEAD[nm]) {
-            var spearFloor = (uSpec === "juggernaut" || uFortT >= 2) ? 0.25 : 0.35;
-            if (hpFrac > spearFloor) {
-                if (breach) {
-                    var bdx = breach.x - u.x;
-                    var bdy = breach.y - u.y;
-                    var bDist2 = bdx * bdx + bdy * bdy;
-                    if (bDist2 <= 290 * 290 && bDist2 > 32 * 32) {
-                        applySafeSteer(u, breach.x, breach.y, (uDir === "SIEGE_BREACH") ? 0.96 : 0.85);
-                        continue;
-                    }
-                }
-                var curT = u.type.flying ? colonyMod.getAirThreat(u.team, tx, ty) : colonyMod.getGroundThreat(u.team, tx, ty);
-                var maxPushThr = (uSpec === "juggernaut") ? 11.0 : 8.0;
-                if (curT >= 1.2 && curT <= maxPushThr) {
-                    try {
-                        var ec = Vars.teams && Vars.teams.closestEnemyCore ? Vars.teams.closestEnemyCore(u.x, u.y, u.team) : null;
-                        if (ec) applySafeSteer(u, ec.x, ec.y, (uDir === "SIEGE_BREACH") ? 0.78 : 0.65);
-                    } catch (eEc) {}
-                }
-            } else {
-                // Wounded spearhead pulls back to Aegis/Synapse to recover!
-                var sSanc = findNearestSanctuary(u, col);
-                if (sSanc) {
-                    var sd2 = ((sSanc.x - u.x) * (sSanc.x - u.x)) + ((sSanc.y - u.y) * (sSanc.y - u.y));
-                    if (sd2 > 44 * 44) applySafeSteer(u, sSanc.x, sSanc.y, 0.88);
-                }
-            }
-            continue;
+        var uContT = contTierByTid[tid];
+        if (typeof uContT !== "number") {
+            uContT = evoMod.getTraitTier(u.team, "containment");
+            contTierByTid[tid] = uContT;
         }
+        if (uContT < 1) continue;
 
-        // ROLE 2: Fragile Colonizers & Medics -> tactical retreat + Quarantine Pylon dodge under Containment!
-        if (ROLE_FRAGILE_SUPPORT[nm]) {
-            var retFrac = (uSpec === "predator" || uSpec === "skyraider") ? 0.48 : 0.42;
-            if (hpFrac < retFrac) {
-                var sanc = findNearestSanctuary(u, col);
-                if (sanc) {
-                    var sdx = sanc.x - u.x;
-                    var sdy = sanc.y - u.y;
-                    if (sdx * sdx + sdy * sdy > 36 * 36) {
-                        applySafeSteer(u, sanc.x, sanc.y, 1.05);
-                        continue;
-                    }
-                }
-            }
+        // Defer to native sanctuary retreat if the Java controller is actively retreating
+        var isRetreating = false;
+        try {
+            var ctrl = u.controller ? u.controller() : null;
+            if (ctrl && ctrl.retreating) isRetreating = true;
+        } catch (eRt) {}
+        if (isRetreating) continue;
 
-            // Under Containment adaptation, fragile units actively skirt active Quarantine Pylon ranges!
-            if (uContT >= 1 && snap.pylons && snap.pylons.length > 0) {
-                var dodgedPylon = false;
-                for (var pi = 0; pi < snap.pylons.length; pi++) {
-                    var py = snap.pylons[pi];
-                    if (!py || !py.build || py.build.dead || py.team === u.team) continue;
-                    var pdx = u.x - py.x;
-                    var pdy = u.y - py.y;
-                    if (pdx * pdx + pdy * pdy < 142 * 142) {
-                        applySafeSteer(u, u.x + pdx, u.y + pdy, 1.02);
-                        dodgedPylon = true;
-                        break;
-                    }
-                }
-                if (dodgedPylon) continue;
-            }
-
-            var myThr = u.type.flying ? colonyMod.getAirThreat(u.team, tx, ty) : colonyMod.getGroundThreat(u.team, tx, ty);
-            if (myThr >= 2.0) {
-                var bestX = u.x;
-                var bestY = u.y;
-                var bestThr = myThr;
-                var dirs = [[4, 0], [-4, 0], [0, 4], [0, -4]];
-                for (var d = 0; d < 4; d++) {
-                    var ntx = tx + dirs[d][0];
-                    var nty = ty + dirs[d][1];
-                    if (ntx < 2 || nty < 2 || ntx >= Vars.world.width() - 2 || nty >= Vars.world.height() - 2) continue;
-                    if (!u.type.flying && !isGroundStepPassable(u, ntx * Vars.tilesize, nty * Vars.tilesize)) continue;
-                    var nt = u.type.flying ? colonyMod.getAirThreat(u.team, ntx, nty) : colonyMod.getGroundThreat(u.team, ntx, nty);
-                    if (nt < bestThr) {
-                        bestThr = nt;
-                        bestX = ntx * Vars.tilesize;
-                        bestY = nty * Vars.tilesize;
-                    }
-                }
-                if (bestThr < myThr - 0.35) {
-                    applySafeSteer(u, bestX, bestY, 0.95);
-                    continue;
-                }
-            }
-        }
-
-        // ROLE 3: Flying Flankers -> commit harder to wide rim flanks under Sky-Stalker / Anti-Air adaptation!
-        if (ROLE_AIR_FLANKER[nm]) {
-            var flank = airFlankByTeam[tid];
-            if (flank && flank.active) {
-                var dEnemy2 = ((flank.enemyX - u.x) * (flank.enemyX - u.x)) + ((flank.enemyY - u.y) * (flank.enemyY - u.y));
-                var dFlank2 = ((flank.x - u.x) * (flank.x - u.x)) + ((flank.y - u.y) * (flank.y - u.y));
-                var minCoreR = (nm === "restored-mind-spore-infector") ? 260 : ((uSpec === "skyraider") ? 195 : 160);
-                if (dEnemy2 > minCoreR * minCoreR && dFlank2 > 56 * 56) {
-                    applySafeSteer(u, flank.x, flank.y, (uSpec === "skyraider") ? 0.94 : 0.80);
-                    continue;
-                }
-            }
-        }
-
-        // ROLE 3b: Artillery & Snipers -> wider standoff kiting under Thermal/Fortress/Elemental Standoff!
-        if (ROLE_ARTILLERY_KITER[nm]) {
-            try {
-                var uRange = (u.type && u.type.range) ? u.type.range : 210;
-                var kiteRatio = (uDir === "ELEMENTAL_STANDOFF" || uThermT >= 2 || uFortT >= 2) ? 0.56 : 0.44;
-                var minSafe = uRange * kiteRatio;
-                if (typeof Units !== "undefined" && Units.closestEnemy) {
-                    var closeThreat = Units.closestEnemy(u.team, u.x, u.y, minSafe, getAliveUnitBoolf());
-                    if (closeThreat) {
-                        var kdx = u.x - closeThreat.x;
-                        var kdy = u.y - closeThreat.y;
-                        applySafeSteer(u, u.x + kdx, u.y + kdy, 0.90);
-                        continue;
-                    }
-                }
-            } catch (eKite) {}
-        }
-
-        // ROLE 4: Adaptive Offense — Breach-Rush & Predator Swarm Envelopment!
-        if (breach && !u.type.flying) {
-            var rdx = breach.x - u.x;
-            var rdy = breach.y - u.y;
-            var rd2 = rdx * rdx + rdy * rdy;
-            var rushRange = (uDir === "SWARM_RUSH" || uSwT >= 2) ? 300 : 240;
-            if (rd2 <= rushRange * rushRange && rd2 > 28 * 28) {
-                applySafeSteer(u, breach.x, breach.y, (uDir === "SWARM_RUSH" || uSwT >= 2) ? 0.78 : 0.55);
+        for (var pi = 0; pi < snap.pylons.length; pi++) {
+            var py = snap.pylons[pi];
+            if (!py || !py.build || py.build.dead || py.team === u.team) continue;
+            var pdx = u.x - py.x;
+            var pdy = u.y - py.y;
+            if (pdx * pdx + pdy * pdy < 142 * 142) {
+                applySafeSteer(u, u.x + pdx, u.y + pdy, 1.02);
+                break;
             }
         }
     }
@@ -715,6 +697,23 @@ function tuneExistingUnitAIProperties() {
             setNativeTargetFlags(getU("restored-mind-carrion-ram"),           [fTurret, fFactory, fCore, null]);
             setNativeTargetFlags(getU("restored-mind-blight-wasp"),           [fGen, fFactory, fTurret, null]);
             setNativeTargetFlags(getU("restored-mind-plague-colossus"),       [fTurret, fReactor, fFactory, fCore, null]);
+
+            // Infested Erekir units (5 tanks, 5 mechs, 5 ships)
+            setNativeTargetFlags(getU("restored-mind-infested-stell"),        [fTurret, fFactory, fCore, null]);
+            setNativeTargetFlags(getU("restored-mind-infested-locus"),        [fTurret, fFactory, fCore, null]);
+            setNativeTargetFlags(getU("restored-mind-infested-precept"),      [fTurret, fFactory, fGen, fCore, null]);
+            setNativeTargetFlags(getU("restored-mind-infested-vanquish"),     [fTurret, fReactor, fFactory, fCore, null]);
+            setNativeTargetFlags(getU("restored-mind-infested-conquer"),      [fTurret, fReactor, fCore, null]);
+            setNativeTargetFlags(getU("restored-mind-infested-merui"),        [fTurret, fGen, fFactory, null]);
+            setNativeTargetFlags(getU("restored-mind-infested-cleroi"),       [fTurret, fFactory, fCore, null]);
+            setNativeTargetFlags(getU("restored-mind-infested-anthicus"),     [fTurret, fFactory, fReactor, fCore, null]);
+            setNativeTargetFlags(getU("restored-mind-infested-tecta"),        [fTurret, fFactory, fCore, null]);
+            setNativeTargetFlags(getU("restored-mind-infested-collaris"),     [fTurret, fReactor, fCore, null]);
+            setNativeTargetFlags(getU("restored-mind-infested-elude"),        [fGen, fFactory, fTurret, null]);
+            setNativeTargetFlags(getU("restored-mind-infested-avert"),        [fGen, fFactory, fTurret, null]);
+            setNativeTargetFlags(getU("restored-mind-infested-obviate"),      [fGen, fFactory, fTurret, null]);
+            setNativeTargetFlags(getU("restored-mind-infested-quell"),        [fTurret, fReactor, fFactory, fCore, null]);
+            setNativeTargetFlags(getU("restored-mind-infested-disrupt"),      [fTurret, fReactor, fCore, null]);
         }
 
         // Matte Carrier: disable rotateMoveFirst so compiled HelperBlobAI glides cleanly without pivot stalls!
@@ -733,7 +732,12 @@ function tuneExistingUnitAIProperties() {
                 "restored-mind-neoplasm-lancer",
                 "restored-mind-neoplasm-behemoth",
                 "restored-mind-carrion-ram",
-                "restored-mind-plague-colossus"
+                "restored-mind-plague-colossus",
+                "restored-mind-infested-merui",
+                "restored-mind-infested-cleroi",
+                "restored-mind-infested-anthicus",
+                "restored-mind-infested-tecta",
+                "restored-mind-infested-collaris"
             ];
             for (var i = 0; i < legNames.length; i++) {
                 var lu = getU(legNames[i]);
@@ -1529,7 +1533,7 @@ function updateTactics() {
         senseLiveDamageAndTurrets(snap);
     }
 
-    if (turretScoutAccum >= 5.5) {
+    if (turretScoutAccum >= 4.5) {
         turretScoutAccum = 0;
         scoutSightedTurrets(snap);
     }
