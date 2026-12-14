@@ -864,9 +864,70 @@ function updateInfectorHunterSteering(snap) {
     }
 }
 
+var PKT_ASSIM_SYNC = "rm-assim-sync";
+var assimNetHooked = false;
+var clientInfestOverlays = [];
+var assimSyncAccum = 0;
+var hadAssimSync = false;
+
+function sendAssimSync(emptyClear) {
+    if (!(Vars.net && Vars.net.server())) return;
+    var parts = [];
+    if (!emptyClear) {
+        for (var id in infestById) {
+            if (!Object.prototype.hasOwnProperty.call(infestById, id)) continue;
+            var st = infestById[id];
+            if (!st || !st.build || st.build.dead || st.prog < 0.05) continue;
+            parts.push(
+                Math.round(st.x) + "," +
+                Math.round(st.y) + "," +
+                (st.size | 0) + "," +
+                Math.max(50, Math.min(1000, Math.round(st.prog * 1000)))
+            );
+            if (parts.length >= 24) break;
+        }
+    }
+    try {
+        if (typeof Call !== "undefined" && typeof Call.clientPacketReliable === "function") {
+            Call.clientPacketReliable(PKT_ASSIM_SYNC, parts.join(";"));
+        }
+    } catch (eNet) {}
+}
+
+function applyAssimNetPacket(payload) {
+    if (!(Vars.net && Vars.net.client())) return;
+    clientInfestOverlays = [];
+    if (!payload || payload.length === 0) return;
+    var items = String(payload).split(";");
+    for (var i = 0; i < items.length && i < 24; i++) {
+        var f = items[i].split(",");
+        if (f.length < 4) continue;
+        var ox = parseFloat(f[0]);
+        var oy = parseFloat(f[1]);
+        var osz = parseInt(f[2], 10);
+        var pm = parseInt(f[3], 10);
+        if (isNaN(ox) || isNaN(oy) || isNaN(pm)) continue;
+        clientInfestOverlays.push({
+            x: ox,
+            y: oy,
+            size: Math.max(1, osz || 3),
+            prog: Math.max(0.05, Math.min(1.0, pm / 1000.0))
+        });
+    }
+}
+
 function initAssimilate() {
     bindInfestedDrawers();
     hookDestructionTakeover();
+    if (assimNetHooked) return;
+    assimNetHooked = true;
+    try {
+        if (typeof Vars !== "undefined" && Vars.netClient && typeof Vars.netClient.addPacketHandler === "function") {
+            Vars.netClient.addPacketHandler(PKT_ASSIM_SYNC, cons(function(payload) {
+                applyAssimNetPacket(payload);
+            }));
+        }
+    } catch (eNet) {}
 }
 
 function updateAssimilate() {
@@ -908,17 +969,43 @@ function updateAssimilate() {
         sustainAccum = 0;
         updateInfestedSustenanceAndIndustry(snap, susDt);
     }
+
+    if (Vars.net && Vars.net.server()) {
+        assimSyncAccum += dtSec;
+        if (assimSyncAccum >= 0.80) {
+            assimSyncAccum = 0;
+            var hasAnyInf = false;
+            for (var ak in infestById) {
+                if (Object.prototype.hasOwnProperty.call(infestById, ak) && infestById[ak] && infestById[ak].prog >= 0.05) {
+                    hasAnyInf = true;
+                    break;
+                }
+            }
+            if (hasAnyInf) {
+                sendAssimSync(false);
+                hadAssimSync = true;
+            } else if (hadAssimSync) {
+                sendAssimSync(true);
+                hadAssimSync = false;
+            }
+        }
+    }
 }
 
 function drawAssimilateEffects() {
     if (!Vars.state.isPlaying()) return;
 
     try {
+        var isClient = !!(Vars.net && Vars.net.client());
         var hasInf = false;
-        for (var k in infestById) {
-            if (Object.prototype.hasOwnProperty.call(infestById, k)) {
-                hasInf = true;
-                break;
+        if (isClient) {
+            hasInf = (clientInfestOverlays.length > 0);
+        } else {
+            for (var k in infestById) {
+                if (Object.prototype.hasOwnProperty.call(infestById, k)) {
+                    hasInf = true;
+                    break;
+                }
             }
         }
         if (!hasInf && captureRings.length === 0) return;
@@ -931,37 +1018,60 @@ function drawAssimilateEffects() {
         var halfH = cam.height * 0.5 + 96;
         Draw.z(Layer.effect + 1);
 
-        for (var id in infestById) {
-            if (!Object.prototype.hasOwnProperty.call(infestById, id)) continue;
-            var st = infestById[id];
-            if (!st || !st.build || st.build.dead || st.prog < 0.05) continue;
-            if (Math.abs(st.x - camX) > halfW || Math.abs(st.y - camY) > halfH) continue;
+        if (isClient) {
+            for (var ci = 0; ci < clientInfestOverlays.length; ci++) {
+                var cst = clientInfestOverlays[ci];
+                if (!cst || cst.prog < 0.05) continue;
+                if (Math.abs(cst.x - camX) > halfW || Math.abs(cst.y - camY) > halfH) continue;
 
-            // Creeping bio-tethers showing which cords or Spore Infectors are infecting this target!
-            if (st.tethers && st.tethers.length > 0) {
-                Draw.color(Pal.neoplasm1);
-                Draw.alpha(0.45 + st.prog * 0.40);
-                Lines.stroke(1.4 + st.prog * 1.2);
-                for (var ti = 0; ti < st.tethers.length; ti++) {
-                    var tp = st.tethers[ti];
-                    Lines.line(tp.x, tp.y, st.x, st.y);
-                }
+                var cRad = cst.size * 4.4 + Math.sin(Time.time / 7.0) * 1.6;
+                Draw.color(Pal.neoplasm2);
+                Draw.alpha(0.30 + cst.prog * 0.55);
+                Lines.stroke(1.6 + cst.prog * 2.2);
+                Lines.poly(cst.x, cst.y, 6, cRad, Time.time * 1.4);
+
+                var cBarW = cst.size * 7.5;
+                var cBarY = cst.y + cst.size * 4.5 + 4;
+                Draw.color(Color.black);
+                Draw.alpha(0.65);
+                Fill.rect(cst.x, cBarY, cBarW + 2, 4.5);
+                Draw.color(cst.prog > 0.72 ? Pal.neoplasm1 : Pal.neoplasm2);
+                Draw.alpha(0.95);
+                Fill.rect(cst.x - cBarW * 0.5 + (cBarW * cst.prog) * 0.5, cBarY, cBarW * cst.prog, 2.6);
             }
+        } else {
+            for (var id in infestById) {
+                if (!Object.prototype.hasOwnProperty.call(infestById, id)) continue;
+                var st = infestById[id];
+                if (!st || !st.build || st.build.dead || st.prog < 0.05) continue;
+                if (Math.abs(st.x - camX) > halfW || Math.abs(st.y - camY) > halfH) continue;
 
-            var rad = st.size * 4.4 + Math.sin(Time.time / 7.0) * 1.6;
-            Draw.color(Pal.neoplasm2);
-            Draw.alpha(0.30 + st.prog * 0.55);
-            Lines.stroke(1.6 + st.prog * 2.2);
-            Lines.poly(st.x, st.y, 6, rad, Time.time * 1.4);
+                // Creeping bio-tethers showing which cords or Spore Infectors are infecting this target!
+                if (st.tethers && st.tethers.length > 0) {
+                    Draw.color(Pal.neoplasm1);
+                    Draw.alpha(0.45 + st.prog * 0.40);
+                    Lines.stroke(1.4 + st.prog * 1.2);
+                    for (var ti = 0; ti < st.tethers.length; ti++) {
+                        var tp = st.tethers[ti];
+                        Lines.line(tp.x, tp.y, st.x, st.y);
+                    }
+                }
 
-            var barW = st.size * 7.5;
-            var barY = st.y + st.size * 4.5 + 4;
-            Draw.color(Color.black);
-            Draw.alpha(0.65);
-            Fill.rect(st.x, barY, barW + 2, 4.5);
-            Draw.color(st.prog > 0.72 ? Pal.neoplasm1 : Pal.neoplasm2);
-            Draw.alpha(0.95);
-            Fill.rect(st.x - barW * 0.5 + (barW * st.prog) * 0.5, barY, barW * st.prog, 2.6);
+                var rad = st.size * 4.4 + Math.sin(Time.time / 7.0) * 1.6;
+                Draw.color(Pal.neoplasm2);
+                Draw.alpha(0.30 + st.prog * 0.55);
+                Lines.stroke(1.6 + st.prog * 2.2);
+                Lines.poly(st.x, st.y, 6, rad, Time.time * 1.4);
+
+                var barW = st.size * 7.5;
+                var barY = st.y + st.size * 4.5 + 4;
+                Draw.color(Color.black);
+                Draw.alpha(0.65);
+                Fill.rect(st.x, barY, barW + 2, 4.5);
+                Draw.color(st.prog > 0.72 ? Pal.neoplasm1 : Pal.neoplasm2);
+                Draw.alpha(0.95);
+                Fill.rect(st.x - barW * 0.5 + (barW * st.prog) * 0.5, barY, barW * st.prog, 2.6);
+            }
         }
 
         for (var j = 0; j < captureRings.length; j++) {
@@ -980,12 +1090,15 @@ function drawAssimilateEffects() {
 
 function resetWorld() {
     infestById = {};
+    clientInfestOverlays = [];
     isolatedSecById = {};
     industryTimerById = {};
     captureRings = [];
     tickAccum = 0;
     sustainAccum = 0;
     huntAccum = 0;
+    assimSyncAccum = 0;
+    hadAssimSync = false;
 }
 
 module.exports = {

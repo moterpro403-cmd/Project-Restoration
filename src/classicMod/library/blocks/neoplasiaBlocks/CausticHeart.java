@@ -195,6 +195,7 @@ public class CausticHeart extends NeoplasmBlock {
 
         @Override
         public void death() {
+            if (this.dead) return;
             // Stage 3+ Cardius Heart Death-Throe: dramatic corrosive burst & surviving colony frenzy (zero free combat troops!)
             if (!deathImminent() && !Vars.net.client() && NeoplasmColonyManager.getStage(team) >= 3) {
                 float rad = 64f;

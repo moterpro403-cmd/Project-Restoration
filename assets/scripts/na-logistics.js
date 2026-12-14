@@ -1949,6 +1949,36 @@ function tryBuildTeamPayloadNetwork(col) {
     return false;
 }
 
+var pruneAccum = 0;
+
+function pruneStaleLogisticsCaches(snap) {
+    var liveIds = {};
+    var drvs = (snap && snap.allPayloadDrivers) ? snap.allPayloadDrivers : [];
+    for (var i = 0; i < drvs.length; i++) {
+        if (drvs[i] && !drvs[i].dead) liveIds[String(drvs[i].id)] = true;
+    }
+    var cats = (snap && snap.allPayloadCatapults) ? snap.allPayloadCatapults : [];
+    for (var j = 0; j < cats.length; j++) {
+        if (cats[j] && !cats[j].dead) liveIds[String(cats[j].id)] = true;
+    }
+    var now = Time.time;
+    for (var k1 in roleById) {
+        if (Object.prototype.hasOwnProperty.call(roleById, k1) && !liveIds[k1]) {
+            delete roleById[k1];
+        }
+    }
+    for (var k2 in reinforceCdById) {
+        if (Object.prototype.hasOwnProperty.call(reinforceCdById, k2) && (!liveIds[k2] || reinforceCdById[k2] <= now)) {
+            delete reinforceCdById[k2];
+        }
+    }
+    for (var k3 in catDispatchCdById) {
+        if (Object.prototype.hasOwnProperty.call(catDispatchCdById, k3) && (!liveIds[k3] || catDispatchCdById[k3] <= now)) {
+            delete catDispatchCdById[k3];
+        }
+    }
+}
+
 function updateLogistics() {
     if (!Vars.state.isPlaying() || Vars.state.isPaused() || Vars.state.isEditor()) return;
     if (Vars.net && Vars.net.client()) return;
@@ -1965,6 +1995,12 @@ function updateLogistics() {
     buildAccum += dt;
     catapultAccum += dt;
     catBuildAccum += dt;
+    pruneAccum += dt;
+
+    if (pruneAccum >= 8.0) {
+        pruneAccum = 0;
+        pruneStaleLogisticsCaches(snap);
+    }
 
     if (siphonAccum >= 0.55) {
         siphonAccum = 0;
@@ -2160,6 +2196,7 @@ function resetWorld() {
     catDispatchCdById = {};
     roleById = {};
     reinforceCdById = {};
+    pruneAccum = 0;
     rrCursor = 0;
 }
 

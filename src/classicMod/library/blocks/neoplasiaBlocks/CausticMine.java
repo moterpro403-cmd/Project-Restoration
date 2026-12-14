@@ -32,6 +32,7 @@ public class CausticMine extends NeoplasmBlock {
             if (detonated || unit == null || unit.team == this.team) return;
             detonated = true;
             triggered();
+            if (Vars.net.client()) return;
 
             float radius = 64f;
             float radius2 = radius * radius;
@@ -56,7 +57,7 @@ public class CausticMine extends NeoplasmBlock {
                 }
             }
 
-            damage(health);
+            kill();
         }
 
         @Override

@@ -80,11 +80,11 @@ function smartDefensesEnabled() {
 }
 
 function alertsEnabled() {
-    return Core.settings.getBool(KEYS.ALERTS, DEFAULTS.ALERTS);
+    return Core.settings.getBool("neoplasm-colony-alerts", Core.settings.getBool(KEYS.ALERTS, DEFAULTS.ALERTS));
 }
 
 function heatmapEnabled() {
-    return Core.settings.getBool(KEYS.HEATMAP, DEFAULTS.HEATMAP);
+    return Core.settings.getBool("neoplasm-tactical-overlay", Core.settings.getBool(KEYS.HEATMAP, DEFAULTS.HEATMAP));
 }
 
 function assimilateEnabled() {

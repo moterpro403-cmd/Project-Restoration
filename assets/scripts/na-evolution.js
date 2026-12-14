@@ -497,8 +497,44 @@ function hookEvolutionEvents() {
 }
 
 // ==============================================================================
-// 2. SILENCE LEGACY JAVA 5-AXIS ADAPTATION
+// 2. SILENCE LEGACY JAVA 5-AXIS ADAPTATION & BRIDGE LIVE EVOLUTION HUD
 // ==============================================================================
+var DIRECTIVE_LABELS = {
+    SIEGE_BREACH: "Siege Breach",
+    WIDE_FLANK: "Wide Flank",
+    SWARM_RUSH: "Swarm Rush",
+    PURGE_PYLONS: "Purge Pylons",
+    ELEMENTAL_STANDOFF: "Standoff",
+    PROBE: "Probing"
+};
+
+function pushHudBridge(team, st, existingJst) {
+    if (!team) return;
+    try {
+        var jst = existingJst || colonyMod.getColonyStateObj(team);
+        if (!jst) return;
+        if (!st) st = ensureTeamState(team);
+        var dirLabel = DIRECTIVE_LABELS[st.directive] || "Probing";
+        var summary = "";
+        if (st.specialization && SPECIALIZATIONS[st.specialization]) {
+            var spInfo = SPECIALIZATIONS[st.specialization];
+            summary = "[" + spInfo.colorHex + "]" + spInfo.name + "[] [gray]|[] [#82e0ff]" + dirLabel + "[]";
+        } else {
+            summary = "[#c370c9]Adaptive[] [gray]|[] [lightgray]" + dirLabel + "[]";
+        }
+
+        var act = st.activeList || [];
+        var tParts = [];
+        for (var i = 0; i < act.length && i < 3; i++) {
+            var meta = AXIS_META[act[i].key];
+            if (!meta) continue;
+            tParts.push("[" + meta.colorHex + "]" + meta.shortName + " T" + (act[i].tier | 0) + "[]");
+        }
+        jst.evoSummaryLine = summary;
+        jst.evoTiersLine = tParts.join("  ");
+    } catch (eHud) {}
+}
+
 function silenceLegacyJavaAdaptation(snap) {
     if (!snap || !snap.teamList) return;
     for (var i = 0; i < snap.teamList.length; i++) {
@@ -513,6 +549,7 @@ function silenceLegacyJavaAdaptation(snap) {
             jst.recentThermalHits = 0;
             jst.recentTurretLosses = 0;
             if (typeof jst.lastAnnouncedAdapt === "number") jst.lastAnnouncedAdapt = 99;
+            pushHudBridge(col.team, teamEvo[String(col.team.id)], jst);
         } catch (eSil) {}
     }
 }
@@ -817,6 +854,7 @@ function evaluateColonyGenome(col, dtSec) {
     } else {
         st.tagText = "";
     }
+    pushHudBridge(col.team, st);
 }
 
 // ==============================================================================
@@ -1377,6 +1415,142 @@ function drawEvolutionEffects() {
     } catch (e) {}
 }
 
+function exportPersistState() {
+    var teamsOut = {};
+    var any = false;
+    for (var tid in teamEvo) {
+        if (!Object.prototype.hasOwnProperty.call(teamEvo, tid)) continue;
+        var st = teamEvo[tid];
+        if (!st) continue;
+        var hasData = !!(st.specialization);
+        var pOut = {};
+        var mOut = {};
+        var tOut = {};
+        for (var i = 0; i < AXES.length; i++) {
+            var ax = AXES[i];
+            var pv = Math.round((st.pressures[ax] || 0) * 10) / 10;
+            var mv = Math.round((st.memory[ax] || 0) * 10) / 10;
+            var tv = st.tiers[ax] | 0;
+            if (pv > 0.1 || mv > 0.1 || tv > 0) hasData = true;
+            pOut[ax] = pv;
+            mOut[ax] = mv;
+            tOut[ax] = tv;
+        }
+        if (st.dmgProfile && (st.dmgProfile.kinetic > 0.5 || st.dmgProfile.explosive > 0.5 || st.dmgProfile.energy > 0.5)) {
+            hasData = true;
+        }
+        if (!hasData && (!st.hotspots || st.hotspots.length === 0)) continue;
+
+        any = true;
+        var hsOut = [];
+        var hsList = st.hotspots || [];
+        for (var h = 0; h < hsList.length && h < MAX_HOTSPOTS; h++) {
+            var hs = hsList[h];
+            if (!hs) continue;
+            hsOut.push({
+                x: Math.round(hs.x),
+                y: Math.round(hs.y),
+                a: hs.axis || "fortress",
+                w: Math.round((hs.weight || 1) * 10) / 10
+            });
+        }
+        teamsOut[tid] = {
+            p: pOut,
+            m: mOut,
+            ti: tOut,
+            dp: {
+                k: Math.round((st.dmgProfile ? st.dmgProfile.kinetic : 0) * 10) / 10,
+                e: Math.round((st.dmgProfile ? st.dmgProfile.explosive : 0) * 10) / 10,
+                n: Math.round((st.dmgProfile ? st.dmgProfile.energy : 0) * 10) / 10
+            },
+            sp: st.specialization || null,
+            d: st.directive || "PROBE",
+            hs: hsOut
+        };
+    }
+    return any ? { t: teamsOut } : null;
+}
+
+function importPersistState(data) {
+    if (!data || !data.t) return;
+    var now = (typeof Time !== "undefined") ? Time.time : 0;
+    for (var tid in data.t) {
+        if (!Object.prototype.hasOwnProperty.call(data.t, tid)) continue;
+        var numId = parseInt(tid, 10);
+        if (isNaN(numId)) continue;
+        var team = null;
+        try {
+            if (typeof Team !== "undefined" && Team.get) team = Team.get(numId);
+        } catch (eTm) {}
+        if (!team) continue;
+
+        var src = data.t[tid];
+        if (!src) continue;
+        var st = ensureTeamState(team);
+        var act = [];
+        for (var i = 0; i < AXES.length; i++) {
+            var ax = AXES[i];
+            var pv = (src.p && typeof src.p[ax] === "number") ? Math.max(0, Math.min(100, src.p[ax])) : 0;
+            var mv = (src.m && typeof src.m[ax] === "number") ? Math.max(0, Math.min(85, src.m[ax])) : 0;
+            var tv = (src.ti && typeof src.ti[ax] === "number") ? Math.max(0, Math.min(3, src.ti[ax] | 0)) : 0;
+            st.pressures[ax] = pv;
+            st.memory[ax] = mv;
+            st.tiers[ax] = tv;
+            st.effective[ax] = Math.min(100.0, pv * 0.80 + mv * 0.20);
+            if (pv > 0.1 || mv > 0.1 || tv > 0) st.lastSeenTick[ax] = now;
+            if (tv > 0) act.push({ key: ax, tier: tv, val: st.effective[ax] });
+        }
+        act.sort(function(a, b) {
+            if (b.tier !== a.tier) return b.tier - a.tier;
+            return b.val - a.val;
+        });
+        st.activeList = act;
+        st.dominant = act.length > 0 ? act[0].key : null;
+        st.dominantTier = st.dominant ? (st.tiers[st.dominant] | 0) : 0;
+        st.specialization = (src.sp && SPECIALIZATIONS[src.sp]) ? src.sp : null;
+        st.directive = (src.d && DIRECTIVE_LABELS[src.d]) ? src.d : "PROBE";
+
+        if (src.dp) {
+            st.dmgProfile.kinetic = Math.max(0, Number(src.dp.k) || 0);
+            st.dmgProfile.explosive = Math.max(0, Number(src.dp.e) || 0);
+            st.dmgProfile.energy = Math.max(0, Number(src.dp.n) || 0);
+        }
+
+        st.hotspots = [];
+        if (src.hs && typeof src.hs.length === "number") {
+            for (var h = 0; h < src.hs.length && h < MAX_HOTSPOTS; h++) {
+                var rhs = src.hs[h];
+                if (!rhs) continue;
+                st.hotspots.push({
+                    x: Number(rhs.x) || 0,
+                    y: Number(rhs.y) || 0,
+                    axis: rhs.a || "fortress",
+                    weight: Math.max(0.5, Number(rhs.w) || 1),
+                    time: now
+                });
+            }
+        }
+
+        if (act.length > 0) {
+            var tagParts = [];
+            if (st.specialization && SPECIALIZATIONS[st.specialization]) {
+                var spInfo = SPECIALIZATIONS[st.specialization];
+                tagParts.push("[" + spInfo.colorHex + "][" + spInfo.name + "][]");
+            }
+            for (var ai = 0; ai < act.length && ai < 3; ai++) {
+                var metaA = AXIS_META[act[ai].key];
+                if (!metaA) continue;
+                var romanA = (act[ai].tier === 3) ? "III" : (act[ai].tier === 2 ? "II" : "I");
+                tagParts.push("[" + metaA.colorHex + "]" + metaA.shortName + " " + romanA + " " + Math.round(act[ai].val) + "%[]");
+            }
+            st.tagText = tagParts.join("  ");
+        } else {
+            st.tagText = "";
+        }
+        pushHudBridge(team, st);
+    }
+}
+
 function resetWorld() {
     teamEvo = {};
     lastHpMap = {};
@@ -1419,5 +1593,7 @@ module.exports = {
     getAssimilateMult: getAssimilateMult,
     getUnitCompositionBias: getUnitCompositionBias,
     getBuildWeights: getBuildWeights,
+    exportPersistState: exportPersistState,
+    importPersistState: importPersistState,
     resetWorld: resetWorld
 };

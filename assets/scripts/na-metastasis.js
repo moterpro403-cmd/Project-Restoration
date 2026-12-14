@@ -16,8 +16,12 @@ var droppodsMod = require("na-droppods");
 var evoMod = require("na-evolution");
 var audioMod = require("na-audio");
 
+var PKT_META_SYNC = "rm-meta-sync";
 var hooked = false;
+var metaNetHooked = false;
 var updateAccum = 0;
+var metaSyncAccum = 0;
+var hadMetaSync = false;
 var prevHeartsByTeam = {};
 var heartLossesByTeam = {};
 var metastasisCyclesByTeam = {};
@@ -25,6 +29,8 @@ var activeMetaByTeam = {}; // tid -> { team, active, startedAt, expireAt, vesicl
 var backupVesicles = [];   // [{ team, ev, expireAt }] tracked multi-heart trauma backup vent runners
 var lastHeartPosByTeam = {}; // tid -> { x, y, stage }
 var alertRings = [];
+var clientMetaSummary = null;
+var clientMetaMarkers = [];
 var tmpVec = null;
 
 function ensureTmpVec() {
@@ -417,7 +423,104 @@ function onHeartDestroyed(e) {
     }
 }
 
+function sendMetaSync(emptyClear) {
+    if (!(Vars.net && Vars.net.server())) return;
+    var parts = [];
+    if (!emptyClear) {
+        var primarySum = getPrimaryMetastasisSummary();
+        if (primarySum && primarySum.team) {
+            var stP = activeMetaByTeam[String(primarySum.team.id)];
+            parts.push(
+                "M|" + (primarySum.team.id | 0) + "|" + (primarySum.vesicles | 0) + "|" +
+                (primarySum.hasNode ? 1 : 0) + "|" +
+                Math.round(stP ? stP.nodeX : 0) + "|" +
+                Math.round(stP ? stP.nodeY : 0) + "|" +
+                (primarySum.nodeTx | 0) + "|" +
+                (primarySum.nodeTy | 0) + "|" +
+                (primarySum.nodePct | 0) + "|" +
+                (primarySum.nodeRemSec | 0)
+            );
+        }
+        var mCnt = 0;
+        for (var tid in activeMetaByTeam) {
+            if (!Object.prototype.hasOwnProperty.call(activeMetaByTeam, tid)) continue;
+            var stM = activeMetaByTeam[tid];
+            if (!stM || !stM.active || !stM.vesicles) continue;
+            for (var vi = 0; vi < stM.vesicles.length && mCnt < 16; vi++) {
+                var ev = stM.vesicles[vi];
+                if (!ev || !ev.unit || ev.unit.dead) continue;
+                parts.push("V|0|" + Math.round(ev.unit.x) + "|" + Math.round(ev.unit.y) + "|" + Math.round(ev.wx) + "|" + Math.round(ev.wy));
+                mCnt++;
+            }
+        }
+        for (var bi = 0; bi < backupVesicles.length && mCnt < 20; bi++) {
+            var bEntry = backupVesicles[bi];
+            var bev = bEntry ? bEntry.ev : null;
+            if (!bev || !bev.unit || bev.unit.dead) continue;
+            parts.push("V|1|" + Math.round(bev.unit.x) + "|" + Math.round(bev.unit.y) + "|" + Math.round(bev.wx) + "|" + Math.round(bev.wy));
+            mCnt++;
+        }
+    }
+    try {
+        if (typeof Call !== "undefined" && typeof Call.clientPacketReliable === "function") {
+            Call.clientPacketReliable(PKT_META_SYNC, parts.join(";"));
+        }
+    } catch (eNet) {}
+}
+
+function applyMetaNetPacket(payload) {
+    if (!(Vars.net && Vars.net.client())) return;
+    clientMetaSummary = null;
+    clientMetaMarkers = [];
+    if (!payload || payload.length === 0) return;
+    var recs = String(payload).split(";");
+    for (var i = 0; i < recs.length; i++) {
+        var f = recs[i].split("|");
+        if (f[0] === "M" && f.length >= 10) {
+            var tid = parseInt(f[1], 10);
+            var tmObj = null;
+            try { if (typeof Team !== "undefined" && Team.get && !isNaN(tid)) tmObj = Team.get(tid); } catch (eT) {}
+            var hasN = (f[3] === "1");
+            clientMetaSummary = {
+                team: tmObj,
+                vesicles: parseInt(f[2], 10) || 0,
+                hasNode: hasN,
+                nodeX: parseFloat(f[4]) || 0,
+                nodeY: parseFloat(f[5]) || 0,
+                nodeTx: parseInt(f[6], 10) || 0,
+                nodeTy: parseInt(f[7], 10) || 0,
+                nodePct: parseInt(f[8], 10) || 0,
+                nodeRemSec: parseInt(f[9], 10) || 0
+            };
+        } else if (f[0] === "V" && f.length >= 6) {
+            var ux = parseFloat(f[2]);
+            var uy = parseFloat(f[3]);
+            var wx = parseFloat(f[4]);
+            var wy = parseFloat(f[5]);
+            if (!isNaN(ux) && !isNaN(uy) && !isNaN(wx) && !isNaN(wy)) {
+                clientMetaMarkers.push({
+                    isBackup: (f[1] === "1"),
+                    ux: ux,
+                    uy: uy,
+                    wx: wx,
+                    wy: wy
+                });
+            }
+        }
+    }
+}
+
 function initMetastasis() {
+    if (!metaNetHooked) {
+        metaNetHooked = true;
+        try {
+            if (typeof Vars !== "undefined" && Vars.netClient && typeof Vars.netClient.addPacketHandler === "function") {
+                Vars.netClient.addPacketHandler(PKT_META_SYNC, cons(function(payload) {
+                    applyMetaNetPacket(payload);
+                }));
+            }
+        } catch (eNet) {}
+    }
     if (hooked) return;
     hooked = true;
     try {
@@ -627,6 +730,29 @@ function updateMetastasis() {
         }
     }
 
+    if (Vars.net && Vars.net.server()) {
+        metaSyncAccum += dt;
+        if (metaSyncAccum >= 1.0) {
+            metaSyncAccum = 0;
+            var hasMetaNow = (backupVesicles.length > 0);
+            if (!hasMetaNow) {
+                for (var mk in activeMetaByTeam) {
+                    if (Object.prototype.hasOwnProperty.call(activeMetaByTeam, mk) && activeMetaByTeam[mk] && activeMetaByTeam[mk].active) {
+                        hasMetaNow = true;
+                        break;
+                    }
+                }
+            }
+            if (hasMetaNow) {
+                sendMetaSync(false);
+                hadMetaSync = true;
+            } else if (hadMetaSync) {
+                sendMetaSync(true);
+                hadMetaSync = false;
+            }
+        }
+    }
+
     // 2. Fallback snapshot check (in case a Heart disappeared without firing BlockDestroyEvent)
     updateAccum += dt;
     if (updateAccum < 0.75) return;
@@ -672,8 +798,9 @@ function updateMetastasis() {
 
 function drawMetastasisEffects() {
     if (!Vars.state || !Vars.state.isPlaying()) return;
-    var hasActive = (alertRings.length > 0 || backupVesicles.length > 0);
-    if (!hasActive) {
+    var isClient = !!(Vars.net && Vars.net.client());
+    var hasActive = (alertRings.length > 0 || backupVesicles.length > 0 || (isClient && (clientMetaSummary != null || clientMetaMarkers.length > 0)));
+    if (!hasActive && !isClient) {
         for (var k in activeMetaByTeam) {
             if (Object.prototype.hasOwnProperty.call(activeMetaByTeam, k) && activeMetaByTeam[k].active) {
                 hasActive = true;
@@ -699,6 +826,39 @@ function drawMetastasisEffects() {
             Draw.alpha(r.alpha * 0.85);
             Lines.stroke(3.0 * r.alpha + 0.6);
             Lines.circle(r.x, r.y, r.radius);
+        }
+
+        if (isClient) {
+            if (clientMetaSummary && clientMetaSummary.hasNode &&
+                Math.abs(clientMetaSummary.nodeX - camX) <= halfW && Math.abs(clientMetaSummary.nodeY - camY) <= halfH) {
+                var cPulse = 20 + Math.sin(Time.time * 0.14) * 5;
+                Draw.color(Pal.neoplasm1);
+                Draw.alpha(0.92);
+                Lines.stroke(2.8);
+                Lines.circle(clientMetaSummary.nodeX, clientMetaSummary.nodeY, cPulse);
+                Lines.poly(clientMetaSummary.nodeX, clientMetaSummary.nodeY, 6, cPulse + 8, Time.time * 1.1);
+
+                Draw.color(Pal.accent || Pal.neoplasm1);
+                Draw.alpha(0.95);
+                Lines.stroke(2.4);
+                Lines.circle(clientMetaSummary.nodeX, clientMetaSummary.nodeY, Math.max(4, cPulse * Math.min(1.0, clientMetaSummary.nodePct / 100.0)));
+            }
+            for (var cmi = 0; cmi < clientMetaMarkers.length; cmi++) {
+                var mk = clientMetaMarkers[cmi];
+                if (Math.abs(mk.ux - camX) > halfW && Math.abs(mk.wx - camX) > halfW) continue;
+                if (Math.abs(mk.uy - camY) > halfH && Math.abs(mk.wy - camY) > halfH) continue;
+                var cvp = 11 + ((Time.time * 0.7) % 11);
+                Draw.color(mk.isBackup ? Pal.neoplasm1 : (Pal.remove || Pal.neoplasm1));
+                Draw.alpha(0.90);
+                Lines.stroke(mk.isBackup ? 1.8 : 2.0);
+                Lines.poly(mk.ux, mk.uy, 4, cvp, 45);
+                Draw.alpha(0.30);
+                Lines.stroke(1.1);
+                Lines.line(mk.ux, mk.uy, mk.wx, mk.wy);
+            }
+            Lines.stroke(1);
+            Draw.reset();
+            return;
         }
 
         for (var bi = 0; bi < backupVesicles.length; bi++) {
@@ -771,6 +931,7 @@ function getMetastasisState(team) {
 }
 
 function getPrimaryMetastasisSummary() {
+    if (Vars.net && Vars.net.client()) return clientMetaSummary;
     for (var tid in activeMetaByTeam) {
         if (!Object.prototype.hasOwnProperty.call(activeMetaByTeam, tid)) continue;
         var st = activeMetaByTeam[tid];
@@ -803,6 +964,8 @@ function getBackupVesicleCount() {
 
 function resetWorld() {
     updateAccum = 0;
+    metaSyncAccum = 0;
+    hadMetaSync = false;
     prevHeartsByTeam = {};
     heartLossesByTeam = {};
     metastasisCyclesByTeam = {};
@@ -810,6 +973,8 @@ function resetWorld() {
     lastHeartPosByTeam = {};
     alertRings = [];
     backupVesicles = [];
+    clientMetaSummary = null;
+    clientMetaMarkers = [];
 }
 
 module.exports = {
