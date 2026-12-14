@@ -1,0 +1,36 @@
+type: classicMod.library.blocks.neoplasiaBlocks.CausticTurret
+envDisabled: 0
+size: 3
+health: 860
+armor: 5
+range: 265
+perBeat: 2
+bulletCount: 1
+bulletAnglePer: 0
+preferTurrets: true
+category: turret
+requirements: [
+  beryllium/80
+  graphite/65
+  oxide/40
+  tungsten/30
+]
+bulletType: {
+  type: BasicBulletType
+  damage: 115
+  speed: 8.5
+  lifetime: 33
+  width: 9
+  height: 22
+  pierce: true
+  pierceCap: 3
+  pierceArmor: true
+  frontColor: "fbc0ff"
+  backColor: "8a54a6"
+  trailColor: "c370c9"
+  trailWidth: 2.2
+  trailLength: 8
+  status: bio-rot
+  statusDuration: 300
+  collidesAir: true
+}

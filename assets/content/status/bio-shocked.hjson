@@ -1,0 +1,6 @@
+color: "9ff4ff"
+damage: 0.35
+speedMultiplier: 0.80
+reloadMultiplier: 0.82
+effect: "hitLancer"
+effectChance: 0.09

@@ -1,0 +1,119 @@
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: legs
+health: 5800
+armor: 14
+speed: 0.58
+rotateSpeed: 2.2
+hitSize: 26
+outlineColor: "2b2d36"
+healColor: "7be3ff"
+legCount: 4
+legLength: 24
+legBaseOffset: 6
+legExtension: -4
+legMoveSpace: 1.05
+legSplashDamage: 48
+legSplashRange: 22
+hovering: true
+allowLegStep: true
+faceTarget: true
+alwaysUnlocked: true
+immunities: [
+  bio-rot
+  snared-web
+  creep-mire
+  burning
+]
+parts: [
+  {
+    type: RegionPart
+    suffix: "-mortar"
+    mirror: true
+    outline: false
+    progress: recoil
+    moveY: -2.6
+  }
+  {
+    type: RegionPart
+    suffix: "-glow"
+    mirror: false
+    outline: false
+    blending: additive
+    progress: warmup
+    color: "7be3ff33"
+    colorTo: "fff2b8ee"
+  }
+]
+abilities: [
+  {
+    type: ForceFieldAbility
+    radius: 56
+    regen: 1.8
+    max: 1400
+    cooldown: 360
+  }
+  {
+    type: RepairFieldAbility
+    amount: 80
+    reload: 180
+    range: 96
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 0
+    y: 12
+    mirror: false
+    reload: 74
+    recoil: 3
+    shootSound: shootLaser
+    bullet: {
+      type: LaserBulletType
+      damage: 195
+      length: 255
+      width: 18
+      pierceArmor: true
+      buildingDamageMultiplier: 1.30
+      colors: [
+        "b5381d88"
+        "ffad42ff"
+        "fff2b8ff"
+      ]
+      status: thermal-sterilized
+      statusDuration: 420
+    }
+  }
+  {
+    name: ""
+    x: 11
+    y: -1
+    mirror: true
+    alternate: true
+    reload: 66
+    recoil: 2.5
+    shootSound: shootArtillery
+    bullet: {
+      type: ArtilleryBulletType
+      damage: 45
+      splashDamage: 88
+      splashDamageRadius: 42
+      speed: 3.8
+      lifetime: 72
+      width: 13
+      height: 16
+      frontColor: "e0faff"
+      backColor: "3fa6cc"
+      status: freezing
+      statusDuration: 340
+      puddleLiquid: cryofluid
+      puddles: 4
+      puddleRange: 14
+      puddleAmount: 16
+      collidesTiles: false
+      collidesAir: false
+    }
+  }
+]

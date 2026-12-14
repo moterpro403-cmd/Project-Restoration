@@ -1,0 +1,82 @@
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: flying
+flying: true
+health: 480
+armor: 3
+speed: 2.35
+accel: 0.10
+drag: 0.05
+hitSize: 13
+engineSize: 2.4
+engineOffset: 6.5
+lowAltitude: true
+outlineColor: "2b2d36"
+healColor: "7be3ff"
+faceTarget: true
+alwaysUnlocked: true
+immunities: [
+  bio-rot
+  snared-web
+]
+parts: [
+  {
+    type: RegionPart
+    suffix: "-wing"
+    mirror: true
+    under: true
+    outline: false
+    progress: warmup
+    moveX: 1.0
+    moveRot: -8
+  }
+  {
+    type: RegionPart
+    suffix: "-glow"
+    mirror: false
+    outline: false
+    blending: additive
+    progress: warmup
+    color: "7be3ff44"
+    colorTo: "e0faffff"
+  }
+]
+abilities: [
+  {
+    type: RepairFieldAbility
+    amount: 45
+    reload: 150
+    range: 80
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 4.5
+    y: 6.5
+    mirror: true
+    alternate: true
+    reload: 20
+    shootSound: spark
+    bullet: {
+      type: BasicBulletType
+      damage: 28
+      splashDamage: 18
+      splashDamageRadius: 20
+      speed: 7.4
+      lifetime: 26
+      width: 7
+      height: 12
+      frontColor: "e0faff"
+      backColor: "3fa6cc"
+      trailColor: "7be3ff"
+      trailWidth: 1.8
+      trailLength: 6
+      status: bio-shocked
+      statusDuration: 200
+      collidesAir: true
+      collidesGround: true
+    }
+  }
+]

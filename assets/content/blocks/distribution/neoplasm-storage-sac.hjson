@@ -1,0 +1,12 @@
+type: StorageBlock
+envDisabled: 0
+size: 2
+health: 460
+armor: 2
+itemCapacity: 40
+coreMerge: false
+category: distribution
+requirements: [
+  beryllium/40
+  graphite/20
+]

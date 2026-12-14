@@ -1,0 +1,117 @@
+type: LiquidTurret
+envDisabled: 0
+size: 3
+health: 2150
+armor: 6
+range: 315
+reload: 58
+recoil: 3
+inaccuracy: 2.5
+liquidCapacity: 60
+extinguish: true
+targetAir: false
+targetGround: true
+shootSound: shootArtillery
+category: turret
+alwaysUnlocked: true
+drawer: {
+  type: DrawTurret
+  basePrefix: "reinforced-"
+  parts: [
+    {
+      type: RegionPart
+      suffix: "-barrel"
+      mirror: false
+      under: true
+      outline: false
+      progress: recoil
+      moveY: -3.0
+    }
+    {
+      type: RegionPart
+      suffix: "-tank"
+      mirror: true
+      under: true
+      outline: false
+      progress: warmup
+      moveX: 1.5
+    }
+    {
+      type: RegionPart
+      suffix: "-glow"
+      mirror: false
+      outline: false
+      blending: additive
+      progress: warmup
+      color: "7be3ff00"
+      colorTo: "e0faffee"
+    }
+  ]
+}
+requirements: [
+  graphite/95
+  silicon/100
+  tungsten/75
+]
+ammoTypes: {
+  nitrogen: {
+    type: ArtilleryBulletType
+    damage: 32
+    splashDamage: 115
+    splashDamageRadius: 48
+    speed: 3.6
+    lifetime: 90
+    width: 14
+    height: 17
+    frontColor: "e0faff"
+    backColor: "3fa6cc"
+    status: freezing
+    statusDuration: 320
+    puddleLiquid: nitrogen
+    puddles: 5
+    puddleRange: 18
+    puddleAmount: 18
+    collidesTiles: false
+    collidesAir: false
+  }
+  cryofluid: {
+    type: ArtilleryBulletType
+    damage: 40
+    splashDamage: 135
+    splashDamageRadius: 52
+    speed: 3.6
+    lifetime: 90
+    width: 15
+    height: 18
+    frontColor: "e0faff"
+    backColor: "7be3ff"
+    status: freezing
+    statusDuration: 380
+    puddleLiquid: cryofluid
+    puddles: 5
+    puddleRange: 18
+    puddleAmount: 20
+    collidesTiles: false
+    collidesAir: false
+  }
+  cyanogen: {
+    type: ArtilleryBulletType
+    damage: 55
+    splashDamage: 175
+    splashDamageRadius: 56
+    speed: 3.8
+    lifetime: 86
+    width: 16
+    height: 19
+    frontColor: "e0faff"
+    backColor: "89e8b6"
+    status: thermal-sterilized
+    statusDuration: 360
+    puddleLiquid: cyanogen
+    puddles: 6
+    puddleRange: 20
+    puddleAmount: 22
+    collidesTiles: false
+    collidesAir: false
+  }
+}

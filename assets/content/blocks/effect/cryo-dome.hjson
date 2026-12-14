@@ -1,0 +1,26 @@
+type: ForceProjector
+envDisabled: 0
+size: 3
+health: 1850
+armor: 5
+radius: 112
+shieldHealth: 1800
+cooldownNormal: 2.2
+cooldownLiquid: 1.8
+cooldownBrokenBase: 0.5
+phaseRadiusBoost: 42
+phaseShieldBoost: 800
+category: effect
+alwaysUnlocked: true
+consumes: {
+  power: 4.5
+  coolant: {
+    amount: 0.18
+    optional: true
+  }
+}
+requirements: [
+  graphite/95
+  silicon/110
+  tungsten/75
+]

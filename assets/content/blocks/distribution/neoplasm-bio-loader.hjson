@@ -1,0 +1,14 @@
+type: DirectionalUnloader
+envDisabled: 0
+size: 1
+health: 240
+armor: 2
+speed: 2.5
+solid: false
+hasPower: false
+allowCoreUnload: true
+category: distribution
+requirements: [
+  beryllium/16
+  graphite/10
+]

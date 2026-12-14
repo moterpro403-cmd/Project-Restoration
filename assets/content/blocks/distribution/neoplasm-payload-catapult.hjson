@@ -1,0 +1,26 @@
+type: PayloadMassDriver
+envDisabled: 0
+size: 3
+health: 1100
+armor: 5
+hasPower: false
+consumesPower: false
+range: 560
+reload: 110
+chargeTime: 55
+maxPayloadSize: 3
+rotateSpeed: 4.5
+knockback: 4
+grabWidth: 8
+grabHeight: 16
+outlineColor: "33181f"
+shootSound: shootArtillery
+shootEffect: neoplasiaSmoke
+receiveEffect: neoplasiaSmoke
+category: distribution
+requirements: [
+  beryllium/120
+  graphite/95
+  oxide/50
+  tungsten/35
+]

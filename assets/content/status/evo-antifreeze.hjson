@@ -1,0 +1,5 @@
+color: "82e0ff"
+speedMultiplier: 1.10
+reloadMultiplier: 1.08
+effect: "neoplasiaSmoke"
+effectChance: 0.05

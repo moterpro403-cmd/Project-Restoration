@@ -1,0 +1,6 @@
+color: "92dd7e"
+damage: 0.25
+speedMultiplier: 0.45
+dragMultiplier: 1.6
+effect: "neoplasiaSmoke"
+effectChance: 0.06

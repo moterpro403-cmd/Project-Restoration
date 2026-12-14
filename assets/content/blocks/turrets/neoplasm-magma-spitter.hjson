@@ -1,0 +1,79 @@
+type: LiquidTurret
+envDisabled: 0
+size: 3
+health: 1200
+armor: 6
+range: 215
+reload: 11
+inaccuracy: 3.5
+recoil: 2
+liquidCapacity: 60
+extinguish: false
+targetAir: true
+targetGround: true
+outlineColor: "33181f"
+squareSprite: false
+category: turret
+drawer: {
+  type: DrawTurret
+  basePrefix: "restored-mind-neoplasm-magma-"
+}
+requirements: [
+  beryllium/85
+  graphite/65
+  oxide/35
+]
+ammoTypes: {
+  slag: {
+    type: LiquidBulletType
+    liquid: slag
+    damage: 42
+    speed: 5.8
+    lifetime: 40
+    orbSize: 5.8
+    puddleSize: 10
+    knockback: 0.9
+    drag: 0.008
+    status: melting
+    statusDuration: 300
+  }
+  arkycite: {
+    type: LiquidBulletType
+    liquid: arkycite
+    damage: 34
+    speed: 5.5
+    lifetime: 40
+    orbSize: 5.5
+    puddleSize: 10
+    knockback: 0.8
+    drag: 0.008
+    status: bio-rot
+    statusDuration: 360
+  }
+  neoplasm: {
+    type: LiquidBulletType
+    liquid: neoplasm
+    damage: 36
+    speed: 5.4
+    lifetime: 40
+    orbSize: 5.5
+    puddleSize: 10
+    knockback: 0.8
+    drag: 0.008
+    status: corroded
+    statusDuration: 300
+  }
+  oil: {
+    type: LiquidBulletType
+    liquid: oil
+    damage: 24
+    speed: 5.2
+    lifetime: 40
+    orbSize: 5.0
+    puddleSize: 10
+    knockback: 0.6
+    drag: 0.008
+    status: tarred
+    statusDuration: 300
+  }
+}

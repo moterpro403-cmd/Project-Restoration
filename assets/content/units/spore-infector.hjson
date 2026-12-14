@@ -1,0 +1,83 @@
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: flying
+flying: true
+health: 460
+armor: 3
+speed: 2.35
+accel: 0.11
+drag: 0.05
+hitSize: 13
+engineSize: 0
+lowAltitude: true
+outlineColor: "33181f"
+healColor: "fbc0ff"
+faceTarget: true
+immunities: [
+  corroded
+  bio-rot
+]
+parts: [
+  {
+    type: RegionPart
+    suffix: "-wing"
+    mirror: true
+    under: true
+    x: -5.5
+    y: -0.5
+    rotation: -8
+    moveX: -0.8
+    moveY: -0.6
+    moveRot: 18
+    progress: warmup
+  }
+  {
+    type: RegionPart
+    suffix: "-sac"
+    mirror: false
+    outline: false
+    x: 0
+    y: 0
+    growX: 0.18
+    growY: 0.18
+    progress: recoil
+  }
+]
+abilities: [
+  {
+    type: LiquidExplodeAbility
+    liquid: neoplasm
+    amount: 45
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 0
+    y: 6
+    mirror: false
+    reload: 20
+    recoil: 1.5
+    shootSound: shoot
+    bullet: {
+      type: BasicBulletType
+      damage: 22
+      splashDamage: 16
+      splashDamageRadius: 20
+      speed: 5.8
+      lifetime: 22
+      width: 7
+      height: 11
+      frontColor: "fbc0ff"
+      backColor: "8a54a6"
+      status: bio-rot
+      statusDuration: 300
+      puddleLiquid: neoplasm
+      puddles: 3
+      puddleRange: 8
+      puddleAmount: 14
+    }
+  }
+]

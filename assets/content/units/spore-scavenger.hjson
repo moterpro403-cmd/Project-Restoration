@@ -1,0 +1,54 @@
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: flying
+flying: true
+health: 220
+armor: 2
+speed: 2.65
+accel: 0.12
+drag: 0.05
+hitSize: 10
+engineSize: 0
+lowAltitude: true
+outlineColor: "33181f"
+healColor: "92dd7e"
+faceTarget: false
+immunities: [
+  corroded
+  bio-rot
+]
+parts: [
+  {
+    type: RegionPart
+    suffix: "-wing"
+    mirror: true
+    under: true
+    x: -4.2
+    y: -0.4
+    rotation: -10
+    moveX: -0.6
+    moveY: -0.5
+    moveRot: 16
+    progress: warmup
+  }
+  {
+    type: RegionPart
+    suffix: "-sac"
+    mirror: false
+    outline: false
+    x: 0
+    y: -3.2
+    growX: 0.14
+    growY: 0.14
+    progress: warmup
+  }
+]
+abilities: [
+  {
+    type: LiquidExplodeAbility
+    liquid: neoplasm
+    amount: 25
+  }
+]

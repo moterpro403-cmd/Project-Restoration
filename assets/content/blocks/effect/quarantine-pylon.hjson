@@ -1,0 +1,20 @@
+type: MendProjector
+envDisabled: 0
+size: 2
+health: 960
+range: 120
+reload: 180
+healPercent: 8
+phaseBoost: 4
+phaseRangeBoost: 40
+baseColor: "7be3ff"
+phaseColor: "b8f4ff"
+category: effect
+alwaysUnlocked: true
+consumes: {
+  power: 2.5
+}
+requirements: [
+  graphite/55
+  silicon/55
+]

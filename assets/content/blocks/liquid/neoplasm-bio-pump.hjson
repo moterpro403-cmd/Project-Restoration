@@ -1,0 +1,15 @@
+type: Pump
+envDisabled: 0
+size: 2
+health: 440
+armor: 4
+pumpAmount: 0.22
+liquidCapacity: 40
+placeableLiquid: true
+hasPower: false
+squareSprite: false
+category: liquid
+requirements: [
+  beryllium/35
+  graphite/25
+]
