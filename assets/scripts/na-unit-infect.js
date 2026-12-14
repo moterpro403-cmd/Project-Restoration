@@ -398,6 +398,16 @@ function findNearestEnemyTeamObjective(wx, wy, neoTeam, snap) {
 
 function directHijackedUnit(u, neoTeam, snap) {
     if (!isUnitValid(u)) return;
+    // If native 60 FPS NeoplasmHugAI / NeoplasmFlyingAI owns this AI-team unit, let it steer & avoid death naturally!
+    try {
+        if (colonyMod.useColonyAI(u) && typeof u.controller === "function") {
+            var ctrl = u.controller();
+            if (ctrl && (typeof ctrl.routeAirTo === "function" || !(typeof u.isCommandable === "function" && u.isCommandable()))) {
+                return;
+            }
+        }
+    } catch (eNative) {}
+
     var goal = findNearestEnemyTeamObjective(u.x, u.y, neoTeam, snap);
     if (!goal) return;
 

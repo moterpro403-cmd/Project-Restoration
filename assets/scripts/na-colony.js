@@ -485,6 +485,9 @@ var javaBridge = {
     mGetAirThreat: null,
     mAddGroundThreat: null,
     mAddAirThreat: null,
+    mAddGroundThreat5: null,
+    mAddAirThreat5: null,
+    mJsInvoke: null,
     mGetGridW: null,
     mGetGridH: null,
     mGetCellShift: null,
@@ -572,6 +575,9 @@ function ensureJavaBridge() {
             javaBridge.mGetAirThreat = findStaticMethod(mc, "getAirThreat", 3);
             javaBridge.mAddGroundThreat = findStaticMethod(mc, "addGroundThreat", 4);
             javaBridge.mAddAirThreat = findStaticMethod(mc, "addAirThreat", 4);
+            javaBridge.mAddGroundThreat5 = findStaticMethod(mc, "addGroundThreat", 5);
+            javaBridge.mAddAirThreat5 = findStaticMethod(mc, "addAirThreat", 5);
+            javaBridge.mJsInvoke = findStaticMethod(mc, "jsInvoke", 6);
             javaBridge.mGetGridW = findStaticMethod(mc, "getGridW", 0);
             javaBridge.mGetGridH = findStaticMethod(mc, "getGridH", 0);
             javaBridge.mGetCellShift = findStaticMethod(mc, "getCellShift", 0);
@@ -638,6 +644,29 @@ function getAdrenalEffect() {
     return null;
 }
 
+function unboxBool(val, fallback) {
+    if (val === null || val === undefined) return fallback;
+    if (typeof val === "boolean") return val;
+    if (typeof val === "number") return val !== 0;
+    try {
+        if (typeof val.booleanValue === "function") return !!val.booleanValue();
+    } catch (e) {}
+    return !!val;
+}
+
+function unboxNum(val, fallback) {
+    if (val === null || val === undefined) return fallback;
+    if (typeof val === "number") return isFinite(val) ? val : fallback;
+    try {
+        if (typeof val.doubleValue === "function") {
+            var d = val.doubleValue();
+            return isFinite(d) ? d : fallback;
+        }
+    } catch (e) {}
+    var n = Number(val);
+    return isFinite(n) ? n : fallback;
+}
+
 function invokeStatic(method, args) {
     if (!method) return null;
     try {
@@ -647,12 +676,21 @@ function invokeStatic(method, args) {
     }
 }
 
+function invokeMgrOp(op, a0, a1, a2, a3, a4) {
+    if (!javaBridge.mJsInvoke) return null;
+    return invokeStatic(javaBridge.mJsInvoke, [op, a0, a1, a2, a3, a4]);
+}
+
 function chargeAdrenal(team, amount) {
     if (!team) return;
     ensureJavaBridge();
     try {
         if (javaBridge.mgrObj && typeof javaBridge.mgrObj.chargeAdrenal === "function") {
             javaBridge.mgrObj.chargeAdrenal(team, amount);
+            return;
+        }
+        if (javaBridge.mJsInvoke) {
+            invokeMgrOp("chargeAdrenal", team, amount, null, null, null);
             return;
         }
         if (javaBridge.mChargeAdrenal) {
@@ -668,6 +706,10 @@ function cauterizeTile(tx, ty, duration) {
             javaBridge.mgrObj.cauterizeTile(tx | 0, ty | 0, duration);
             return;
         }
+        if (javaBridge.mJsInvoke) {
+            invokeMgrOp("cauterizeTile", tx | 0, ty | 0, duration, null, null);
+            return;
+        }
         if (javaBridge.mCauterizeTile) {
             invokeStatic(javaBridge.mCauterizeTile, [
                 java.lang.Integer.valueOf(tx | 0),
@@ -681,15 +723,16 @@ function cauterizeTile(tx, ty, duration) {
 function isDeathAvoidanceEnabled() {
     ensureJavaBridge();
     try {
-        if (typeof Packages !== "undefined" && Packages.classicMod && Packages.classicMod.content &&
-            Packages.classicMod.content.NeoplasmSettings) {
-            return !!Packages.classicMod.content.NeoplasmSettings.globalDeathAvoidance;
+        if (javaBridge.settingsClass) {
+            var val = javaBridge.settingsClass.getField("globalDeathAvoidance").get(null);
+            return unboxBool(val, true);
         }
     } catch (e1) {}
     try {
-        if (javaBridge.settingsClass) {
-            var val = javaBridge.settingsClass.getField("globalDeathAvoidance").get(null);
-            if (val != null) return !!val.booleanValue();
+        if (typeof Packages !== "undefined" && Packages.classicMod && Packages.classicMod.content &&
+            Packages.classicMod.content.NeoplasmSettings) {
+            var raw = Packages.classicMod.content.NeoplasmSettings.globalDeathAvoidance;
+            if (typeof raw === "boolean") return raw;
         }
     } catch (e2) {}
     return true;
@@ -726,11 +769,11 @@ function getThreatGridMeta() {
         if (javaBridge.mGetGridW && javaBridge.mGetGridH) {
             var rw = invokeStatic(javaBridge.mGetGridW, []);
             var rh = invokeStatic(javaBridge.mGetGridH, []);
-            if (rw != null) gw = rw.intValue();
-            if (rh != null) gh = rh.intValue();
+            if (rw != null) gw = unboxNum(rw, gw) | 0;
+            if (rh != null) gh = unboxNum(rh, gh) | 0;
             if (javaBridge.mGetCellShift) {
                 var rs = invokeStatic(javaBridge.mGetCellShift, []);
-                if (rs != null) shift = rs.intValue();
+                if (rs != null) shift = unboxNum(rs, shift) | 0;
             }
         }
     } catch (e) {}
@@ -765,24 +808,53 @@ function getThreatGridInfo(team) {
     }
 }
 
-function markPathfinderThreatDirty(team) {
-    if (!team) return;
+function getPathfinderCustomObj() {
     ensureJavaBridge();
-    try {
-        if (typeof Packages !== "undefined" && Packages.classicMod && Packages.classicMod.content &&
-            Packages.classicMod.content.RVars && Packages.classicMod.content.RVars.pathfinderCustom) {
-            Packages.classicMod.content.RVars.pathfinderCustom.markThreatDirty(team);
-            return;
-        }
-    } catch (e1) {}
+    if (javaBridge.pfCustomObj) return javaBridge.pfCustomObj;
     try {
         if (javaBridge.rvarsClass) {
             var pf = javaBridge.rvarsClass.getField("pathfinderCustom").get(null);
             if (pf && typeof pf.markThreatDirty === "function") {
-                pf.markThreatDirty(team);
+                javaBridge.pfCustomObj = pf;
+                return pf;
+            }
+        }
+    } catch (e1) {}
+    try {
+        if (typeof Packages !== "undefined" && Packages.classicMod && Packages.classicMod.content &&
+            Packages.classicMod.content.RVars && Packages.classicMod.content.RVars.pathfinderCustom) {
+            var pfc = Packages.classicMod.content.RVars.pathfinderCustom;
+            if (typeof pfc.markThreatDirty === "function") {
+                javaBridge.pfCustomObj = pfc;
+                return pfc;
             }
         }
     } catch (e2) {}
+    return null;
+}
+
+function markPathfinderThreatDirty(team) {
+    if (!team) return;
+    try {
+        var pf = getPathfinderCustomObj();
+        if (pf && typeof pf.markThreatDirty === "function") {
+            pf.markThreatDirty(team);
+        }
+    } catch (e) {}
+}
+
+function markPathfinderThreatDirtyNow(team) {
+    if (!team) return;
+    try {
+        var pf = getPathfinderCustomObj();
+        if (pf) {
+            if (typeof pf.markThreatDirtyNow === "function") {
+                pf.markThreatDirtyNow(team);
+            } else if (typeof pf.markThreatDirty === "function") {
+                pf.markThreatDirty(team);
+            }
+        }
+    } catch (e) {}
 }
 
 function getGroundThreat(team, tx, ty) {
@@ -802,13 +874,17 @@ function getGroundThreat(team, tx, ty) {
             }
             return 0;
         }
+        if (javaBridge.mJsInvoke) {
+            var rjG = invokeMgrOp("getGroundThreat", team, tx | 0, ty | 0, null, null);
+            if (rjG != null) return unboxNum(rjG, 0);
+        }
         if (javaBridge.mGetGroundThreat) {
             var r = invokeStatic(javaBridge.mGetGroundThreat, [
                 team,
                 java.lang.Integer.valueOf(tx | 0),
                 java.lang.Integer.valueOf(ty | 0)
             ]);
-            if (r != null) return Number(r.floatValue()) || 0;
+            if (r != null) return unboxNum(r, 0);
         }
     } catch (e) {}
     return 0;
@@ -831,24 +907,47 @@ function getAirThreat(team, tx, ty) {
             }
             return 0;
         }
+        if (javaBridge.mJsInvoke) {
+            var rjA = invokeMgrOp("getAirThreat", team, tx | 0, ty | 0, null, null);
+            if (rjA != null) return unboxNum(rjA, 0);
+        }
         if (javaBridge.mGetAirThreat) {
             var r = invokeStatic(javaBridge.mGetAirThreat, [
                 team,
                 java.lang.Integer.valueOf(tx | 0),
                 java.lang.Integer.valueOf(ty | 0)
             ]);
-            if (r != null) return Number(r.floatValue()) || 0;
+            if (r != null) return unboxNum(r, 0);
         }
     } catch (e) {}
     return 0;
 }
 
-function addGroundThreat(team, wx, wy, amount) {
+function addGroundThreat(team, wx, wy, amount, radiusCells) {
     if (!team || amount <= 0) return;
     ensureJavaBridge();
+    var hasRad = (typeof radiusCells === "number" && radiusCells >= 2);
     try {
         if (javaBridge.mgrObj && typeof javaBridge.mgrObj.addGroundThreat === "function") {
-            javaBridge.mgrObj.addGroundThreat(team, wx, wy, amount);
+            if (hasRad) {
+                javaBridge.mgrObj.addGroundThreat(team, wx, wy, amount, radiusCells | 0);
+            } else {
+                javaBridge.mgrObj.addGroundThreat(team, wx, wy, amount);
+            }
+            return;
+        }
+        if (javaBridge.mJsInvoke) {
+            invokeMgrOp("addGroundThreat", team, wx, wy, amount, hasRad ? (radiusCells | 0) : null);
+            return;
+        }
+        if (hasRad && javaBridge.mAddGroundThreat5) {
+            invokeStatic(javaBridge.mAddGroundThreat5, [
+                team,
+                java.lang.Float.valueOf(wx),
+                java.lang.Float.valueOf(wy),
+                java.lang.Float.valueOf(amount),
+                java.lang.Integer.valueOf(radiusCells | 0)
+            ]);
             return;
         }
         if (javaBridge.mAddGroundThreat) {
@@ -862,12 +961,31 @@ function addGroundThreat(team, wx, wy, amount) {
     } catch (e) {}
 }
 
-function addAirThreat(team, wx, wy, amount) {
+function addAirThreat(team, wx, wy, amount, radiusCells) {
     if (!team || amount <= 0) return;
     ensureJavaBridge();
+    var hasRad = (typeof radiusCells === "number" && radiusCells >= 2);
     try {
         if (javaBridge.mgrObj && typeof javaBridge.mgrObj.addAirThreat === "function") {
-            javaBridge.mgrObj.addAirThreat(team, wx, wy, amount);
+            if (hasRad) {
+                javaBridge.mgrObj.addAirThreat(team, wx, wy, amount, radiusCells | 0);
+            } else {
+                javaBridge.mgrObj.addAirThreat(team, wx, wy, amount);
+            }
+            return;
+        }
+        if (javaBridge.mJsInvoke) {
+            invokeMgrOp("addAirThreat", team, wx, wy, amount, hasRad ? (radiusCells | 0) : null);
+            return;
+        }
+        if (hasRad && javaBridge.mAddAirThreat5) {
+            invokeStatic(javaBridge.mAddAirThreat5, [
+                team,
+                java.lang.Float.valueOf(wx),
+                java.lang.Float.valueOf(wy),
+                java.lang.Float.valueOf(amount),
+                java.lang.Integer.valueOf(radiusCells | 0)
+            ]);
             return;
         }
         if (javaBridge.mAddAirThreat) {
@@ -955,7 +1073,7 @@ function useColonyAI(u) {
         }
         if (javaBridge.mUseColonyAI) {
             var res = invokeStatic(javaBridge.mUseColonyAI, [u]);
-            if (res != null) return !!res.booleanValue();
+            if (res != null) return unboxBool(res, false);
         }
     } catch (e1) {}
     try {
@@ -987,7 +1105,7 @@ function queryManagerTelemetry(team, fallbackHearts, fallbackOrgans) {
         } else if (javaBridge.mgrClass) {
             st = invokeStatic(javaBridge.mGet, [team]);
             var adr = invokeStatic(javaBridge.mAdrenal, [team]);
-            if (adr != null) adrenal = !!adr.booleanValue();
+            if (adr != null) adrenal = unboxBool(adr, false);
         }
         if (st) {
             if (typeof st.autoExpand === "boolean") autoExpand = st.autoExpand;
@@ -1642,6 +1760,7 @@ function registerSpawnedBioUnit(u) {
     if (!snap || !snap.bioUnits) return;
     var un = String(u.type.name || "");
     if (!isNeoplasmBioUnitName(un)) return;
+    if (snap.bioUnits.indexOf(u) !== -1) return;
     snap.bioUnits.push(u);
 }
 
@@ -1809,6 +1928,8 @@ module.exports = {
     setJsPreSaveHook: setJsPreSaveHook,
     setJsSaveBlob: setJsSaveBlob,
     consumePendingJsLoadBlob: consumePendingJsLoadBlob,
+    markPathfinderThreatDirty: markPathfinderThreatDirty,
+    markPathfinderThreatDirtyNow: markPathfinderThreatDirtyNow,
     getGroundThreat: getGroundThreat,
     getAirThreat: getAirThreat,
     addGroundThreat: addGroundThreat,

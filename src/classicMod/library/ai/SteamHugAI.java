@@ -11,6 +11,7 @@ import mindustry.world.meta.Attribute;
 public class SteamHugAI extends NeoplasmAIController {
 
     boolean stucked = false;
+    private float ageTicks = 0f;
     private float stuckTimer = 0f;
     private float lastCheckX = -1f, lastCheckY = -1f;
 
@@ -23,10 +24,15 @@ public class SteamHugAI extends NeoplasmAIController {
 
     @Override
     public void updateMovement() {
+        ageTicks += Time.delta;
         Tile closestVent = getClosestVent();
         if (closestVent != null) {
             targetDestination = closestVent;
-            pathfind(PathfinderCustom.fieldVent);
+            if (unit.within(closestVent, 56f) && moveTowardGroundSafe(closestVent.worldx(), closestVent.worldy(), 1.0f, true)) {
+                stucked = false;
+            } else {
+                pathfind(PathfinderCustom.fieldVent);
+            }
 
             // Track real movement progress so vesicles blocked by cliffs/water call a Matte airlift!
             if (lastCheckX < 0f) {
@@ -35,7 +41,7 @@ public class SteamHugAI extends NeoplasmAIController {
             } else {
                 stuckTimer += Time.delta;
                 if (stuckTimer >= 90f) {
-                    if (unit.within(lastCheckX, lastCheckY, 12f)) {
+                    if (ageTicks >= 45f && unit.within(lastCheckX, lastCheckY, 12f)) {
                         stucked = true;
                     } else {
                         stucked = false;
@@ -71,15 +77,15 @@ public class SteamHugAI extends NeoplasmAIController {
         int costType = this.unit.type.flowfieldPathType;
         Tile tile = this.unit.tileOn();
         if (tile == null || RVars.pathfinderCustom == null) {
-            stucked = true;
+            if (ageTicks >= 45f) stucked = true;
             return;
         }
 
         PathfinderCustom.Flowfield field = RVars.pathfinderCustom.getField(this.unit.team, costType, pathTarget);
-        Tile targetTile = field != null ? selectThreatAwareStep(tile, field, true) : null;
+        Tile targetTile = field != null ? selectThreatAwareStep(tile, field, NeoplasmSettings.globalDeathAvoidance) : null;
 
         if (targetTile == null || tile == targetTile) {
-            stucked = true;
+            if (ageTicks >= 45f) stucked = true;
             return;
         }
 

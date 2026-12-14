@@ -186,7 +186,8 @@ function spawnStandbyScavengers(snap) {
         if (!hub || hub.dead) continue;
         try {
             var ang = Math.random() * Math.PI * 2.0;
-            scavType.spawn(col.team, hub.x + Math.cos(ang) * 18, hub.y + Math.sin(ang) * 18);
+            var spawned = scavType.spawn(col.team, hub.x + Math.cos(ang) * 18, hub.y + Math.sin(ang) * 18);
+            if (spawned) colonyMod.registerSpawnedBioUnit(spawned);
             var hFx = colonyMod.getHatchEffect();
             if (hFx) hFx.at(hub.x, hub.y);
         } catch (eSp) {}
@@ -307,16 +308,73 @@ function deliverBiomassToHub(u, carry, dropoff, col) {
 // ==============================================================================
 // 3. PER-FRAME SPORE SCAVENGER FLIGHT & HARVESTING CONTROLLER
 // ==============================================================================
+var SCAV_RAYS = [0, 40, -40, 80, -80];
+
+function isClusterSafeForScavenger(u, cl, snap) {
+    if (!colonyMod.isDeathAvoidanceEnabled()) return true;
+    var tx = Math.floor(cl.x / Vars.tilesize);
+    var ty = Math.floor(cl.y / Vars.tilesize);
+    if (colonyMod.getAirThreat(u.team, tx, ty) >= 3.0) return false;
+    if (snap && snap.pylons && snap.pylons.length > 0) {
+        var pyR2 = 136 * 136;
+        for (var i = 0; i < snap.pylons.length; i++) {
+            var py = snap.pylons[i];
+            if (!py || !py.build || py.build.dead || py.team === u.team) continue;
+            var dx = cl.x - py.x;
+            var dy = cl.y - py.y;
+            if (dx * dx + dy * dy <= pyR2) return false;
+        }
+    }
+    return true;
+}
+
 function steerScavenger(u, tx, ty, speedMult) {
     var dx = tx - u.x;
     var dy = ty - u.y;
-    if (dx * dx + dy * dy < 4) return;
+    var d2 = dx * dx + dy * dy;
+    if (d2 < 4) return;
+    var dist = Math.sqrt(d2);
+    var baseAng = Math.atan2(dy, dx);
+    var bestAng = baseAng;
+
+    if (colonyMod.isDeathAvoidanceEnabled() && dist > 40) {
+        var p1 = Math.min(48, dist * 0.50);
+        var p2 = Math.min(104, dist * 0.85);
+        var worldW = Vars.world.width();
+        var worldH = Vars.world.height();
+        var ts = Vars.tilesize;
+
+        function scoreRay(rad) {
+            var c = Math.cos(rad);
+            var s = Math.sin(rad);
+            var t1x = Math.max(0, Math.min(worldW - 1, Math.floor((u.x + c * p1) / ts)));
+            var t1y = Math.max(0, Math.min(worldH - 1, Math.floor((u.y + s * p1) / ts)));
+            var t2x = Math.max(0, Math.min(worldW - 1, Math.floor((u.x + c * p2) / ts)));
+            var t2y = Math.max(0, Math.min(worldH - 1, Math.floor((u.y + s * p2) / ts)));
+            return (colonyMod.getAirThreat(u.team, t1x, t1y) * 1.5 + colonyMod.getAirThreat(u.team, t2x, t2y)) * 10.0;
+        }
+
+        var directScore = scoreRay(baseAng);
+        if (directScore >= 4.0) {
+            var bestScore = directScore;
+            for (var r = 1; r < SCAV_RAYS.length; r++) {
+                var offDeg = SCAV_RAYS[r];
+                var candRad = baseAng + (offDeg * Math.PI / 180.0);
+                var sc = scoreRay(candRad) + Math.abs(offDeg) * 0.08;
+                if (sc < bestScore) {
+                    bestScore = sc;
+                    bestAng = candRad;
+                }
+            }
+        }
+    }
+
     var spd = (u.type && u.type.speed) ? u.type.speed : 2.6;
-    var v = ensureVec().set(dx, dy).setLength(spd * speedMult);
+    var v = ensureVec().set(Math.cos(bestAng), Math.sin(bestAng)).setLength(spd * speedMult);
     try {
         if (typeof u.movePref === "function") u.movePref(v);
         else if (typeof u.moveAt === "function") u.moveAt(v);
-        if (typeof u.lookAt === "function") u.lookAt(tx, ty);
+        if (typeof u.lookAt === "function") u.lookAt(u.x + v.x * 16, u.y + v.y * 16);
     } catch (e) {}
 }
 
@@ -360,7 +418,7 @@ function tickScavengerDrones(snap) {
             continue;
         }
 
-        // MODE B: Seek nearest unclaimed (or self-claimed) Biomass Cluster within 540px!
+        // MODE B: Seek nearest unclaimed (or self-claimed) safe Biomass Cluster within 540px!
         var bestCl = null;
         var bestIdx = -1;
         var bestD2 = 540 * 540;
@@ -371,7 +429,7 @@ function tickScavengerDrones(snap) {
             var cdx = cl.x - u.x;
             var cdy = cl.y - u.y;
             var d2 = cdx * cdx + cdy * cdy;
-            if (d2 < bestD2) {
+            if (d2 < bestD2 && isClusterSafeForScavenger(u, cl, snap)) {
                 bestD2 = d2;
                 bestCl = cl;
                 bestIdx = c;
@@ -389,12 +447,28 @@ function tickScavengerDrones(snap) {
             continue;
         }
 
-        // MODE C: Standby Patrol -> Orbit primary Cardius Heart cleanly until fresh corpses drop!
+        // MODE C: Standby Patrol -> Orbit primary Cardius Heart cleanly on safer AA side until fresh corpses drop!
         var home = (col.components[0] && col.components[0].hearts && col.components[0].hearts[0]) ? col.components[0].hearts[0] : null;
         if (home && !home.dead) {
             var orbAng = Time.time * 0.025 + (u.id % 7) * 0.9;
             var targetX = home.x + Math.cos(orbAng) * 68;
             var targetY = home.y + Math.sin(orbAng) * 68;
+            if (colonyMod.isDeathAvoidanceEnabled()) {
+                var tsOrbit = Vars.tilesize;
+                var otx = Math.floor(targetX / tsOrbit);
+                var oty = Math.floor(targetY / tsOrbit);
+                if (colonyMod.getAirThreat(u.team, otx, oty) >= 1.5) {
+                    var oppX = home.x - Math.cos(orbAng) * 56;
+                    var oppY = home.y - Math.sin(orbAng) * 56;
+                    if (colonyMod.getAirThreat(u.team, Math.floor(oppX / tsOrbit), Math.floor(oppY / tsOrbit)) < 1.5) {
+                        targetX = oppX;
+                        targetY = oppY;
+                    } else {
+                        targetX = home.x;
+                        targetY = home.y;
+                    }
+                }
+            }
             steerScavenger(u, targetX, targetY, 0.72);
         }
     }

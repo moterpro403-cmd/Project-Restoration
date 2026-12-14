@@ -1,4 +1,4 @@
-// Neoplasm: Living Infection + Apex - Entry Point (v2.4.3)
+// Neoplasm: Living Infection + Apex - Entry Point (v2.4.4)
 // Shared Mega-Colony Graph + 4 New Factory Organs + Water-Buff/Cryo-Freeze Elemental Rework
 // + Animated Apex Units + True Evolutionary Adaptability + Live Evolution HUD + Save/Load Persistence + Co-Op Visual Sync
 // + Ashveil Moon 8-Sector Erekir Campaign + Server-Authoritative Orbital Sterilizer + Metastasis Survival
