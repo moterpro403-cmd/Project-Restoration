@@ -773,6 +773,45 @@ function initOrbital() {
     }
 }
 
+var pendingChargeByTilePos = {}; // string(tilePos) -> 0.0 .. 1.0 restored from save chunk until build is scanned
+
+function exportPersistState() {
+    var out = [];
+    var snap = colonyMod.getSnapshot();
+    var beacons = (snap && snap.orbitalBeacons) ? snap.orbitalBeacons : [];
+    var writtenPos = {};
+    for (var i = 0; i < beacons.length; i++) {
+        var b = beacons[i];
+        if (!isBuildValid(b) || !b.tile) continue;
+        var pos = b.tile.pos();
+        var pm = Math.max(0, Math.min(1000, Math.round((chargeByBeaconId[String(b.id)] || 0.0) * 1000)));
+        if (pm > 0) {
+            out.push(pos, pm);
+            writtenPos[String(pos)] = true;
+        }
+    }
+    for (var pk in pendingChargeByTilePos) {
+        if (!Object.prototype.hasOwnProperty.call(pendingChargeByTilePos, pk) || writtenPos[pk]) continue;
+        var pos2 = parseInt(pk, 10);
+        var pm2 = Math.max(0, Math.min(1000, Math.round((pendingChargeByTilePos[pk] || 0.0) * 1000)));
+        if (!isNaN(pos2) && pm2 > 0) {
+            out.push(pos2, pm2);
+        }
+    }
+    return out;
+}
+
+function importPersistState(arr) {
+    pendingChargeByTilePos = {};
+    if (!arr || typeof arr.length !== "number") return;
+    for (var i = 0; i + 1 < arr.length; i += 2) {
+        var pos = arr[i] | 0;
+        var pm = arr[i + 1] | 0;
+        if (pm <= 0) continue;
+        pendingChargeByTilePos[String(pos)] = Math.max(0.0, Math.min(1.0, pm / 1000.0));
+    }
+}
+
 function updateOrbital() {
     if (!Vars.state || !Vars.state.isPlaying() || Vars.state.isPaused() || Vars.state.isEditor()) return;
 
@@ -792,6 +831,15 @@ function updateOrbital() {
     var snap = colonyMod.getSnapshot();
     var seen = {};
     var beacons = (snap && snap.orbitalBeacons) ? snap.orbitalBeacons : [];
+    for (var i0 = 0; i0 < beacons.length; i0++) {
+        var b0 = beacons[i0];
+        if (!isBuildValid(b0) || !b0.tile) continue;
+        var pk0 = String(b0.tile.pos());
+        if (pendingChargeByTilePos[pk0] !== undefined) {
+            chargeByBeaconId[String(b0.id)] = pendingChargeByTilePos[pk0];
+            delete pendingChargeByTilePos[pk0];
+        }
+    }
     for (var i = 0; i < beacons.length; i++) {
         var b = beacons[i];
         if (!isBuildValid(b)) continue;
@@ -924,6 +972,7 @@ function drawOrbitalEffects() {
 function resetWorld() {
     armed = false;
     chargeByBeaconId = {};
+    pendingChargeByTilePos = {};
     activeStrikes = [];
     impactRings = [];
     nextStrikeId = 0;
@@ -943,5 +992,7 @@ module.exports = {
     getBestChargeInfo: getBestChargeInfo,
     toggleArmTargeting: toggleArmTargeting,
     fireAutoStrike: fireAutoStrike,
+    exportPersistState: exportPersistState,
+    importPersistState: importPersistState,
     resetWorld: resetWorld
 };

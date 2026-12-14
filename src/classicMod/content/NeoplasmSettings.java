@@ -115,15 +115,6 @@ public class NeoplasmSettings {
                         difficulty = Mathf.clamp(val, 0, 2);
                     });
 
-                    t.sliderPref(KEY_STRAIN, 0, 0, 3, 1, i -> {
-                        if (i == 1) return Core.bundle.get("setting.neoplasm.strain.swarm", "Mycelial Swarm");
-                        if (i == 2) return Core.bundle.get("setting.neoplasm.strain.chitin", "Armored Chitin");
-                        if (i == 3) return Core.bundle.get("setting.neoplasm.strain.plague", "Spore Plague");
-                        return Core.bundle.get("setting.neoplasm.strain.adaptive", "Adaptive");
-                    }, val -> {
-                        strain = Mathf.clamp(val, 0, 3);
-                    });
-
                     t.checkPref(KEY_AVOIDANCE, true, val -> {
                         globalDeathAvoidance = val;
                     });

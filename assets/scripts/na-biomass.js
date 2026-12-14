@@ -411,11 +411,72 @@ function tickScavengerDrones(snap) {
     }
 }
 
-// ==============================================================================
-// 4. UPDATE & VISUAL BIOMASS RENDERING
-// ==============================================================================
+var PKT_BIO_SYNC = "rm-bio-sync";
+var bioNetHooked = false;
+var bioSyncAccum = 0;
+var hadBioSync = false;
+
+function sendBioSync(emptyClear) {
+    if (!(Vars.net && Vars.net.server())) return;
+    var parts = [];
+    var lim = Math.min(MAX_CLUSTERS, clusters.length);
+    for (var i = 0; i < lim; i++) {
+        var c = clusters[i];
+        if (!c || c.life <= 0) continue;
+        parts.push(
+            Math.round(c.x) + "," +
+            Math.round(c.y) + "," +
+            Math.round(c.value) + "," +
+            Math.max(1, Math.round(c.life * 10)) + "," +
+            Math.max(1, Math.round(c.maxLife || CLUSTER_LIFETIME_SEC))
+        );
+    }
+    var payload = emptyClear ? "" : parts.join(";");
+    try {
+        if (typeof Call !== "undefined" && typeof Call.clientPacketReliable === "function") {
+            Call.clientPacketReliable(PKT_BIO_SYNC, payload);
+        }
+    } catch (eNet) {}
+}
+
+function applyBioNetPacket(payload) {
+    if (!(Vars.net && Vars.net.client())) return;
+    clusters = [];
+    if (!payload || payload.length === 0) return;
+    var items = String(payload).split(";");
+    for (var i = 0; i < items.length && i < MAX_CLUSTERS; i++) {
+        var f = items[i].split(",");
+        if (f.length < 5) continue;
+        var cx = parseFloat(f[0]);
+        var cy = parseFloat(f[1]);
+        var val = parseInt(f[2], 10);
+        var lifeT = parseInt(f[3], 10);
+        var maxL = parseFloat(f[4]);
+        if (isNaN(cx) || isNaN(cy) || isNaN(val) || isNaN(lifeT)) continue;
+        clusters.push({
+            id: nextClusterId++,
+            x: cx,
+            y: cy,
+            value: val,
+            life: Math.max(0.1, lifeT / 10.0),
+            maxLife: (maxL > 1) ? maxL : CLUSTER_LIFETIME_SEC,
+            sourceKind: "net",
+            claimedBy: null
+        });
+    }
+}
+
 function initBiomass() {
     hookCorpseDropEvents();
+    if (bioNetHooked) return;
+    bioNetHooked = true;
+    try {
+        if (typeof Vars !== "undefined" && Vars.netClient && typeof Vars.netClient.addPacketHandler === "function") {
+            Vars.netClient.addPacketHandler(PKT_BIO_SYNC, cons(function(payload) {
+                applyBioNetPacket(payload);
+            }));
+        }
+    } catch (eNet) {}
 }
 
 function updateBiomass() {
@@ -430,16 +491,16 @@ function updateBiomass() {
         if (r.radius >= r.maxRadius) deliveryRings.splice(i, 1);
     }
 
-    if (Vars.net && Vars.net.client()) return;
-    if (!config.biomassEnabled()) return;
-
-    // Tick 20s lifetime on ground Biomass Clusters
+    // Tick 20s lifetime on ground Biomass Clusters on both client & host for smooth visual fadeout
     for (var c = clusters.length - 1; c >= 0; c--) {
         clusters[c].life -= dt;
         if (clusters[c].life <= 0) {
             clusters.splice(c, 1);
         }
     }
+
+    if (Vars.net && Vars.net.client()) return;
+    if (!config.biomassEnabled()) return;
 
     var snap = colonyMod.getSnapshot();
     if (!snap || snap.teamList.length === 0) return;
@@ -450,6 +511,20 @@ function updateBiomass() {
     if (spawnAccum >= 11.0) {
         spawnAccum = 0;
         spawnStandbyScavengers(snap);
+    }
+
+    if (Vars.net && Vars.net.server()) {
+        bioSyncAccum += dt;
+        if (bioSyncAccum >= 1.1) {
+            bioSyncAccum = 0;
+            if (clusters.length > 0) {
+                sendBioSync(false);
+                hadBioSync = true;
+            } else if (hadBioSync) {
+                sendBioSync(true);
+                hadBioSync = false;
+            }
+        }
     }
 }
 
@@ -576,6 +651,8 @@ function resetWorld() {
     biomassBankByTeam = {};
     deliveryRings = [];
     spawnAccum = 0;
+    bioSyncAccum = 0;
+    hadBioSync = false;
     nextClusterId = 1;
 }
 

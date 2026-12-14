@@ -3,6 +3,8 @@ package classicMod.library.ai;
 import arc.util.*;
 import classicMod.content.*;
 import classicMod.library.blocks.neoplasiaBlocks.CausticHeart;
+import classicMod.library.blocks.neoplasiaBlocks.NeoplasmBlock;
+import mindustry.Vars;
 import mindustry.world.Tile;
 import mindustry.world.meta.Attribute;
 
@@ -45,18 +47,21 @@ public class SteamHugAI extends NeoplasmAIController {
             }
         } else {
             ignore = true;
-            unit.kill();
+            if (!Vars.net.client()) {
+                unit.kill();
+            }
             return;
         }
 
         faceMovement();
         Tile tile = unit.tileOn();
-        if (tile != null && tile.floor() != null
+        if (!Vars.net.client()
+                && tile != null && tile.floor() != null
                 && tile.floor().attributes.get(Attribute.steam) >= 1f
                 && !(tile.build instanceof CausticHeart.HeartBuilding)
                 && tile.build == null && !tile.solid()) {
             ignore = true;
-            tile.setBlock(RBlocks.cord, unit.team);
+            NeoplasmBlock.setTileSynced(tile, RBlocks.cord, unit.team);
             unit.kill();
         }
     }

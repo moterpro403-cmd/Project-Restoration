@@ -111,7 +111,7 @@ function pruneObsoleteAndCheckExisting(table) {
             if (entry.name) ename = String(entry.name);
         } catch (eN) {}
 
-        if (ename === "neoplasm-strain") {
+        if (ename === "neoplasm-strain" || ename === config.KEYS.ALERTS || ename === config.KEYS.HEATMAP) {
             try {
                 list.remove(i);
                 removedAny = true;
@@ -125,6 +125,21 @@ function pruneObsoleteAndCheckExisting(table) {
         try { table.rebuild(); } catch (eRb) {}
     }
     return alreadyHasApex;
+}
+
+function makeIntervalProcessor() {
+    var fn = function(val) {
+        return val + "s";
+    };
+    try {
+        if (typeof SettingsMenuDialog !== "undefined" && SettingsMenuDialog.StringProcessor) {
+            return new SettingsMenuDialog.StringProcessor({ get: fn });
+        }
+    } catch (eSp1) {}
+    try {
+        return new Packages.mindustry.ui.dialogs.SettingsMenuDialog.StringProcessor({ get: fn });
+    } catch (eSp2) {}
+    return fn;
 }
 
 function appendApexSettings(t) {
@@ -143,11 +158,7 @@ function appendApexSettings(t) {
     t.checkPref(config.KEYS.ASSIMILATE, config.DEFAULTS.ASSIMILATE);
     t.checkPref(config.KEYS.DROP_PODS, config.DEFAULTS.DROP_PODS);
     t.checkPref(config.KEYS.LOGISTICS, config.DEFAULTS.LOGISTICS);
-    t.checkPref(config.KEYS.ALERTS, config.DEFAULTS.ALERTS);
-    t.checkPref(config.KEYS.HEATMAP, config.DEFAULTS.HEATMAP);
-    t.sliderPref(config.KEYS.INTERVAL, config.DEFAULTS.INTERVAL, 30, 180, 10, function(val) {
-        return val + "s";
-    });
+    t.sliderPref(config.KEYS.INTERVAL, config.DEFAULTS.INTERVAL, 30, 180, 10, makeIntervalProcessor());
 }
 
 function mergeIntoUnifiedSettings() {

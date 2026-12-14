@@ -143,7 +143,7 @@ function buildEvoHud() {
                     });
                 }
             }));
-            colCell.padTop(268).padLeft(6);
+            colCell.padTop(288).padLeft(6);
         }));
 
         // 2. Top-Center Live T5 Boss Health Bar / Metastasis Countdown

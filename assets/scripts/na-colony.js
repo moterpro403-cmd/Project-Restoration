@@ -488,6 +488,9 @@ var javaBridge = {
     mGetGridW: null,
     mGetGridH: null,
     mGetCellShift: null,
+    mSetJsPreSaveHook: null,
+    mSetJsSaveBlob: null,
+    mConsumePendingJsLoadBlob: null,
     settingsClass: null,
     rvarsClass: null,
     fxSporeHatch: null,
@@ -572,6 +575,9 @@ function ensureJavaBridge() {
             javaBridge.mGetGridW = findStaticMethod(mc, "getGridW", 0);
             javaBridge.mGetGridH = findStaticMethod(mc, "getGridH", 0);
             javaBridge.mGetCellShift = findStaticMethod(mc, "getCellShift", 0);
+            javaBridge.mSetJsPreSaveHook = findStaticMethod(mc, "setJsPreSaveHook", 1);
+            javaBridge.mSetJsSaveBlob = findStaticMethod(mc, "setJsSaveBlob", 1);
+            javaBridge.mConsumePendingJsLoadBlob = findStaticMethod(mc, "consumePendingJsLoadBlob", 0);
         }
     }
     try {
@@ -1746,6 +1752,52 @@ function removeTileNet(tile) {
     }
 }
 
+function setJsPreSaveHook(hookRunnable) {
+    ensureJavaBridge();
+    try {
+        if (javaBridge.mgrObj && typeof javaBridge.mgrObj.setJsPreSaveHook === "function") {
+            javaBridge.mgrObj.setJsPreSaveHook(hookRunnable);
+            return true;
+        }
+        if (javaBridge.mSetJsPreSaveHook) {
+            invokeStatic(javaBridge.mSetJsPreSaveHook, [hookRunnable]);
+            return true;
+        }
+    } catch (e) {}
+    return false;
+}
+
+function setJsSaveBlob(blobStr) {
+    ensureJavaBridge();
+    var s = (blobStr != null) ? String(blobStr) : "";
+    try {
+        if (javaBridge.mgrObj && typeof javaBridge.mgrObj.setJsSaveBlob === "function") {
+            javaBridge.mgrObj.setJsSaveBlob(s);
+            return true;
+        }
+        if (javaBridge.mSetJsSaveBlob) {
+            invokeStatic(javaBridge.mSetJsSaveBlob, [s]);
+            return true;
+        }
+    } catch (e) {}
+    return false;
+}
+
+function consumePendingJsLoadBlob() {
+    ensureJavaBridge();
+    try {
+        if (javaBridge.mgrObj && typeof javaBridge.mgrObj.consumePendingJsLoadBlob === "function") {
+            var res = javaBridge.mgrObj.consumePendingJsLoadBlob();
+            return res ? String(res) : "";
+        }
+        if (javaBridge.mConsumePendingJsLoadBlob) {
+            var res2 = invokeStatic(javaBridge.mConsumePendingJsLoadBlob, []);
+            return res2 ? String(res2) : "";
+        }
+    } catch (e) {}
+    return "";
+}
+
 module.exports = {
     loadClassicClass: loadClassicClass,
     chargeAdrenal: chargeAdrenal,
@@ -1754,6 +1806,9 @@ module.exports = {
     isDeathAvoidanceEnabled: isDeathAvoidanceEnabled,
     getThreatGridInfo: getThreatGridInfo,
     getColonyStateObj: getColonyStateObj,
+    setJsPreSaveHook: setJsPreSaveHook,
+    setJsSaveBlob: setJsSaveBlob,
+    consumePendingJsLoadBlob: consumePendingJsLoadBlob,
     getGroundThreat: getGroundThreat,
     getAirThreat: getAirThreat,
     addGroundThreat: addGroundThreat,

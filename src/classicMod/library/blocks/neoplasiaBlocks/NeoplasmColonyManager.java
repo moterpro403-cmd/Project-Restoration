@@ -46,7 +46,8 @@ public class NeoplasmColonyManager {
     private static final float HEAL_HINT_TTL = 60f * 20f;    // 20 seconds
     private static final int MAX_HEAL_HINTS = 48;
     private static final int MAX_CAUTERIZED = 512;
-    private static final int SNAPSHOT_VERSION = 2;
+    private static final int SNAPSHOT_VERSION = 3;
+    private static final int MAX_JS_BLOB_BYTES = 131072; // 128 KB cap for persisted JS state
     private static final String CHUNK_NAME = "neoplasm-colony-state";
     private static final String NET_PACKET = "neoplasm-sync";
 
@@ -73,6 +74,22 @@ public class NeoplasmColonyManager {
     private static float lastDecayTime = 0f;
     private static float lastNetSyncTime = -999f;
     private static volatile boolean chunkLoadedThisWorld = false;
+
+    /** Bridge hooks for persisting/restoring runtime JS state (evolution, creep, orbital charge) inside Mindustry save chunks. */
+    public static volatile Runnable jsPreSaveHook = null;
+    public static volatile String jsSaveBlob = "";
+    private static volatile String pendingJsLoadBlob = "";
+
+    public static void setJsPreSaveHook(Runnable hook) { jsPreSaveHook = hook; }
+    public static void setJsSaveBlob(String blob) { jsSaveBlob = (blob != null) ? blob : ""; }
+    public static String consumePendingJsLoadBlob() {
+        String out = pendingJsLoadBlob;
+        pendingJsLoadBlob = "";
+        return out;
+    }
+    public static boolean hasPendingJsLoadBlob() {
+        return pendingJsLoadBlob != null && !pendingJsLoadBlob.isEmpty();
+    }
 
     public static int getGridW() { return gridW; }
     public static int getGridH() { return gridH; }
@@ -154,6 +171,10 @@ public class NeoplasmColonyManager {
         public int lastAnnouncedBias = 0;
         public int lastAnnouncedAdapt = 0;
 
+        /** Live 6-axis evolution summary & active tier badge lines bridged from na-evolution.js. */
+        public volatile String evoSummaryLine = "";
+        public volatile String evoTiersLine = "";
+
         /** Forward frontier rally point for coordinated assault waves. */
         public float rallyX = -1f, rallyY = -1f;
 
@@ -185,6 +206,8 @@ public class NeoplasmColonyManager {
             lastAnnouncedStage = 1;
             lastAnnouncedBias = 0;
             lastAnnouncedAdapt = 0;
+            evoSummaryLine = "";
+            evoTiersLine = "";
             adrenalCharge = 0f;
             adrenalTime = 0f;
             assaultTime = 0f;
@@ -286,12 +309,13 @@ public class NeoplasmColonyManager {
             cords = co;
             totalOrgans = all;
 
-            // Count living combat troops (excluding Vesicles, Mattes, and Pore Missiles) for wave coordination.
+            // Count living combat troops (excluding Vesicles, Mattes, Larvae, Scavengers, and Pore Missiles) for wave coordination.
             int combat = 0;
             for (Unit u : Groups.unit) {
                 if (u != null && u.isValid() && u.team == team
                         && u.type != RUnitTypes.blob
                         && u.type != RUnitTypes.matte
+                        && (u.type.name == null || (!u.type.name.equals("restored-mind-neoplasm-larva") && !u.type.name.equals("restored-mind-spore-scavenger")))
                         && u.type.weapons.size > 0
                         && !(u.type instanceof classicMod.library.unitType.MissileSmokeUnitType)) {
                     combat++;
@@ -419,7 +443,10 @@ public class NeoplasmColonyManager {
                         return true;
                     }
                 }
-                return false;
+                if (jsPreSaveHook != null) {
+                    try { jsPreSaveHook.run(); } catch (Throwable ignored) {}
+                }
+                return jsSaveBlob != null && !jsSaveBlob.isEmpty();
             }
 
             @Override
@@ -516,6 +543,8 @@ public class NeoplasmColonyManager {
         cauterizedCells = new byte[Math.max(1, gridW * gridH)];
         lastDecayTime = Time.time;
         lastNetSyncTime = -999f;
+        jsSaveBlob = "";
+        pendingJsLoadBlob = "";
         for (int i = 0; i < teamStates.length; i++) {
             if (teamStates[i] != null) {
                 teamStates[i].resizeGrid(gridW, gridH);
@@ -628,7 +657,7 @@ public class NeoplasmColonyManager {
         try {
             ByteArrayOutputStream baos = new ByteArrayOutputStream(512);
             try (DataOutputStream out = new DataOutputStream(baos)) {
-                writeSnapshot(out);
+                writeSnapshot(out, false);
             }
             Call.clientBinaryPacketUnreliable(NET_PACKET, baos.toByteArray());
         } catch (Throwable err) {
@@ -1035,8 +1064,12 @@ public class NeoplasmColonyManager {
         if (state != null) state.healHints.remove(Point2.pack(tile.x, tile.y), 0f);
     }
 
-    /** Writes full colony intelligence (threat grids, stage, adrenal, assault, heal hints, cauterized tiles). */
+    /** Writes full colony intelligence (threat grids, stage, adrenal, assault, HUD lines, heal hints, cauterized tiles, and JS save blob). */
     public static void writeSnapshot(DataOutput out) throws IOException {
+        writeSnapshot(out, true);
+    }
+
+    public static void writeSnapshot(DataOutput out, boolean includeJsBlob) throws IOException {
         float now = Time.time;
         out.writeInt(SNAPSHOT_VERSION);
         out.writeInt(gridW);
@@ -1075,6 +1108,9 @@ public class NeoplasmColonyManager {
             out.writeByte(s.broodFocus);
             out.writeBoolean(s.customRally);
             out.writeByte(s.lastAnnouncedAdapt);
+            // v3 Live 6-Axis Evolution HUD bridge lines
+            writeBoundedString(out, s.evoSummaryLine, 256);
+            writeBoundedString(out, s.evoTiersLine, 256);
 
             writeSparseGrid(out, s.groundThreat);
             writeSparseGrid(out, s.airThreat);
@@ -1115,6 +1151,60 @@ public class NeoplasmColonyManager {
                     out.writeFloat(rem);
                 }
             }
+        }
+
+        // v3 JS runtime state persistence blob (included in save files / join snapshots, omitted from 2.5s sync packets)
+        if (includeJsBlob) {
+            if (jsPreSaveHook != null) {
+                try { jsPreSaveHook.run(); } catch (Throwable ignored) {}
+            }
+            String blob = jsSaveBlob;
+            if (blob != null && !blob.isEmpty()) {
+                byte[] bytes = blob.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                if (bytes.length > 0 && bytes.length <= MAX_JS_BLOB_BYTES) {
+                    out.writeInt(bytes.length);
+                    out.write(bytes);
+                } else {
+                    out.writeInt(0);
+                }
+            } else {
+                out.writeInt(0);
+            }
+        } else {
+            out.writeInt(0);
+        }
+    }
+
+    private static void writeBoundedString(DataOutput out, String s, int maxBytes) throws IOException {
+        if (s == null || s.isEmpty()) {
+            out.writeShort(0);
+            return;
+        }
+        byte[] bytes = s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        int len = Math.min(maxBytes, bytes.length);
+        out.writeShort(len);
+        if (len > 0) out.write(bytes, 0, len);
+    }
+
+    private static String readBoundedString(DataInput in, int maxBytes) throws IOException {
+        int len = in.readUnsignedShort();
+        if (len <= 0) return "";
+        if (len > maxBytes) {
+            skipBytesFully(in, len);
+            return "";
+        }
+        byte[] buf = new byte[len];
+        in.readFully(buf);
+        return new String(buf, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static void skipBytesFully(DataInput in, int len) throws IOException {
+        byte[] skipBuf = new byte[Math.min(len, 4096)];
+        int rem = len;
+        while (rem > 0) {
+            int chunk = Math.min(rem, skipBuf.length);
+            in.readFully(skipBuf, 0, chunk);
+            rem -= chunk;
         }
     }
 
@@ -1178,6 +1268,10 @@ public class NeoplasmColonyManager {
                 s.customRally = in.readBoolean();
                 s.lastAnnouncedAdapt = Mathf.clamp(in.readByte(), 0, 5);
             }
+            if (version >= 3) {
+                s.evoSummaryLine = readBoundedString(in, 256);
+                s.evoTiersLine = readBoundedString(in, 256);
+            }
 
             s.groundThreat = new float[gridSize];
             s.airThreat = new float[gridSize];
@@ -1208,6 +1302,18 @@ public class NeoplasmColonyManager {
         }
         rebuildCauterizedCells();
         lastDecayTime = now;
+
+        if (version >= 3) {
+            int blobLen = in.readInt();
+            if (blobLen > 0 && blobLen <= MAX_JS_BLOB_BYTES) {
+                byte[] buf = new byte[blobLen];
+                in.readFully(buf);
+                pendingJsLoadBlob = new String(buf, java.nio.charset.StandardCharsets.UTF_8);
+                chunkLoadedThisWorld = true;
+            } else if (blobLen > MAX_JS_BLOB_BYTES) {
+                skipBytesFully(in, blobLen);
+            }
+        }
     }
 
     private static void readSparseGrid(DataInput in, float[] grid) throws IOException {

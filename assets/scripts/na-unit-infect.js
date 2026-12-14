@@ -872,9 +872,65 @@ function getUnitSpecByName(name) {
     return name ? (EREKIR_UNIT_SPECS[String(name)] || null) : null;
 }
 
+var PKT_UINF_SYNC = "rm-uinf-sync";
+var uinfNetHooked = false;
+var clientUnitOverlays = [];
+var uinfSyncAccum = 0;
+var hadUinfSync = false;
+
+function sendUnitInfectSync(emptyClear) {
+    if (!(Vars.net && Vars.net.server())) return;
+    var parts = [];
+    if (!emptyClear) {
+        for (var id in unitInfestById) {
+            if (!Object.prototype.hasOwnProperty.call(unitInfestById, id)) continue;
+            var st = unitInfestById[id];
+            if (!st || !isUnitValid(st.unit) || st.prog < 0.03) continue;
+            parts.push(
+                (st.unit.id | 0) + "," +
+                Math.max(30, Math.min(1000, Math.round(st.prog * 1000)))
+            );
+            if (parts.length >= 28) break;
+        }
+    }
+    try {
+        if (typeof Call !== "undefined" && typeof Call.clientPacketReliable === "function") {
+            Call.clientPacketReliable(PKT_UINF_SYNC, parts.join(";"));
+        }
+    } catch (eNet) {}
+}
+
+function applyUnitInfectNetPacket(payload) {
+    if (!(Vars.net && Vars.net.client())) return;
+    clientUnitOverlays = [];
+    if (!payload || payload.length === 0) return;
+    var items = String(payload).split(";");
+    for (var i = 0; i < items.length && i < 28; i++) {
+        var f = items[i].split(",");
+        if (f.length < 2) continue;
+        var uid = parseInt(f[0], 10);
+        var pm = parseInt(f[1], 10);
+        if (isNaN(uid) || isNaN(pm)) continue;
+        clientUnitOverlays.push({
+            uid: uid,
+            prog: Math.max(0.03, Math.min(1.0, pm / 1000.0))
+        });
+    }
+}
+
 function initUnitInfect() {
     bindInfestedUnitSprites();
     ensureCreepStageSprite();
+    if (!uinfNetHooked) {
+        uinfNetHooked = true;
+        try {
+            if (typeof Vars !== "undefined" && Vars.netClient && typeof Vars.netClient.addPacketHandler === "function") {
+                Vars.netClient.addPacketHandler(PKT_UINF_SYNC, cons(function(payload) {
+                    applyUnitInfectNetPacket(payload);
+                }));
+            }
+        } catch (eNet) {}
+    }
     if (eventsBound) return;
     eventsBound = true;
 
@@ -944,6 +1000,27 @@ function updateUnitInfect() {
         sustainAccum = 0;
         updateHijackedUnits(snap, susDt);
     }
+
+    if (Vars.net && Vars.net.server()) {
+        uinfSyncAccum += dtSec;
+        if (uinfSyncAccum >= 0.75) {
+            uinfSyncAccum = 0;
+            var hasAnyU = false;
+            for (var uk in unitInfestById) {
+                if (Object.prototype.hasOwnProperty.call(unitInfestById, uk) && unitInfestById[uk] && unitInfestById[uk].prog >= 0.03) {
+                    hasAnyU = true;
+                    break;
+                }
+            }
+            if (hasAnyU) {
+                sendUnitInfectSync(false);
+                hadUinfSync = true;
+            } else if (hadUinfSync) {
+                sendUnitInfectSync(true);
+                hadUinfSync = false;
+            }
+        }
+    }
 }
 
 function getUnitOverlayLayer(u) {
@@ -963,9 +1040,14 @@ function drawUnitInfectEffects() {
     ensureCreepStageSprite();
 
     try {
+        var isClient = !!(Vars.net && Vars.net.client());
         var hasInf = false;
-        for (var k1 in unitInfestById) {
-            if (Object.prototype.hasOwnProperty.call(unitInfestById, k1)) { hasInf = true; break; }
+        if (isClient) {
+            hasInf = (clientUnitOverlays.length > 0);
+        } else {
+            for (var k1 in unitInfestById) {
+                if (Object.prototype.hasOwnProperty.call(unitInfestById, k1)) { hasInf = true; break; }
+            }
         }
         if (!hasInf && hijackRings.length === 0) return;
 
@@ -978,7 +1060,38 @@ function drawUnitInfectEffects() {
         var nowT = Time.time;
 
         // 1. Actively Infecting Erekir Units: Creeping Tendrils Sprite + Violet Tethers + Progress Bar
-        if (hasInf) {
+        if (hasInf && isClient && Groups && Groups.unit) {
+            for (var ci = 0; ci < clientUnitOverlays.length; ci++) {
+                var ce = clientUnitOverlays[ci];
+                if (!ce || ce.prog < 0.03) continue;
+                var cu = Groups.unit.getByID(ce.uid);
+                if (!cu || !isUnitValid(cu)) continue;
+                if (Math.abs(cu.x - camX) > halfW || Math.abs(cu.y - camY) > halfH) continue;
+
+                var cKey = normalizeUnitKey(cu);
+                var cSpec = cKey ? EREKIR_UNIT_SPECS[cKey] : null;
+                var cLayer = getUnitOverlayLayer(cu);
+
+                if (creepStageReg) {
+                    var cSzC = (cSpec ? cSpec.drawSz : Math.max(18, (cu.hitSize || 14) * 1.45)) * (0.82 + ce.prog * 0.30);
+                    Draw.z(cLayer);
+                    Draw.color();
+                    Draw.alpha(Math.min(0.95, 0.35 + ce.prog * 0.62));
+                    Draw.rect(creepStageReg, cu.x, cu.y, cSzC, cSzC, nowT * 0.65);
+                }
+
+                Draw.z(Layer.flyingUnit + 1.2);
+                var chs = Math.max(10, cu.hitSize || 14);
+                var cBarW = Math.max(20, chs * 1.35);
+                var cBarY = cu.y + chs * 0.85 + 6;
+                Draw.color(Color.black);
+                Draw.alpha(0.72);
+                Fill.rect(cu.x, cBarY, cBarW + 2, 4.4);
+                Draw.color(ce.prog > 0.65 ? Pal.neoplasm1 : Pal.neoplasm2);
+                Draw.alpha(0.96);
+                Fill.rect(cu.x - cBarW * 0.5 + (cBarW * ce.prog) * 0.5, cBarY, cBarW * ce.prog, 2.6);
+            }
+        } else if (hasInf) {
             for (var id in unitInfestById) {
                 if (!Object.prototype.hasOwnProperty.call(unitInfestById, id)) continue;
                 var st = unitInfestById[id];
@@ -1039,10 +1152,13 @@ function drawUnitInfectEffects() {
 
 function resetWorld() {
     unitInfestById = {};
+    clientUnitOverlays = [];
     hijackedById = {};
     hijackRings = [];
     infectAccum = 0;
     sustainAccum = 0;
+    uinfSyncAccum = 0;
+    hadUinfSync = false;
 }
 
 module.exports = {

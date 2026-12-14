@@ -1,6 +1,6 @@
-// Neoplasm: Living Infection + Apex - Entry Point (v2.4.1)
+// Neoplasm: Living Infection + Apex - Entry Point (v2.4.3)
 // Shared Mega-Colony Graph + 4 New Factory Organs + Water-Buff/Cryo-Freeze Elemental Rework
-// + Animated Apex Units + True Evolutionary Adaptability + Smart Planner + Vascular & Payload Logistics + Bio-Containment
+// + Animated Apex Units + True Evolutionary Adaptability + Live Evolution HUD + Save/Load Persistence + Co-Op Visual Sync
 // + Ashveil Moon 8-Sector Erekir Campaign + Server-Authoritative Orbital Sterilizer + Metastasis Survival
 
 var colony = require("na-colony");
@@ -33,6 +33,40 @@ var larvae = require("na-larvae");
 
 var initialized = false;
 var eventsRegistered = false;
+
+function serializeAllJsState() {
+    try {
+        var evoObj = evolution.exportPersistState();
+        var crArr = creep.exportPersistState();
+        var orbArr = orbital.exportPersistState();
+        var hasCr = !!(crArr && crArr.length > 0);
+        var hasOrb = !!(orbArr && orbArr.length > 0);
+        if (!evoObj && !hasCr && !hasOrb) {
+            colony.setJsSaveBlob("");
+            return;
+        }
+        var payload = { v: 1 };
+        if (evoObj) payload.evo = evoObj;
+        if (hasCr) payload.cr = crArr;
+        if (hasOrb) payload.orb = orbArr;
+        colony.setJsSaveBlob(JSON.stringify(payload));
+    } catch (eSer) {}
+}
+
+function tryRestorePendingJsState() {
+    try {
+        var raw = colony.consumePendingJsLoadBlob();
+        if (!raw || raw.length === 0) return false;
+        var data = JSON.parse(String(raw));
+        if (!data || typeof data !== "object") return false;
+        if (data.evo) evolution.importPersistState(data.evo);
+        if (data.cr) creep.importPersistState(data.cr);
+        if (data.orb) orbital.importPersistState(data.orb);
+        return true;
+    } catch (eRes) {
+        return false;
+    }
+}
 
 function resetRuntimeModules() {
     colony.resetWorld();
@@ -68,11 +102,13 @@ if (!eventsRegistered) {
         if (initialized) return;
         initialized = true;
         colony.ensureRefs();
+        colony.setJsPreSaveHook(run(serializeAllJsState));
         elemental.ensureElementalRefs();
         spawners.bindApexContent();
         unitsMod.applyUnitTierOverhaul();
         tactics.initTactics();
         assimilate.initAssimilate();
+        droppods.initDropPods();
         factories.initFactories();
         logistics.initLogistics();
         evolution.initEvolution();
@@ -94,7 +130,16 @@ if (!eventsRegistered) {
         campaign.onWorldLoad();
         bestiary.onWorldLoad();
         resetRuntimeModules();
+        tryRestorePendingJsState();
     });
+
+    try {
+        if (typeof EventType !== "undefined" && EventType.SaveLoadEvent) {
+            Events.on(EventType.SaveLoadEvent, function() {
+                tryRestorePendingJsState();
+            });
+        }
+    } catch (eSlEv) {}
 
     // Clear all cached Java Building/Unit references & timers when leaving a map or returning to menu
     try {

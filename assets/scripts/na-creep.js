@@ -18,11 +18,15 @@ var creepChunks = {};    // 16x16 spatial chunkKey -> array of creep entries (fa
 var purgeRings = [];     // visual pyro/cryo scrub flashes
 var cachedCreepUnitCons = null;
 
+var PKT_CREEP_SYNC = "rm-creep-sync";
 var spreadAccum = 0;
 var maintAccum = 0;
 var unitAccum = 0;
+var netSyncAccum = 0;
 var seedCursor = 0;
 var maintCursor = 0;
+var creepDirty = false;
+var netHooked = false;
 
 var liqCache = {
     ready: false,
@@ -126,6 +130,7 @@ function addOrBoostCreep(tx, ty, team) {
     var key = packXY(tx, ty);
     var cur = creepByKey[key];
     if (cur) {
+        if (cur.team !== team) creepDirty = true;
         cur.team = team;
         cur.teamId = team.id;
         cur.strength = Math.min(1.0, cur.strength + 0.35);
@@ -158,12 +163,14 @@ function addOrBoostCreep(tx, ty, team) {
     creepByKey[key] = ent;
     creepKeys.push(key);
     bucket.push(ent);
+    creepDirty = true;
     return true;
 }
 
 function removeCreepEnt(ent) {
     if (!ent) return false;
     delete creepByKey[ent.key];
+    creepDirty = true;
 
     // O(1) swap-remove from dense key array
     var idx = ent.idx;
@@ -463,11 +470,136 @@ function applyCreepUnitEffects() {
     } catch (eU) {}
 }
 
-// ==============================================================================
-// 4. UPDATE & CAMERA-CULLED FLOOR RENDERING
-// ==============================================================================
+function encodeCreepItem(ent) {
+    var sDec = Math.max(1, Math.min(10, Math.round((ent.strength || 0.4) * 10)));
+    return (ent.x | 0) + "," + (ent.y | 0) + "," + (ent.teamId | 0) + "," + sDec;
+}
+
+function sendCreepChunks(conOrNull) {
+    if (!(Vars.net && Vars.net.server())) return;
+    if (typeof Call === "undefined" || typeof Call.clientPacketReliable !== "function") return;
+    var total = creepKeys.length;
+    if (total === 0) {
+        try {
+            if (conOrNull) Call.clientPacketReliable(conOrNull, PKT_CREEP_SYNC, "R|");
+            else Call.clientPacketReliable(PKT_CREEP_SYNC, "R|");
+        } catch (e0) {}
+        return;
+    }
+    var batchSize = 350;
+    var offset = 0;
+    var chunkIdx = 0;
+    while (offset < total) {
+        var parts = [];
+        var end = Math.min(total, offset + batchSize);
+        for (var i = offset; i < end; i++) {
+            var ent = creepByKey[creepKeys[i]];
+            if (ent) parts.push(encodeCreepItem(ent));
+        }
+        var pkt = (chunkIdx === 0 ? "R|" : "A|") + parts.join(";");
+        try {
+            if (conOrNull) Call.clientPacketReliable(conOrNull, PKT_CREEP_SYNC, pkt);
+            else Call.clientPacketReliable(PKT_CREEP_SYNC, pkt);
+        } catch (e1) {}
+        offset = end;
+        chunkIdx++;
+    }
+}
+
+function applyCreepNetPacket(payload) {
+    if (!(Vars.net && Vars.net.client()) || !payload) return;
+    var raw = String(payload);
+    var bar = raw.indexOf("|");
+    if (bar < 0) return;
+    var mode = raw.substring(0, bar);
+    var body = raw.substring(bar + 1);
+    if (mode === "R") {
+        creepByKey = {};
+        creepKeys = [];
+        creepChunks = {};
+    }
+    if (body.length === 0) return;
+    var items = body.split(";");
+    for (var i = 0; i < items.length; i++) {
+        var f = items[i].split(",");
+        if (f.length < 4) continue;
+        var tx = parseInt(f[0], 10);
+        var ty = parseInt(f[1], 10);
+        var tid = parseInt(f[2], 10);
+        var sDec = parseInt(f[3], 10);
+        if (isNaN(tx) || isNaN(ty) || isNaN(tid)) continue;
+        var tm = null;
+        try {
+            if (typeof Team !== "undefined" && Team.get) tm = Team.get(tid);
+        } catch (eT) {}
+        if (!tm) continue;
+        if (addOrBoostCreep(tx, ty, tm)) {
+            var ent = creepByKey[packXY(tx, ty)];
+            if (ent && !isNaN(sDec)) {
+                ent.strength = Math.max(0.1, Math.min(1.0, sDec / 10.0));
+            }
+        }
+    }
+    creepDirty = false;
+}
+
+function exportPersistState() {
+    var out = [];
+    var total = Math.min(MAX_CREEP_TILES, creepKeys.length);
+    for (var i = 0; i < total; i++) {
+        var ent = creepByKey[creepKeys[i]];
+        if (!ent) continue;
+        var sDec = Math.max(1, Math.min(10, Math.round((ent.strength || 0.4) * 10)));
+        out.push(ent.x | 0, ent.y | 0, ent.teamId | 0, sDec);
+    }
+    return out;
+}
+
+function importPersistState(arr) {
+    creepByKey = {};
+    creepKeys = [];
+    creepChunks = {};
+    if (!arr || typeof arr.length !== "number") return;
+    for (var i = 0; i + 3 < arr.length && creepKeys.length < MAX_CREEP_TILES; i += 4) {
+        var tx = arr[i] | 0;
+        var ty = arr[i + 1] | 0;
+        var tid = arr[i + 2] | 0;
+        var sDec = arr[i + 3] | 0;
+        var tm = null;
+        try {
+            if (typeof Team !== "undefined" && Team.get) tm = Team.get(tid);
+        } catch (eT) {}
+        if (!tm) continue;
+        if (addOrBoostCreep(tx, ty, tm)) {
+            var ent = creepByKey[packXY(tx, ty)];
+            if (ent) {
+                ent.strength = Math.max(0.1, Math.min(1.0, (sDec > 0 ? sDec : 4) / 10.0));
+            }
+        }
+    }
+    creepDirty = true;
+}
+
 function initCreep() {
     ensureCreepRefs();
+    if (netHooked) return;
+    netHooked = true;
+    try {
+        if (typeof Vars !== "undefined" && Vars.netClient && typeof Vars.netClient.addPacketHandler === "function") {
+            Vars.netClient.addPacketHandler(PKT_CREEP_SYNC, cons(function(payload) {
+                applyCreepNetPacket(payload);
+            }));
+        }
+    } catch (eNet) {}
+    try {
+        if (typeof PlayerJoin !== "undefined") {
+            Events.on(PlayerJoin, cons(function(e) {
+                if (Vars.net && Vars.net.server() && e && e.player && e.player.con) {
+                    sendCreepChunks(e.player.con);
+                }
+            }));
+        }
+    } catch (eJoin) {}
 }
 
 function updateCreep() {
@@ -492,6 +624,7 @@ function updateCreep() {
     spreadAccum += dt;
     maintAccum += dt;
     unitAccum += dt;
+    netSyncAccum += dt;
 
     var creepCadence = 1.05 * campaignMod.getCampaignPaceDivisor();
     if (spreadAccum >= creepCadence) {
@@ -507,6 +640,14 @@ function updateCreep() {
     if (unitAccum >= 0.50) {
         unitAccum = 0;
         applyCreepUnitEffects();
+    }
+
+    if (netSyncAccum >= 2.0) {
+        netSyncAccum = 0;
+        if (Vars.net && Vars.net.server() && creepDirty) {
+            creepDirty = false;
+            sendCreepChunks(null);
+        }
     }
 }
 
@@ -594,6 +735,8 @@ function resetWorld() {
     spreadAccum = 0;
     maintAccum = 0;
     unitAccum = 0;
+    netSyncAccum = 0;
+    creepDirty = false;
     seedCursor = 0;
     maintCursor = 0;
 }
@@ -604,5 +747,7 @@ module.exports = {
     drawCreepEffects: drawCreepEffects,
     getCreepAt: getCreepAt,
     scrubCreepRadius: scrubCreepRadius,
+    exportPersistState: exportPersistState,
+    importPersistState: importPersistState,
     resetWorld: resetWorld
 };

@@ -82,11 +82,25 @@ public class NeoplasmOverlay {
                     body.label(() -> {
                         var s = NeoplasmColonyManager.getPrimaryTrackedColony();
                         if (s == null) return "";
+                        if (s.evoSummaryLine != null && !s.evoSummaryLine.isEmpty()) {
+                            return s.evoSummaryLine;
+                        }
                         int strain = NeoplasmColonyManager.getEffectiveStrain(s.team);
                         int adapt = NeoplasmColonyManager.getAdaptationMode(s.team);
                         return "[#c370c9]" + NeoplasmColonyManager.getStrainLabel(strain) + "[] [gray]|[] [#8ead44]"
                                 + NeoplasmColonyManager.getAdaptationLabel(adapt) + "[]";
                     }).fontScale(0.86f).row();
+
+                    body.collapser(tRow -> {
+                        tRow.left();
+                        tRow.label(() -> {
+                            var s = NeoplasmColonyManager.getPrimaryTrackedColony();
+                            return (s != null && s.evoTiersLine != null) ? s.evoTiersLine : "";
+                        }).fontScale(0.78f).left();
+                    }, () -> {
+                        var s = NeoplasmColonyManager.getPrimaryTrackedColony();
+                        return s != null && s.evoTiersLine != null && !s.evoTiersLine.isEmpty();
+                    }).left().row();
 
                     body.label(() -> {
                         var s = NeoplasmColonyManager.getPrimaryTrackedColony();
@@ -121,6 +135,12 @@ public class NeoplasmOverlay {
     public static String formatIntelSummary(Team team) {
         var s = NeoplasmColonyManager.get(team);
         if (s == null) return "";
+        if (s.evoSummaryLine != null && !s.evoSummaryLine.isEmpty()) {
+            String tiers = (s.evoTiersLine != null && !s.evoTiersLine.isEmpty()) ? (" | " + s.evoTiersLine) : "";
+            return "S" + s.stage + " | " + s.evoSummaryLine + tiers
+                    + " | Hearts=" + s.hearts + " Organs=" + s.totalOrgans
+                    + " Brood=" + s.team.data().unitCount + "/" + s.unitBudget();
+        }
         int strain = NeoplasmColonyManager.getEffectiveStrain(team);
         int adapt = NeoplasmColonyManager.getAdaptationMode(team);
         return "S" + s.stage + " | " + NeoplasmColonyManager.getStrainLabel(strain)

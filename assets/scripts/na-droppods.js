@@ -14,6 +14,8 @@ var evoMod = require("na-evolution");
 var campaignMod = require("na-campaign");
 var audioMod = require("na-audio");
 
+var PKT_POD_SYNC = "rm-pod-sync";
+var netHooked = false;
 var activePods = [];       // { x, y, team, stage, timer, duration, scanned, sparkAccum, rotSeed }
 var launchPlumes = [];     // { x, y, timer, duration }
 var groundCraters = [];    // { x, y, rot, timer, life }
@@ -30,6 +32,73 @@ var huskStates = {};       // buildId -> { timer, cycles }
 var cachedVents = null;    // [ { x, y } ] 3x3 steam vent centers scanned once per world
 var tickAccum = 0;
 var huskTickAccum = 0;
+
+function broadcastPodEvent(payload) {
+    if (!(Vars.net && Vars.net.server()) || !payload) return;
+    try {
+        if (typeof Call !== "undefined" && typeof Call.clientPacketReliable === "function") {
+            Call.clientPacketReliable(PKT_POD_SYNC, String(payload));
+        }
+    } catch (eNet) {}
+}
+
+function applyPodNetPacket(payload) {
+    if (!(Vars.net && Vars.net.client()) || !payload) return;
+    var parts = String(payload).split("|");
+    if (parts.length < 4) return;
+    var kind = parts[0];
+    if (kind === "L" && launchPlumes.length < 6) {
+        var lx = parseFloat(parts[1]);
+        var ly = parseFloat(parts[2]);
+        var ld = Math.max(0.4, (parseInt(parts[3], 10) || 110) / 100.0);
+        var isL = (parts[4] === "1");
+        if (!isNaN(lx) && !isNaN(ly)) {
+            launchPlumes.push({ x: lx, y: ly, timer: 0, duration: ld, isLime: isL });
+        }
+    } else if (kind === "P" && parts.length >= 6 && activePods.length < 6) {
+        var px = parseFloat(parts[1]);
+        var py = parseFloat(parts[2]);
+        var pd = Math.max(1.0, (parseInt(parts[3], 10) || 320) / 100.0);
+        var mode = parts[4] || "raid";
+        var scanned = (parts[5] === "1");
+        if (!isNaN(px) && !isNaN(py)) {
+            activePods.push({
+                mode: mode,
+                x: px,
+                y: py,
+                team: null,
+                stage: 3,
+                timer: 0,
+                duration: pd,
+                scanned: scanned,
+                sparkAccum: 0,
+                rotSeed: Math.random() * 10
+            });
+        }
+    } else if (kind === "I" && parts.length >= 5 && interceptBeams.length < 8) {
+        var x1 = parseFloat(parts[1]);
+        var y1 = parseFloat(parts[2]);
+        var x2 = parseFloat(parts[3]);
+        var y2 = parseFloat(parts[4]);
+        if (!isNaN(x1) && !isNaN(y1) && !isNaN(x2) && !isNaN(y2)) {
+            interceptBeams.push({ x1: x1, y1: y1, x2: x2, y2: y2, alpha: 1.0 });
+            impactRings.push({ x: x2, y: y2, radius: 10, maxRadius: 78, alpha: 0.95, isCyan: true });
+            impactRings.push({ x: x1, y: y1, radius: 8, maxRadius: 115, alpha: 0.85, isCyan: true });
+        }
+    }
+}
+
+function initDropPods() {
+    if (netHooked) return;
+    netHooked = true;
+    try {
+        if (typeof Vars !== "undefined" && Vars.netClient && typeof Vars.netClient.addPacketHandler === "function") {
+            Vars.netClient.addPacketHandler(PKT_POD_SYNC, cons(function(payload) {
+                applyPodNetPacket(payload);
+            }));
+        }
+    } catch (eNet) {}
+}
 
 var texCache = {
     loaded: false,
@@ -725,6 +794,7 @@ function detonateDropPod(pod, snap) {
         if (interceptBeams.length < 8) {
             interceptBeams.push({ x1: pylon.x, y1: pylon.y, x2: wx, y2: wy, alpha: 1.0 });
         }
+        broadcastPodEvent("I|" + Math.round(pylon.x) + "|" + Math.round(pylon.y) + "|" + Math.round(wx) + "|" + Math.round(wy));
         var txI = Math.round(wx / Vars.tilesize);
         var tyI = Math.round(wy / Vars.tilesize);
         evoMod.recordPressure(team, "containment", 16);
@@ -913,6 +983,7 @@ function tryLaunchColonyDropPod(colony, snap) {
             if (aFx) aFx.at(fueledLb.x, fueledLb.y, Pal.neoplasm1);
             if (launchPlumes.length < 6) {
                 launchPlumes.push({ x: fueledLb.x, y: fueledLb.y, timer: 0, duration: 1.1 });
+                broadcastPodEvent("L|" + Math.round(fueledLb.x) + "|" + Math.round(fueledLb.y) + "|110|0");
             }
         } catch (eL) {}
     }
@@ -927,6 +998,7 @@ function tryLaunchColonyDropPod(colony, snap) {
             }
         }
     }
+    var raidDur = hasEnemyScanner ? 4.2 : 3.2;
     activePods.push({
         mode: "raid",
         x: target.x,
@@ -934,11 +1006,12 @@ function tryLaunchColonyDropPod(colony, snap) {
         team: colony.team,
         stage: colony.stage,
         timer: 0,
-        duration: hasEnemyScanner ? 4.2 : 3.2,
+        duration: raidDur,
         scanned: hasEnemyScanner,
         sparkAccum: 0,
         rotSeed: Math.random() * 10
     });
+    broadcastPodEvent("P|" + Math.round(target.x) + "|" + Math.round(target.y) + "|" + Math.round(raidDur * 100) + "|raid|" + (hasEnemyScanner ? 1 : 0));
 
     var tx = Math.round(target.x / Vars.tilesize);
     var ty = Math.round(target.y / Vars.tilesize);
@@ -972,6 +1045,7 @@ function tryLaunchVentColonizerPod(colony, snap) {
             if (aFx) aFx.at(fueledLb.x, fueledLb.y, Pal.heal);
             if (launchPlumes.length < 6) {
                 launchPlumes.push({ x: fueledLb.x, y: fueledLb.y, timer: 0, duration: 1.1, isLime: true });
+                broadcastPodEvent("L|" + Math.round(fueledLb.x) + "|" + Math.round(fueledLb.y) + "|110|1");
             }
         } catch (eL) {}
     }
@@ -987,6 +1061,7 @@ function tryLaunchVentColonizerPod(colony, snap) {
         }
     }
 
+    var ventDur = hasEnemyScanner ? 4.4 : 3.4;
     activePods.push({
         mode: vTarget.mode,
         x: vTarget.x,
@@ -999,11 +1074,12 @@ function tryLaunchVentColonizerPod(colony, snap) {
         team: colony.team,
         stage: colony.stage,
         timer: 0,
-        duration: hasEnemyScanner ? 4.4 : 3.4,
+        duration: ventDur,
         scanned: hasEnemyScanner,
         sparkAccum: 0,
         rotSeed: Math.random() * 10
     });
+    broadcastPodEvent("P|" + Math.round(vTarget.x) + "|" + Math.round(vTarget.y) + "|" + Math.round(ventDur * 100) + "|" + (vTarget.mode || "vent") + "|" + (hasEnemyScanner ? 1 : 0));
 
     var vLabel = (vTarget.mode === "vent_heart")
         ? "[#92dd7e]WARNING: Neoplasm Heart-Seed Pod inbound on steam vent (" + vTarget.vx + ", " + vTarget.vy + ")![]"
@@ -1406,6 +1482,7 @@ function resetWorld() {
 }
 
 module.exports = {
+    initDropPods: initDropPods,
     updateDropPods: updateDropPods,
     drawDropPods: drawDropPods,
     getCachedVents: ensureVentCache,
