@@ -104,22 +104,28 @@ public class CausticSynapse extends NeoplasmBlock {
 
         @Override
         public void receivePulse(int waveId, int newHop) {
-            // Refresh vascular pressure for downstream tendrils!
-            super.receivePulse(waveId, Math.min(newHop, relayHopDist));
+            // Refresh vascular pressure for downstream tendrils (+2 extra relay reach with Chitin Symbiosis!)
+            int effectiveRelay = NeoplasmColonyManager.hasMutation(team, 2, NeoplasmColonyManager.MUT_SYMBIOSIS)
+                    ? Math.max(2, relayHopDist - 2)
+                    : relayHopDist;
+            super.receivePulse(waveId, Math.min(newHop, effectiveRelay));
         }
 
         @Override
         public void updateBeat() {
-            hopDist = Math.min(hopDist, relayHopDist);
+            boolean symbiosis = NeoplasmColonyManager.hasMutation(team, 2, NeoplasmColonyManager.MUT_SYMBIOSIS);
+            int effectiveRelay = symbiosis ? Math.max(2, relayHopDist - 2) : relayHopDist;
+            hopDist = Math.min(hopDist, effectiveRelay);
             healBeat++;
             int effectiveEvery = NeoplasmColonyManager.isAdrenalActive(team)
                     ? Math.max(1, healPerBeat - 1)
                     : Math.max(1, healPerBeat);
-            if (isElementallySlowed()) effectiveEvery++;
+            if (isElementallySlowed() || NeoplasmColonyManager.isVascularShocked(team)) effectiveEvery++;
 
             if (healBeat >= effectiveEvery) {
                 healBeat = 0;
                 boolean healedAny = false;
+                float mendMult = symbiosis ? 1.35f : 1f;
 
                 // Mend damaged allied Neoplasm structures within healRange
                 float r2 = healRange * healRange;
@@ -130,7 +136,7 @@ public class CausticSynapse extends NeoplasmBlock {
                             && b instanceof NeoplasmBuilding
                             && b.health < b.maxHealth
                             && b.dst2(x, y) <= r2) {
-                        b.heal(b.maxHealth * buildingHealFraction);
+                        b.heal(b.maxHealth * buildingHealFraction * mendMult);
                         healedAny = true;
                     }
                 }
@@ -139,7 +145,7 @@ public class CausticSynapse extends NeoplasmBlock {
                 boolean[] unitHealed = {false};
                 Units.nearby(team, x - healRange, y - healRange, healRange * 2f, healRange * 2f, u -> {
                     if (u != null && u.isValid() && u.health < u.maxHealth && u.dst2(x, y) <= r2) {
-                        u.heal(Math.min(maxUnitHeal, u.maxHealth * unitHealFraction));
+                        u.heal(Math.min(maxUnitHeal * mendMult, u.maxHealth * unitHealFraction * mendMult));
                         unitHealed[0] = true;
                     }
                 });
@@ -156,6 +162,7 @@ public class CausticSynapse extends NeoplasmBlock {
 
         @Override
         public void draw() {
+            drawLivingCreep(size * 6.5f);
             float pulse = Mathf.clamp(beat - 1f);
             float charge = Mathf.clamp((float) healBeat / Math.max(1, healPerBeat));
             float phase = Time.time + id * 19f;

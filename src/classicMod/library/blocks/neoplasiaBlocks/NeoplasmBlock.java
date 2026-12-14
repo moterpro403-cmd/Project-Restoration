@@ -219,6 +219,28 @@ public class NeoplasmBlock extends Block {
             Draw.color(Tmp.c1);
         }
 
+        public void drawLivingCreep(float radius) {
+            if (Vars.headless || radius <= 2f) return;
+            float zPrev = Draw.z();
+            Draw.z(mindustry.graphics.Layer.blockUnder - 0.1f);
+            float pulse = Mathf.clamp(beat - 1f);
+            float phase = Time.time * 0.03f + (id & 31);
+            Draw.color(Color.valueOf("51090f"), 0.24f + pulse * 0.10f);
+            arc.graphics.g2d.Fill.circle(x, y, radius * (0.94f + pulse * 0.08f));
+            Draw.color(Color.valueOf("77252b"), 0.18f + pulse * 0.10f);
+            for (int k = 0; k < 5; k++) {
+                float a = k * 72f + (id * 29 % 72) + Mathf.sin(phase + k, 1f, 4f);
+                float dist = radius * 0.56f;
+                arc.graphics.g2d.Fill.circle(
+                        x + arc.math.Angles.trnsx(a, dist),
+                        y + arc.math.Angles.trnsy(a, dist),
+                        radius * 0.34f
+                );
+            }
+            Draw.color();
+            Draw.z(zPrev);
+        }
+
         public NeoplasmBuilding getNeoplasm(Building building) {
             if (building instanceof NeoplasmBuilding cordBuild) {
                 return cordBuild;
@@ -243,7 +265,11 @@ public class NeoplasmBlock extends Block {
         public boolean isPassableFloor(Tile tile) {
             if (tile == null || tile.floor() == null) return false;
             Floor floor = tile.floor();
-            return !floor.isDeep() && !floor.isLiquid && floor.liquidDrop == null;
+            if (floor.isDeep()) return false;
+            if (!floor.isLiquid && floor.liquidDrop == null) return true;
+            // Stage 4 Deep-Root Mycelium mutation can root cords across shallow water (still blocked by deep water & slag!)
+            return floor.liquidDrop != Liquids.slag
+                    && NeoplasmColonyManager.hasMutation(team, 3, NeoplasmColonyManager.MUT_DEEP_ROOTS);
         }
 
         public boolean passable(Tile tile, boolean checkWall) {
@@ -567,17 +593,22 @@ public class NeoplasmBlock extends Block {
                         || bt.status == StatusEffects.burning
                         || bt.status == StatusEffects.melting;
 
+                boolean hydrophobic = NeoplasmColonyManager.hasMutation(team, 1, NeoplasmColonyManager.MUT_HYDROPHOBIC);
+                boolean symbiosis = NeoplasmColonyManager.hasMutation(team, 2, NeoplasmColonyManager.MUT_SYMBIOSIS);
+
                 if (isThermal) {
                     lastThermalHitTime = Time.time;
                     NeoplasmColonyManager.recordThermalHit(team, 1.4f);
                     if (bullet.damage > 0f) {
-                        damage(bullet.damage * 0.25f);
+                        float mult = symbiosis ? 0.40f : 0.25f; // Chitin Symbiosis trade-off: +15% thermal burn vulnerability
+                        damage(bullet.damage * mult);
                     }
                 }
                 if (isWater) {
-                    elementalSlowTimer = Math.max(elementalSlowTimer, 180f);
+                    float slowDur = hydrophobic ? 108f : 180f; // Hydrophobic Bark: -40% water slow & reaction damage
+                    elementalSlowTimer = Math.max(elementalSlowTimer, slowDur);
                     NeoplasmColonyManager.recordWaterHit(team, 1.4f);
-                    float extra = Math.max(4f, bullet.damage * 0.35f);
+                    float extra = Math.max(4f, bullet.damage * 0.35f) * (hydrophobic ? 0.60f : 1f);
                     damage(extra);
                     if (Mathf.chance(0.4f)) {
                         RFx.waterCausticReact.at(x + Mathf.range(4f), y + Mathf.range(4f));
@@ -589,13 +620,15 @@ public class NeoplasmBlock extends Block {
 
         private void processEnvironmentalCounterplay() {
             if (!NeoplasmSettings.elementalCounterplay || tile == null || Vars.net.client()) return;
+            boolean hydrophobic = NeoplasmColonyManager.hasMutation(team, 1, NeoplasmColonyManager.MUT_HYDROPHOBIC);
+            boolean symbiosis = NeoplasmColonyManager.hasMutation(team, 2, NeoplasmColonyManager.MUT_SYMBIOSIS);
 
             Puddle puddle = Puddles.get(tile);
             if (puddle != null && puddle.liquid != null && puddle.amount > 1.5f) {
                 if (puddle.liquid == Liquids.water || puddle.liquid == Liquids.cryofluid) {
-                    elementalSlowTimer = Math.max(elementalSlowTimer, 120f);
+                    elementalSlowTimer = Math.max(elementalSlowTimer, hydrophobic ? 72f : 120f);
                     NeoplasmColonyManager.recordWaterHit(team, 0.7f);
-                    float reactDmg = puddle.liquid == Liquids.cryofluid ? 8f : 6f;
+                    float reactDmg = (puddle.liquid == Liquids.cryofluid ? 8f : 6f) * (hydrophobic ? 0.60f : 1f);
                     puddle.amount = Math.max(0f, puddle.amount - 2.5f);
                     if (Mathf.chance(0.35f)) {
                         RFx.waterCausticReact.at(x, y);
@@ -605,7 +638,7 @@ public class NeoplasmBlock extends Block {
                 } else if (puddle.liquid == Liquids.slag) {
                     lastThermalHitTime = Time.time;
                     NeoplasmColonyManager.recordThermalHit(team, 0.8f);
-                    damage(12f);
+                    damage(symbiosis ? 14f : 12f);
                     if (!isValid() || tile == null || tile.build != this) return;
                 }
             }
@@ -613,7 +646,7 @@ public class NeoplasmBlock extends Block {
             if (Fires.has(tile.x, tile.y)) {
                 lastThermalHitTime = Time.time;
                 NeoplasmColonyManager.recordThermalHit(team, 0.8f);
-                damage(10f);
+                damage(symbiosis ? 11.5f : 10f);
             }
         }
 
@@ -631,7 +664,10 @@ public class NeoplasmBlock extends Block {
 
             if (thermalKill) {
                 int cautRadius = block.size >= 3 ? 1 : 0;
-                NeoplasmColonyManager.cauterizeRadius(deadTile.x, deadTile.y, cautRadius, NeoplasmColonyManager.CAUTERIZE_DURATION);
+                float dur = NeoplasmColonyManager.hasMutation(team, 3, NeoplasmColonyManager.MUT_DEEP_ROOTS)
+                        ? NeoplasmColonyManager.CAUTERIZE_DURATION * 0.65f
+                        : NeoplasmColonyManager.CAUTERIZE_DURATION;
+                NeoplasmColonyManager.cauterizeRadius(deadTile.x, deadTile.y, cautRadius, dur);
                 RFx.thermalCauterize.at(this.x, this.y);
             }
 
@@ -741,6 +777,12 @@ public class NeoplasmBlock extends Block {
                 if (ready && !source) {
                     beatTimer += dt;
                     float hopDelay = Mathf.clamp(3f / NeoplasmSettings.effectiveSpeed(), 1.2f, 6f);
+                    if (NeoplasmColonyManager.hasMutation(team, 1, NeoplasmColonyManager.MUT_VASCULAR)) {
+                        hopDelay *= 0.84f; // Vascular Overdrive: +18% faster vascular ore pulse tempo
+                    }
+                    if (NeoplasmColonyManager.isVascularShocked(team)) {
+                        hopDelay *= 1.65f; // Sovereign Collapse: colony-wide Vascular Shock slowdown
+                    }
                     if (elementalSlowTimer > 0f) hopDelay *= 1.8f;
                     if (beatTimer >= hopDelay) {
                         if (priority > 0) priority -= 1;

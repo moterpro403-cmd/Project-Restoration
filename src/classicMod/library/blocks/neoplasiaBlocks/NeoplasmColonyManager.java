@@ -46,7 +46,7 @@ public class NeoplasmColonyManager {
     private static final float HEAL_HINT_TTL = 60f * 20f;    // 20 seconds
     private static final int MAX_HEAL_HINTS = 48;
     private static final int MAX_CAUTERIZED = 512;
-    private static final int SNAPSHOT_VERSION = 2;
+    private static final int SNAPSHOT_VERSION = 3;
     private static final String CHUNK_NAME = "neoplasm-colony-state";
     private static final String NET_PACKET = "neoplasm-sync";
 
@@ -61,6 +61,18 @@ public class NeoplasmColonyManager {
     public static final int ADAPT_ANTI_TURRET = 3;
     public static final int ADAPT_ANTI_WATER = 4;
     public static final int ADAPT_ANTI_FIRE = 5;
+
+    /** Earned 3-tier biological mutation tree (mutually exclusive fair trade-offs per tier). */
+    public static final int MUT_NONE = 0;
+    // Tier 1 (Stage 2+):
+    public static final int MUT_HYDROPHOBIC = 1; // Hydrophobic Bark (-40% water penalty, -12% cord spread)
+    public static final int MUT_VASCULAR = 2;    // Vascular Overdrive (+18% ore tempo, +15% cord damage taken)
+    // Tier 2 (Stage 3+):
+    public static final int MUT_SPORE_BURST = 1; // Volatile Spores (fallen ground troops pop acid splash, +10% incubation time)
+    public static final int MUT_SYMBIOSIS = 2;   // Chitin Symbiosis (+35% Synapse mend & +2 relay hops, +15% thermal burn dmg)
+    // Tier 3 (Stage 4+):
+    public static final int MUT_DEEP_ROOTS = 1;  // Deep-Root Mycelium (faster firebreak recovery + shallow liquid bridging, +2 rally cap)
+    public static final int MUT_BROODLINK = 2;   // Apex Broodlink (-2 rally cap + synced apex waves, +8% idle Heart interval)
 
     private static boolean initialized = false;
     private static volatile int gridW = 1, gridH = 1;
@@ -123,6 +135,9 @@ public class NeoplasmColonyManager {
         public int turrets;
         public int synapses;
         public int carapaces;
+        public int cysts;
+        public int maws;
+        public int sovereigns;
         public int cords;
         public int totalOrgans;
         public int combatUnits;
@@ -131,7 +146,16 @@ public class NeoplasmColonyManager {
         public float adrenalCharge = 0f;
         public float adrenalTime = 0f;
         public float assaultTime = 0f;
+        /** Colony-wide slowdown debuff (ticks) inflicted when a Hive Sovereign collapses. */
+        public float vascularShockTime = 0f;
         public float lastSyncTime = -999f;
+
+        /** Independent per-team Bio-Strain (-1 = inherit global NeoplasmSettings.strain, 0..3 = dedicated strain). */
+        public int strain = -1;
+        /** Earned 3-tier Mutation Tree selections (0 = none, 1 = Option A, 2 = Option B). */
+        public int mut1 = MUT_NONE;
+        public int mut2 = MUT_NONE;
+        public int mut3 = MUT_NONE;
 
         /** Multi-axis rolling combat & elemental telemetry for extreme yet fair adaptability. */
         public float recentGroundLosses = 0f;
@@ -180,7 +204,7 @@ public class NeoplasmColonyManager {
                 Arrays.fill(airThreat, 0f);
             }
             healHints.clear();
-            hearts = drills = crafters = spawners = turrets = synapses = carapaces = cords = totalOrgans = combatUnits = 0;
+            hearts = drills = crafters = spawners = turrets = synapses = carapaces = cysts = maws = sovereigns = cords = totalOrgans = combatUnits = 0;
             stage = 1;
             lastAnnouncedStage = 1;
             lastAnnouncedBias = 0;
@@ -188,6 +212,9 @@ public class NeoplasmColonyManager {
             adrenalCharge = 0f;
             adrenalTime = 0f;
             assaultTime = 0f;
+            vascularShockTime = 0f;
+            strain = -1;
+            mut1 = mut2 = mut3 = MUT_NONE;
             recentGroundLosses = 0f;
             recentAirLosses = 0f;
             recentWaterHits = 0f;
@@ -202,17 +229,20 @@ public class NeoplasmColonyManager {
         }
 
         public boolean isAdrenalActive() {
-            return adrenalTime > 0f;
+            return adrenalTime > 0f && vascularShockTime <= 0f;
         }
 
         public boolean isAssaultActive() {
             if (waveDirective == 2) return true;
-            if (waveDirective == 1) return adrenalTime > 0f;
-            return !NeoplasmSettings.coordinatedAssaults || adrenalTime > 0f || assaultTime > 0f;
+            if (waveDirective == 1) return isAdrenalActive();
+            return !NeoplasmSettings.coordinatedAssaults || isAdrenalActive() || assaultTime > 0f;
         }
 
         public int rallyThreshold() {
-            return Math.max(4, 3 + stage * 2);
+            int base = Math.max(4, 3 + stage * 2);
+            if (mut3 == MUT_DEEP_ROOTS) base += 2;
+            else if (mut3 == MUT_BROODLINK) base = Math.max(3, base - 2);
+            return base;
         }
 
         public int unitBudget() {
@@ -222,7 +252,7 @@ public class NeoplasmColonyManager {
 
         public void syncFromTeam() {
             if (team == null || team.data() == null || team.data().buildings == null) return;
-            int h = 0, d = 0, cr = 0, sp = 0, tu = 0, sy = 0, ca = 0, co = 0, all = 0;
+            int h = 0, d = 0, cr = 0, sp = 0, tu = 0, sy = 0, ca = 0, cy = 0, mw = 0, sv = 0, co = 0, all = 0;
 
             Building enemyCore = null;
             if (Vars.indexer != null) {
@@ -242,7 +272,14 @@ public class NeoplasmColonyManager {
                 if (b == null || !b.isValid()) continue;
                 if (b instanceof NeoplasmBlock.NeoplasmBuilding) {
                     all++;
-                    if (b instanceof CausticHeart.HeartBuilding) {
+                    if (b instanceof CausticSovereign.SovereignBuilding) {
+                        h++;
+                        sv++;
+                        if (fallbackHeartX < 0f) {
+                            fallbackHeartX = b.x;
+                            fallbackHeartY = b.y;
+                        }
+                    } else if (b instanceof CausticHeart.HeartBuilding) {
                         h++;
                         if (fallbackHeartX < 0f) {
                             fallbackHeartX = b.x;
@@ -271,6 +308,10 @@ public class NeoplasmColonyManager {
                         sy++;
                     } else if (b instanceof CausticCarapace.CausticCarapaceBuild) {
                         ca++;
+                    } else if (b instanceof CausticCyst.CausticCystBuild) {
+                        cy++;
+                    } else if (b instanceof CausticMaw.CausticMawBuild) {
+                        mw++;
                     } else if (b instanceof CausticCord.CordBuild) {
                         co++;
                     }
@@ -283,6 +324,9 @@ public class NeoplasmColonyManager {
             turrets = tu;
             synapses = sy;
             carapaces = ca;
+            cysts = cy;
+            maws = mw;
+            sovereigns = sv;
             cords = co;
             totalOrgans = all;
 
@@ -445,6 +489,9 @@ public class NeoplasmColonyManager {
         Events.on(EventType.UnitDestroyEvent.class, e -> {
             Unit u = e.unit;
             if (u == null || u.team == null) return;
+            // Notify nearby enemy Digestive Maws so battlefields feed organic scrap reclamation!
+            notifyNearbyMaws(u.team, u.x, u.y);
+
             if (isNeoplasmTeam(u.team)) {
                 ColonyState state = get(u.team);
                 float weight = (u.type == RUnitTypes.pallium || u.type == RUnitTypes.behemoth)
@@ -459,6 +506,21 @@ public class NeoplasmColonyManager {
                         float loss = u.type == RUnitTypes.behemoth ? 2.5f : (u.type == RUnitTypes.mule ? 1.8f : 1f);
                         state.recentGroundLosses = Math.min(30f, state.recentGroundLosses + loss);
                     }
+                    // Stage 3 Tier-2 Mutation: Volatile Spores pops a corrosive puddle + acid splash on ground troop death!
+                    if (!Vars.net.client() && u.type != RUnitTypes.blob && u.type != RUnitTypes.matte
+                            && hasMutation(u.team, 2, MUT_SPORE_BURST)) {
+                        float rad = 28f;
+                        float r2 = rad * rad;
+                        Groups.unit.each(other -> {
+                            if (other != null && other.isValid() && other.team != u.team && other.dst2(u.x, u.y) <= r2) {
+                                other.damage(22f);
+                                other.apply(mindustry.content.StatusEffects.corroded, 140f);
+                            }
+                        });
+                        Tile pt = Vars.world != null ? Vars.world.tileWorld(u.x, u.y) : null;
+                        if (pt != null) mindustry.entities.Puddles.deposit(pt, mindustry.content.Liquids.neoplasm, 14f);
+                        RFx.blightBurst.at(u.x, u.y);
+                    }
                 }
                 if (state != null && u.type != RUnitTypes.blob
                         && Units.findEnemyTile(u.team, u.x, u.y, 140f,
@@ -472,6 +534,8 @@ public class NeoplasmColonyManager {
         Events.on(EventType.BlockDestroyEvent.class, e -> {
             Tile tile = e.tile;
             if (tile == null || tile.build == null) return;
+            notifyNearbyMaws(tile.build.team, tile.worldx(), tile.worldy());
+
             if (tile.build instanceof NeoplasmBlock.NeoplasmBuilding nb && !nb.deathImminent()) {
                 // Only record combat kills (not natural severance starvation) as threats and heal hints.
                 Team team = nb.team;
@@ -483,6 +547,24 @@ public class NeoplasmColonyManager {
                 }
             }
         });
+    }
+
+    /** Notifies Digestive Maws belonging to any hostile Neoplasm colony within 96px of a fallen unit/block. */
+    public static void notifyNearbyMaws(Team deadTeam, float worldX, float worldY) {
+        if (Vars.net.client() || deadTeam == null) return;
+        for (int i = 0; i < teamStates.length; i++) {
+            ColonyState s = teamStates[i];
+            if (s == null || s.maws <= 0 || s.team == deadTeam) continue;
+            var blds = s.team.data().buildings;
+            if (blds == null) continue;
+            for (int k = 0; k < blds.size; k++) {
+                Building b = blds.get(k);
+                if (b instanceof CausticMaw.CausticMawBuild maw && maw.within(worldX, worldY, 96f)) {
+                    maw.onNearbyEnemyDestroyed(worldX, worldY);
+                    break;
+                }
+            }
+        }
     }
 
     private static void onPostChunkRestore() {
@@ -565,9 +647,12 @@ public class NeoplasmColonyManager {
             state.syncFromTeam();
 
             if (!Vars.net.client()) {
+                if (state.vascularShockTime > 0f) {
+                    state.vascularShockTime = Math.max(0f, state.vascularShockTime - dt);
+                }
                 if (state.adrenalTime > 0f) {
                     state.adrenalTime = Math.max(0f, state.adrenalTime - dt);
-                } else {
+                } else if (state.vascularShockTime <= 0f) {
                     // Calm organic adrenal build-up (~4-6 mins passively; faster when attacked by the player).
                     float passiveRate = (state.stage >= 2 ? (0.00022f * state.stage) : 0.00009f) * NeoplasmSettings.difficultyAdrenalMult();
                     state.adrenalCharge = Math.min(1f, state.adrenalCharge + dt * passiveRate);
@@ -581,6 +666,10 @@ public class NeoplasmColonyManager {
                 } else if (NeoplasmSettings.coordinatedAssaults && state.waveDirective == 0 && state.combatUnits >= state.rallyThreshold()) {
                     launchAssaultWave(team, caller);
                 }
+
+                // AI-controlled colonies automatically select counter-mutations as they mature;
+                // human Play-As-Neoplasm teams pick their own mutations on any Cardius Heart!
+                autoEvolveMutations(state);
             }
 
             // Expire old heal hints lazily.
@@ -621,6 +710,29 @@ public class NeoplasmColonyManager {
         if (Vars.net != null && Vars.net.server() && now - lastNetSyncTime >= 150f) {
             lastNetSyncTime = now;
             broadcastNetSync();
+        }
+    }
+
+    private static boolean isHumanControlledTeam(Team team) {
+        if (team == null) return false;
+        if (Vars.player != null && Vars.player.team() == team) return true;
+        return Vars.state != null && Vars.state.rules != null && Vars.state.rules.defaultTeam == team;
+    }
+
+    /** Intelligently selects balanced Stage 2/3/4 mutations for AI colonies based on live combat pressure. */
+    public static void autoEvolveMutations(ColonyState state) {
+        if (state == null || state.hearts <= 0 || isHumanControlledTeam(state.team)) return;
+        if (state.stage >= 2 && state.mut1 == MUT_NONE) {
+            int pick = state.recentWaterHits >= 4.0f ? MUT_HYDROPHOBIC : MUT_VASCULAR;
+            setMutation(state.team, 1, pick);
+        }
+        if (state.stage >= 3 && state.mut2 == MUT_NONE) {
+            int pick = (state.recentTurretLosses >= 3.0f || state.recentGroundLosses >= 4.0f) ? MUT_SPORE_BURST : MUT_SYMBIOSIS;
+            setMutation(state.team, 2, pick);
+        }
+        if (state.stage >= 4 && state.mut3 == MUT_NONE) {
+            int pick = state.recentThermalHits >= 4.0f ? MUT_DEEP_ROOTS : MUT_BROODLINK;
+            setMutation(state.team, 3, pick);
         }
     }
 
@@ -676,7 +788,7 @@ public class NeoplasmColonyManager {
 
     public static void chargeAdrenal(Team team, float amount) {
         ColonyState state = get(team);
-        if (state == null || state.isAdrenalActive()) return;
+        if (state == null || state.isAdrenalActive() || state.vascularShockTime > 0f) return;
         state.adrenalCharge = Mathf.clamp(state.adrenalCharge + amount);
     }
 
@@ -706,6 +818,27 @@ public class NeoplasmColonyManager {
         );
     }
 
+    /** Stage 4 Hive Sovereign collapse: wipes adrenal frenzy & shocks the entire colony for 12s! */
+    public static void onSovereignCollapse(Team team, float x, float y) {
+        ColonyState state = get(team);
+        if (state == null) return;
+        state.adrenalTime = 0f;
+        state.adrenalCharge = 0f;
+        state.vascularShockTime = 60f * 12f;
+        RFx.sovereignCollapse.at(x, y);
+        NeoplasmOverlay.notifyEvent(
+                team,
+                bundleText("alert.neoplasm-sovereign-collapse", "Hive Sovereign slain! Colony thrown into 12s Vascular Shock!"),
+                true
+        );
+    }
+
+    public static boolean isVascularShocked(Team team) {
+        if (team == null || team.id < 0 || team.id >= teamStates.length) return false;
+        ColonyState state = teamStates[team.id];
+        return state != null && state.vascularShockTime > 0f;
+    }
+
     public static boolean isAdrenalActive(Team team) {
         if (team == null || team.id < 0 || team.id >= teamStates.length) return false;
         ColonyState state = teamStates[team.id];
@@ -726,8 +859,79 @@ public class NeoplasmColonyManager {
         return true;
     }
 
+    public static void setTeamStrain(Team team, int strain) {
+        ColonyState state = get(team);
+        if (state == null) return;
+        state.strain = strain < 0 ? -1 : Mathf.clamp(strain, STRAIN_ADAPTIVE, STRAIN_PLAGUE);
+    }
+
     public static int getEffectiveStrain(Team team) {
+        if (team != null && team.id >= 0 && team.id < teamStates.length) {
+            ColonyState s = teamStates[team.id];
+            if (s != null && s.strain >= STRAIN_ADAPTIVE && s.strain <= STRAIN_PLAGUE) {
+                return s.strain;
+            }
+            // In multi-colony Bio-Wars, automatically give non-primary rival Neoplasm colonies a distinct strain!
+            if (s != null && team != Team.neoplastic) {
+                int base = Mathf.clamp(NeoplasmSettings.strain, STRAIN_ADAPTIVE, STRAIN_PLAGUE);
+                int rival = 1 + Math.abs(team.id % 3);
+                return rival == base ? ((rival % 3) + 1) : rival;
+            }
+        }
         return Mathf.clamp(NeoplasmSettings.strain, STRAIN_ADAPTIVE, STRAIN_PLAGUE);
+    }
+
+    public static boolean hasMutation(Team team, int tier, int code) {
+        if (team == null || code == MUT_NONE || team.id < 0 || team.id >= teamStates.length) return false;
+        ColonyState s = teamStates[team.id];
+        if (s == null) return false;
+        if (tier == 1) return s.mut1 == code;
+        if (tier == 2) return s.mut2 == code;
+        if (tier == 3) return s.mut3 == code;
+        return false;
+    }
+
+    public static void setMutation(Team team, int tier, int code) {
+        ColonyState s = get(team);
+        if (s == null) return;
+        int clamped = Mathf.clamp(code, 0, 2);
+        int prev = tier == 1 ? s.mut1 : (tier == 2 ? s.mut2 : s.mut3);
+        if (tier == 1) s.mut1 = clamped;
+        else if (tier == 2) s.mut2 = clamped;
+        else if (tier == 3) s.mut3 = clamped;
+
+        if (clamped != MUT_NONE && clamped != prev && s.hearts > 0) {
+            NeoplasmOverlay.notifyEvent(
+                    team,
+                    bundleText("alert.neoplasm-mutation", "Neoplasm evolved mutation: {0}!", getMutationLabel(tier, clamped)),
+                    false
+            );
+        }
+    }
+
+    public static String getMutationLabel(int tier, int code) {
+        if (code == MUT_NONE) return bundleText("mut.neoplasm.none", "None");
+        if (tier == 1) {
+            return code == MUT_HYDROPHOBIC
+                    ? bundleText("mut.neoplasm.hydrophobic", "Hydrophobic Bark")
+                    : bundleText("mut.neoplasm.vascular", "Vascular Overdrive");
+        }
+        if (tier == 2) {
+            return code == MUT_SPORE_BURST
+                    ? bundleText("mut.neoplasm.sporeburst", "Volatile Spores")
+                    : bundleText("mut.neoplasm.symbiosis", "Chitin Symbiosis");
+        }
+        return code == MUT_DEEP_ROOTS
+                ? bundleText("mut.neoplasm.deeproots", "Deep-Root Mycelium")
+                : bundleText("mut.neoplasm.broodlink", "Apex Broodlink");
+    }
+
+    public static String getMutationShortCode(ColonyState s) {
+        if (s == null) return "---";
+        char c1 = s.mut1 == MUT_HYDROPHOBIC ? 'H' : (s.mut1 == MUT_VASCULAR ? 'V' : '-');
+        char c2 = s.mut2 == MUT_SPORE_BURST ? 'S' : (s.mut2 == MUT_SYMBIOSIS ? 'C' : '-');
+        char c3 = s.mut3 == MUT_DEEP_ROOTS ? 'R' : (s.mut3 == MUT_BROODLINK ? 'B' : '-');
+        return "" + c1 + '/' + c2 + '/' + c3;
     }
 
     public static String getStrainLabel(int strain) {
@@ -1075,6 +1279,12 @@ public class NeoplasmColonyManager {
             out.writeByte(s.broodFocus);
             out.writeBoolean(s.customRally);
             out.writeByte(s.lastAnnouncedAdapt);
+            // v3 per-team strain, 3-tier Mutation Tree & Hive Sovereign vascular shock
+            out.writeByte(s.strain);
+            out.writeByte(s.mut1);
+            out.writeByte(s.mut2);
+            out.writeByte(s.mut3);
+            out.writeFloat(s.vascularShockTime);
 
             writeSparseGrid(out, s.groundThreat);
             writeSparseGrid(out, s.airThreat);
@@ -1177,6 +1387,14 @@ public class NeoplasmColonyManager {
                 s.broodFocus = Mathf.clamp(in.readByte(), 0, 3);
                 s.customRally = in.readBoolean();
                 s.lastAnnouncedAdapt = Mathf.clamp(in.readByte(), 0, 5);
+            }
+            if (version >= 3) {
+                int rawStrain = in.readByte();
+                s.strain = rawStrain < 0 ? -1 : Mathf.clamp(rawStrain, STRAIN_ADAPTIVE, STRAIN_PLAGUE);
+                s.mut1 = Mathf.clamp(in.readByte(), 0, 2);
+                s.mut2 = Mathf.clamp(in.readByte(), 0, 2);
+                s.mut3 = Mathf.clamp(in.readByte(), 0, 2);
+                s.vascularShockTime = Math.max(0f, in.readFloat());
             }
 
             s.groundThreat = new float[gridSize];

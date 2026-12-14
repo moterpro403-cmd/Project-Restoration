@@ -33,7 +33,9 @@ public class RUnitTypes {
             pallium,
             leech,
             lancer,
-            behemoth;
+            behemoth,
+            mite,
+            weaver;
 
     public static boolean useColonyAI(Unit u) {
         if (u == null || u.team == null) return true;
@@ -805,6 +807,126 @@ public class RUnitTypes {
                     puddleAmount = 12f;
                     puddleRange = 12f;
                     hitEffect = despawnEffect = RFx.mortarSplat;
+                }};
+            }});
+        }};
+
+        // Agile 4-legged caustic skitterer (Stage 1-2 Swarm / Flanker — strict ore-fed!)
+        mite = new NeoplasmUnitType("neoplasm-mite") {{
+            constructor = LegsUnit::create;
+            aiController = NeoplasmHugAI::new;
+            controller = u -> useColonyAI(u) ? new NeoplasmHugAI() : new mindustry.ai.types.CommandAI();
+            health = 95f;
+            armor = 0f;
+            hitSize = 7f;
+            speed = 1.55f;
+            rotateSpeed = 6.2f;
+            legCount = 4;
+            legLength = 7.5f;
+            legBaseOffset = 2f;
+            legExtension = -1f;
+            legMoveSpace = 1.35f;
+            legSpeed = 0.45f;
+            groundLayer = mindustry.graphics.Layer.legUnit - 1f;
+
+            abilities.add(new LiquidExplodeAbility() {{
+                liquid = Liquids.neoplasm;
+                amount = 16f;
+                radAmountScale = 4f;
+            }});
+
+            weapons.add(new Weapon() {{
+                x = 0f;
+                y = 4f;
+                mirror = false;
+                reload = 24f;
+                inaccuracy = 6f;
+                ejectEffect = Fx.none;
+                shootSound = RSounds.splat;
+                bullet = new BasicBulletType(4.2f, 11f) {{
+                    width = 6f;
+                    height = 8f;
+                    lifetime = 16f;
+                    buildingDamageMultiplier = 1.2f;
+                    status = StatusEffects.corroded;
+                    statusDuration = 100f;
+                    frontColor = Color.valueOf("92dd7e");
+                    backColor = Pal.neoplasm2;
+                    hitEffect = despawnEffect = RFx.blightBurst;
+                }};
+            }});
+        }};
+
+        // 6-legged corrosive brood-weaver with pulsing dorsal venom sac & gentle ally mend pulse (Stage 2-3!)
+        weaver = new NeoplasmUnitType("neoplasm-weaver") {{
+            constructor = LegsUnit::create;
+            aiController = NeoplasmHugAI::new;
+            controller = u -> useColonyAI(u) ? new NeoplasmHugAI() : new mindustry.ai.types.CommandAI();
+            health = 520f;
+            armor = 3f;
+            hitSize = 14f;
+            speed = 0.88f;
+            rotateSpeed = 3.4f;
+            legCount = 6;
+            legLength = 14f;
+            legBaseOffset = 4f;
+            legExtension = -2f;
+            legMoveSpace = 1.15f;
+            legSpeed = 0.30f;
+            hovering = true;
+            allowLegStep = true;
+
+            abilities.add(
+                    new RepairFieldAbility(28f, 150f, 64f) {{
+                        healEffect = RFx.weaverMend;
+                        activeEffect = RFx.weaverMend;
+                    }},
+                    new LiquidExplodeAbility() {{
+                        liquid = Liquids.neoplasm;
+                        amount = 42f;
+                        radAmountScale = 6f;
+                    }}
+            );
+
+            // Animated pulsing lavender-green dorsal venom sac!
+            parts.add(new RegionPart("-sac") {{
+                x = 0f;
+                y = 0f;
+                layerOffset = 0.02f;
+                mirror = false;
+                outline = false;
+                moves.add(
+                        new PartMove(p -> Mathf.absin(20f, 1f), 0f, 0f, 0.14f, 0.14f, 0f),
+                        new PartMove(PartProgress.recoil, 0f, -0.8f, -0.14f, -0.14f, 0f)
+                );
+            }});
+
+            // Twin corrosive venom spinnerets lobbing short-range splash globules
+            weapons.add(new Weapon() {{
+                x = 5.5f;
+                y = 6f;
+                mirror = true;
+                alternate = true;
+                reload = 42f;
+                inaccuracy = 7f;
+                ejectEffect = Fx.none;
+                shootSound = RSounds.splat;
+                bullet = new ArtilleryBulletType(3.6f, 22f) {{
+                    width = 9f;
+                    height = 10f;
+                    lifetime = 42f;
+                    splashDamage = 24f;
+                    splashDamageRadius = 22f;
+                    collidesAir = true;
+                    status = StatusEffects.corroded;
+                    statusDuration = 160f;
+                    frontColor = Color.valueOf("fbc0ff");
+                    backColor = trailColor = Color.valueOf("c370c9");
+                    puddleLiquid = Liquids.neoplasm;
+                    puddles = 2;
+                    puddleAmount = 10f;
+                    puddleRange = 8f;
+                    hitEffect = despawnEffect = Fx.neoplasmSplat;
                 }};
             }});
         }};

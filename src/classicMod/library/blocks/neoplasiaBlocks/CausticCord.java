@@ -318,6 +318,14 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
         }
 
         @Override
+        public void damage(float amount) {
+            if (amount > 0f && NeoplasmColonyManager.hasMutation(team, 1, NeoplasmColonyManager.MUT_VASCULAR)) {
+                amount *= 1.15f; // Vascular Overdrive trade-off: softer cords take +15% damage
+            }
+            super.damage(amount);
+        }
+
+        @Override
         public void growCord(Block block) {
             retry++;
             growRestart++;
@@ -349,11 +357,12 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
             boolean branching = hasForwardChild;
             boolean adrenal = NeoplasmColonyManager.isAdrenalActive(team);
             var colony = NeoplasmColonyManager.get(team);
-            if (colony != null && !colony.autoExpand) {
+            if ((colony != null && !colony.autoExpand) || NeoplasmColonyManager.isVascularShocked(team)) {
                 super.growCord(block);
                 return;
             }
             int strain = NeoplasmColonyManager.getEffectiveStrain(team);
+            boolean hydrophobic = NeoplasmColonyManager.hasMutation(team, 1, NeoplasmColonyManager.MUT_HYDROPHOBIC);
             int hearts = colony != null ? Math.max(1, colony.hearts) : 1;
             int softCordCap = 120 + hearts * (160 + NeoplasmSettings.difficulty * 60);
             boolean overSoftCap = colony != null && colony.cords >= softCordCap;
@@ -366,6 +375,7 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                 float branchChance = adrenal ? 0.045f : (hopDist <= 14 ? 0.025f : 0.012f);
                 if (strain == NeoplasmColonyManager.STRAIN_SWARM) branchChance *= 1.10f;
                 else if (strain == NeoplasmColonyManager.STRAIN_CHITIN) branchChance *= 0.92f;
+                if (hydrophobic) branchChance *= 0.88f; // Hydrophobic Bark trade-off: -12% cord spread
                 if (ownNeoplasmNeighbors >= 3 || !Mathf.chance(branchChance)) {
                     super.growCord(block);
                     return;
@@ -386,6 +396,7 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                 // Symmetrical balanced strain spread nudges (+10% Swarm / -8% Chitin)
                 if (strain == NeoplasmColonyManager.STRAIN_SWARM) tipChance = Math.min(0.85f, tipChance * 1.10f);
                 else if (strain == NeoplasmColonyManager.STRAIN_CHITIN) tipChance *= 0.92f;
+                if (hydrophobic) tipChance *= 0.88f;
                 if (overSoftCap) tipChance *= 0.35f;
                 if (!Mathf.chance(tipChance)) {
                     super.growCord(block);
@@ -528,11 +539,13 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                                     choice = RBlocks.leechSpawner;
                                 } else if (belowCrafterCap && (airFocus || antiTurret) && stage >= 2 && r < 0.42f) {
                                     choice = RBlocks.oxideCrafter;
-                                } else if (belowSpawnerCap && strain == NeoplasmColonyManager.STRAIN_SWARM && r < 0.65f) {
-                                    choice = Mathf.chance(0.55f) ? RBlocks.wormSpawner : RBlocks.walkySpawner;
-                                } else if (belowSpawnerCap && r < 0.44f) {
+                                } else if (belowSpawnerCap && strain == NeoplasmColonyManager.STRAIN_SWARM && r < 0.68f) {
+                                    choice = Mathf.chance(0.45f) ? RBlocks.miteSpawner : (Mathf.chance(0.55f) ? RBlocks.wormSpawner : RBlocks.walkySpawner);
+                                } else if (belowSpawnerCap && r < 0.22f) {
+                                    choice = RBlocks.miteSpawner;
+                                } else if (belowSpawnerCap && r < 0.48f) {
                                     choice = RBlocks.wormSpawner;
-                                } else if (belowSpawnerCap && r < 0.68f) {
+                                } else if (belowSpawnerCap && r < 0.70f) {
                                     choice = RBlocks.renaleSpawner;
                                 } else if (belowSpawnerCap && r < 0.88f) {
                                     choice = RBlocks.walkySpawner;
@@ -549,11 +562,11 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                                 // Thermal firebreaks -> fly straight over scorched lanes!
                                 choice = (hasOxide && Mathf.chance(0.55f)) ? RBlocks.kalyxSpawner : RBlocks.squidSpawner;
                             } else if (antiWater && hasOxide) {
-                                // Water/cryo sprayers -> outrange them with Spire Lancers & Kalyx!
-                                choice = Mathf.chance(0.68f) ? RBlocks.lancerSpawner : RBlocks.kalyxSpawner;
+                                // Water/cryo sprayers -> outrange them with Spire Lancers & Venom Weavers!
+                                choice = Mathf.chance(0.58f) ? RBlocks.lancerSpawner : (Mathf.chance(0.5f) ? RBlocks.weaverSpawner : RBlocks.kalyxSpawner);
                             } else if (antiTurret) {
-                                // Dense turret wall -> armored Mules + piercing Lancers instead of feeding soft units
-                                choice = (hasOxide && Mathf.chance(0.45f)) ? RBlocks.lancerSpawner : RBlocks.muleSpawner;
+                                // Dense turret wall -> armored Mules + piercing Lancers + Weaver support
+                                choice = (hasOxide && Mathf.chance(0.45f)) ? (Mathf.chance(0.65f) ? RBlocks.lancerSpawner : RBlocks.weaverSpawner) : RBlocks.muleSpawner;
                             } else if (airFocus && !siegeFocus) {
                                 if (hasOxide && Mathf.chance(0.48f)) {
                                     choice = Mathf.chance(0.75f) ? RBlocks.kalyxSpawner : RBlocks.lancerSpawner;
@@ -561,28 +574,32 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                                     choice = Mathf.chance(0.78f) ? RBlocks.squidSpawner : RBlocks.muleSpawner;
                                 }
                             } else if (siegeFocus) {
-                                if (hasOxide && Mathf.chance(0.42f)) {
-                                    choice = RBlocks.lancerSpawner;
+                                if (hasOxide && Mathf.chance(0.45f)) {
+                                    choice = Mathf.chance(0.58f) ? RBlocks.lancerSpawner : RBlocks.weaverSpawner;
                                 } else {
                                     choice = Mathf.chance(0.82f) ? RBlocks.muleSpawner : RBlocks.squidSpawner;
                                 }
-                            } else if (hasOxide && Mathf.chance(0.44f)) {
-                                choice = Mathf.chance(0.50f) ? RBlocks.lancerSpawner : RBlocks.kalyxSpawner;
+                            } else if (hasOxide && Mathf.chance(0.48f)) {
+                                float hr = Mathf.random();
+                                choice = hr < 0.38f ? RBlocks.lancerSpawner : (hr < 0.72f ? RBlocks.kalyxSpawner : RBlocks.weaverSpawner);
                             } else {
                                 choice = Mathf.chance(0.5f) ? RBlocks.muleSpawner : RBlocks.squidSpawner;
                             }
                         } else if (tier == TIER_OXIDE && belowSpawnerCap) {
                             float r = Mathf.random();
                             boolean wantLeech = stage >= 2 && Units.closestBuilding(team, x, y, 160f, b -> b.block == RBlocks.leechSpawner) == null;
+                            boolean wantWeaver = stage >= 2 && Units.closestBuilding(team, x, y, 150f, b -> b.block == RBlocks.weaverSpawner) == null;
                             if (antiTurret) {
-                                // Heavy turret killbox -> Hydroclast busters + piercing Lancers!
-                                if (r < 0.65f) choice = RBlocks.hydroBomberSpawner;
-                                else if (stage >= 2 && r < 0.88f) choice = RBlocks.lancerSpawner;
+                                // Heavy turret killbox -> Hydroclast busters + piercing Lancers + Weaver mend support!
+                                if (r < 0.56f) choice = RBlocks.hydroBomberSpawner;
+                                else if (stage >= 2 && r < 0.80f) choice = RBlocks.lancerSpawner;
+                                else if (wantWeaver && r < 0.92f) choice = RBlocks.weaverSpawner;
                                 else choice = RBlocks.kalyxSpawner;
                             } else if (antiWater) {
-                                // Water sprayers -> outrange with Lancers + medics to sustain!
-                                if (stage >= 2 && r < 0.55f) choice = RBlocks.lancerSpawner;
-                                else if (wantLeech && r < 0.78f) choice = RBlocks.leechSpawner;
+                                // Water sprayers -> outrange with Lancers + medics & weavers to sustain!
+                                if (stage >= 2 && r < 0.46f) choice = RBlocks.lancerSpawner;
+                                else if (wantLeech && r < 0.68f) choice = RBlocks.leechSpawner;
+                                else if (wantWeaver && r < 0.86f) choice = RBlocks.weaverSpawner;
                                 else choice = RBlocks.kalyxSpawner;
                             } else if (adapt == NeoplasmColonyManager.ADAPT_ANTI_FIRE || (airFocus && !siegeFocus)) {
                                 // Firebreaks or heavy ground attrition -> aerial swarmers + flying bio-medics + hydroclasts!
@@ -590,16 +607,31 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                                 else if (stage >= 2 && r < 0.70f) choice = RBlocks.kalyxSpawner;
                                 else choice = RBlocks.hydroBomberSpawner;
                             } else if (siegeFocus) {
-                                if (stage >= 2 && r < 0.48f) choice = RBlocks.lancerSpawner;
-                                else if (r < 0.85f) choice = RBlocks.hydroBomberSpawner;
+                                if (wantWeaver && r < 0.28f) choice = RBlocks.weaverSpawner;
+                                else if (stage >= 2 && r < 0.58f) choice = RBlocks.lancerSpawner;
+                                else if (r < 0.86f) choice = RBlocks.hydroBomberSpawner;
                                 else choice = RBlocks.kalyxSpawner;
                             } else {
-                                if (wantLeech && r < 0.20f) choice = RBlocks.leechSpawner;
-                                else if (stage >= 2 && r < 0.44f) choice = RBlocks.lancerSpawner;
-                                else if (stage >= 2 && r < 0.70f) choice = RBlocks.kalyxSpawner;
+                                if (wantLeech && r < 0.18f) choice = RBlocks.leechSpawner;
+                                else if (wantWeaver && r < 0.36f) choice = RBlocks.weaverSpawner;
+                                else if (stage >= 2 && r < 0.58f) choice = RBlocks.lancerSpawner;
+                                else if (stage >= 2 && r < 0.78f) choice = RBlocks.kalyxSpawner;
                                 else choice = RBlocks.hydroBomberSpawner;
                             }
                         } else if (tier == TIER_APEX && stage >= 3) {
+                            // Stage 4 Apex Overmind: mature colony with 3+ Hearts & 2+ Crafters can grow at most ONE 5x5 Hive Sovereign!
+                            if (stage >= 4 && colony != null && colony.sovereigns == 0
+                                    && colony.hearts >= 3 && colony.crafters >= 2 && colony.totalOrgans >= 280
+                                    && Mathf.chance(0.25f)) {
+                                if (ReplaceToNear(RBlocks.sovereign)) {
+                                    current = null;
+                                    lastItemSource = null;
+                                    items.clear();
+                                    NeoplasmOverlay.notifyEvent(team, "Hive Sovereign Overmind has emerged!", true);
+                                    super.updateBeat();
+                                    return;
+                                }
+                            }
                             boolean nearbyApex = Units.closestBuilding(team, x, y, 200f,
                                     b -> b.block == RBlocks.palliumSpawner || b.block == RBlocks.behemothSpawner) != null;
                             if (!nearbyApex) {
@@ -654,6 +686,33 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                         || (radarTick % 3 == 0 && countAdjacentOwnCords(tile) < 3);
 
                 if (runRadar) {
+                    // Frontline Digestive Maw (Stage 2+): eats enemy walls & salvages base ore from kills within 96px!
+                    int mawCap = 1 + hearts * 2;
+                    if (stage >= 2 && carried == null && !adjacentToHeart()
+                            && (colony == null || colony.maws < mawCap)
+                            && countAdjacentOwnCords(tile) <= 2
+                            && (Units.findEnemyTile(team, x, y, 80f, Building::isValid) != null
+                            || Units.closestEnemy(team, x, y, 90f, u -> u.type.killable && u.type.hittable && u.isGrounded()) != null)) {
+                        boolean tooCloseMaw = Units.closestBuilding(team, x, y, 92f, b -> b.block == RBlocks.digestiveMaw) != null;
+                        if (!tooCloseMaw && ReplaceTo(RBlocks.digestiveMaw)) {
+                            super.updateBeat();
+                            return;
+                        }
+                    }
+
+                    // Frontier Spore Cyst (Stage 2+): ore-fed spore launcher lobbing Caustic Cord seeds over walls & gaps!
+                    int cystCap = 1 + hearts + (strain == NeoplasmColonyManager.STRAIN_PLAGUE ? 1 : 0);
+                    if (stage >= 2 && !adjacentToHeart()
+                            && (colony == null || colony.cysts < cystCap)
+                            && (Units.findEnemyTile(team, x, y, 210f, Building::isValid) != null
+                            || localThreat >= 1.8f)) {
+                        boolean tooCloseCyst = Units.closestBuilding(team, x, y, 145f, b -> b.block == RBlocks.sporeCyst) != null;
+                        if (!tooCloseCyst && ReplaceToNear(RBlocks.sporeCyst)) {
+                            super.updateBeat();
+                            return;
+                        }
+                    }
+
                     // Frontline Chitin Carapace bio-walls (symmetrical strain caps: +2 Chitin/Anti-Turret, -2 Swarm)
                     int carapaceCap = Math.max(2, 3 + hearts * 4
                             + (strain == NeoplasmColonyManager.STRAIN_CHITIN || antiTurret ? 2 : 0)

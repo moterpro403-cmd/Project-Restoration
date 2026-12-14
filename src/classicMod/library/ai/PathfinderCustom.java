@@ -558,7 +558,7 @@ public class PathfinderCustom implements Runnable {
             for(int i = 0; i < path.targets.size; i++){
                 int pos = path.targets.get(i);
 
-                if(pos >= path.weights.length) continue;
+                if(pos < 0 || pos >= path.weights.length) continue;
 
                 path.weights[pos] = 0;
                 path.searches[pos] = (short)path.search;
@@ -588,6 +588,7 @@ public class PathfinderCustom implements Runnable {
         //add targets
         for(int i = 0; i < path.targets.size; i++){
             int pos = path.targets.get(i);
+            if(pos < 0 || pos >= path.weights.length) continue;
             path.weights[pos] = 0;
             path.frontier.addFirst(pos);
         }

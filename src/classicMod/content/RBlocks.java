@@ -25,6 +25,9 @@ public class RBlocks {
             oxideCrafter,
             synapseNode,
             carapaceWall,
+            sporeCyst,
+            digestiveMaw,
+            sovereign,
             tole,
             bloom,
             mortarSac,
@@ -32,6 +35,7 @@ public class RBlocks {
             neoplasiaBomb,
             renaleSpawner,
             wormSpawner,
+            miteSpawner,
             muleSpawner,
             squidSpawner,
             walkySpawner,
@@ -40,6 +44,7 @@ public class RBlocks {
             matteSpawner,
             leechSpawner,
             lancerSpawner,
+            weaverSpawner,
             palliumSpawner,
             behemothSpawner;
 
@@ -98,6 +103,40 @@ public class RBlocks {
             ruptureDamage = 38f;
             ruptureRadius = 36f;
             size = 2;
+        }};
+
+        sporeCyst = new CausticCyst("neoplasm-cyst") {{
+            requirements(Category.turret, with(Items.beryllium, 1));
+            health = 280;
+            armor = 2f;
+            range = 220f;
+            chargeBeats = 6;
+            orePerShot = 2;
+            size = 2;
+        }};
+
+        digestiveMaw = new CausticMaw("neoplasm-maw") {{
+            requirements(Category.defense, with(Items.beryllium, 1));
+            health = 380;
+            armor = 3f;
+            digestRange = 40f;
+            reclaimRange = 96f;
+            digestDamage = 14f;
+            reclaimCooldownTicks = 90f;
+            size = 2;
+        }};
+
+        sovereign = new CausticSovereign("neoplasm-sovereign") {{
+            requirements(Category.effect, with(Items.beryllium, 1));
+            health = 4200;
+            armor = 8f;
+            barrageRange = 260f;
+            barrageBeats = 5;
+            auraRange = 128f;
+            ambientSound = RSounds.bioLoop;
+            ambientSoundVolume = 0.10f;
+            source = true;
+            size = 5;
         }};
 
         tole = new CausticTurret("neoplasm-tole") {{
@@ -406,6 +445,32 @@ public class RBlocks {
             spawnColor = Color.valueOf("cd6240");
             spawn = RUnitTypes.behemoth;
             spawnTime = 960f;
+        }};
+
+        miteSpawner = new CausticSpawner("neoplasm-mite-pod") {{
+            requirements(Category.units, with(Items.beryllium, 1));
+            consumeItems(with(Items.beryllium, 2));
+            health = 180;
+            size = 2;
+            sclOffset = 0.14f;
+            spawnEffect = RFx.blightBurst;
+            spawnColor = Color.valueOf("92dd7e");
+            spawn = RUnitTypes.mite;
+            spawnTime = 240f;
+        }};
+
+        weaverSpawner = new CausticSpawner("neoplasm-weaver-pod") {{
+            requirements(Category.units, with(Items.beryllium, 1));
+            consumeItems(with(Items.graphite, 2, Items.oxide, 2));
+            health = 350;
+            armor = 2f;
+            size = 3;
+            sclOffset = 0.14f;
+            selfDestruct = true;
+            spawnEffect = RFx.weaverMend;
+            spawnColor = Color.valueOf("c370c9");
+            spawn = RUnitTypes.weaver;
+            spawnTime = 520f;
         }};
     }
 }
