@@ -10,7 +10,7 @@ inaccuracy: 2.0
 rotateSpeed: 6.5
 targetAir: true
 targetGround: false
-shootSound: shootSnap
+shootSound: shootScatter
 category: turret
 alwaysUnlocked: true
 drawer: {

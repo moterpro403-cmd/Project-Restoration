@@ -10,7 +10,7 @@ shootCone: 28
 rotateSpeed: 5.5
 targetAir: true
 targetGround: true
-shootSound: spark
+shootSound: shootArc
 category: turret
 alwaysUnlocked: true
 drawer: {
