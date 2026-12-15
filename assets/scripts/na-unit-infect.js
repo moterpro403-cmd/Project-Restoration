@@ -817,6 +817,10 @@ function cleanseUnit(u, amount) {
     if (!u) return false;
     var st = unitInfestById[u.id];
     if (!st) return false;
+    try {
+        var dSt = colonyMod.refs.dormantSporesStatus;
+        if (dSt && u.unapply) u.unapply(dSt);
+    } catch (eDs) {}
     st.prog -= (typeof amount === "number" ? amount : 0.30);
     if (st.prog <= 0.001) {
         delete unitInfestById[u.id];
@@ -862,6 +866,22 @@ function getInfestedUnitProgress(u) {
     if (!u) return 0;
     var st = unitInfestById[u.id];
     return st ? st.prog : 0;
+}
+
+function getInfestTeamForUnit(u) {
+    if (!u) return null;
+    var st = unitInfestById[u.id];
+    return (st && st.team) ? st.team : null;
+}
+
+function forceTrojanTransform(u, neoTeam, snap) {
+    if (Vars.net && Vars.net.client()) return false;
+    if (!isUnitValid(u) || !neoTeam) return false;
+    var uName = normalizeUnitKey(u);
+    if (!uName) return false;
+    var spec = EREKIR_UNIT_SPECS[uName];
+    if (!spec) return false;
+    return executeUnitTransform(u, uName, spec, neoTeam, snap);
 }
 
 function getHijackedHighTierUnits() {
@@ -1178,6 +1198,8 @@ module.exports = {
     cleanseUnit: cleanseUnit,
     applyDropUnitShock: applyDropUnitShock,
     getInfestedUnitProgress: getInfestedUnitProgress,
+    getInfestTeamForUnit: getInfestTeamForUnit,
+    forceTrojanTransform: forceTrojanTransform,
     getHijackedHighTierUnits: getHijackedHighTierUnits,
     isErekirInfectableName: isErekirInfectableName,
     getUnitSpecByName: getUnitSpecByName,

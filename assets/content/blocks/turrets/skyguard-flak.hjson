@@ -1,0 +1,100 @@
+type: ItemTurret
+envDisabled: 0
+size: 3
+health: 2200
+armor: 7
+range: 340
+reload: 18
+recoil: 2.5
+inaccuracy: 2.0
+rotateSpeed: 6.5
+targetAir: true
+targetGround: false
+shootSound: shootSnap
+category: turret
+alwaysUnlocked: true
+drawer: {
+  type: DrawTurret
+  basePrefix: "reinforced-"
+  parts: [
+    {
+      type: RegionPart
+      suffix: "-barrel"
+      mirror: true
+      under: true
+      outline: false
+      progress: recoil
+      moveY: -2.6
+    }
+    {
+      type: RegionPart
+      suffix: "-glow"
+      mirror: false
+      outline: false
+      blending: additive
+      progress: warmup
+      color: "7be3ff00"
+      colorTo: "e0faffee"
+    }
+  ]
+}
+shoot: {
+  type: ShootAlternate
+  barrels: 2
+  spread: 7.5
+}
+requirements: [
+  graphite/95
+  silicon/100
+  tungsten/80
+]
+ammoTypes: {
+  graphite: {
+    type: FlakBulletType
+    damage: 24
+    splashDamage: 56
+    splashDamageRadius: 38
+    speed: 8.5
+    lifetime: 42
+    width: 9
+    height: 14
+    collidesGround: false
+    explodeRange: 26
+    frontColor: "e0faff"
+    backColor: "7e8396"
+    status: bio-shocked
+    statusDuration: 180
+  }
+  tungsten: {
+    type: FlakBulletType
+    damage: 38
+    splashDamage: 78
+    splashDamageRadius: 42
+    speed: 9.5
+    lifetime: 38
+    width: 10
+    height: 16
+    collidesGround: false
+    explodeRange: 28
+    frontColor: "e0faff"
+    backColor: "3fa6cc"
+    status: freezing
+    statusDuration: 240
+  }
+  oxide: {
+    type: FlakBulletType
+    damage: 46
+    splashDamage: 96
+    splashDamageRadius: 48
+    speed: 10.2
+    lifetime: 36
+    width: 11
+    height: 17
+    collidesGround: false
+    explodeRange: 32
+    frontColor: "ffffff"
+    backColor: "7be3ff"
+    status: antigen-purged
+    statusDuration: 300
+  }
+}

@@ -1,0 +1,167 @@
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: legs
+health: 26000
+armor: 34
+speed: 0.44
+rotateSpeed: 1.4
+hitSize: 38
+outlineColor: "2b2d36"
+healColor: "7be3ff"
+legCount: 6
+legLength: 32
+legBaseOffset: 10
+legExtension: -5
+legMoveSpace: 1.0
+legSplashDamage: 90
+legSplashRange: 28
+hovering: true
+allowLegStep: true
+faceTarget: true
+alwaysUnlocked: true
+immunities: [
+  bio-rot
+  snared-web
+  creep-mire
+  hemato-drain
+  burning
+  freezing
+  corroded
+]
+parts: [
+  {
+    type: RegionPart
+    suffix: "-shield"
+    mirror: true
+    under: true
+    outline: false
+    progress: warmup
+    moveX: 1.8
+  }
+  {
+    type: RegionPart
+    suffix: "-cannon"
+    mirror: true
+    under: true
+    outline: false
+    progress: recoil
+    moveY: -3.2
+  }
+  {
+    type: RegionPart
+    suffix: "-glow"
+    mirror: false
+    outline: false
+    blending: additive
+    progress: warmup
+    color: "7be3ff44"
+    colorTo: "e0faffee"
+  }
+]
+abilities: [
+  {
+    type: ForceFieldAbility
+    radius: 76
+    regen: 4.5
+    max: 4800
+    cooldown: 360
+  }
+  {
+    type: RepairFieldAbility
+    amount: 120
+    reload: 180
+    range: 110
+  }
+  {
+    type: UnitSpawnAbility
+    unit: cordon-drone
+    spawnTime: 1320
+    spawnX: 0
+    spawnY: -20
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 13.5
+    y: 18
+    mirror: true
+    alternate: true
+    reload: 36
+    recoil: 3.4
+    shootSound: shootBig
+    bullet: {
+      type: BasicBulletType
+      damage: 165
+      splashDamage: 95
+      splashDamageRadius: 42
+      speed: 8.2
+      lifetime: 38
+      width: 15
+      height: 24
+      pierce: true
+      pierceCap: 3
+      pierceArmor: true
+      buildingDamageMultiplier: 1.40
+      frontColor: "fff2b8"
+      backColor: "e8662a"
+      trailColor: "ffad42"
+      trailWidth: 3.4
+      trailLength: 9
+      status: thermal-sterilized
+      statusDuration: 450
+      puddleLiquid: slag
+      puddles: 4
+      puddleRange: 14
+      puddleAmount: 18
+    }
+  }
+  {
+    name: ""
+    x: 0
+    y: -2
+    mirror: false
+    reload: 84
+    recoil: 3.0
+    shootSound: shootArtillery
+    bullet: {
+      type: ArtilleryBulletType
+      damage: 85
+      splashDamage: 155
+      splashDamageRadius: 56
+      speed: 4.0
+      lifetime: 80
+      width: 17
+      height: 20
+      frontColor: "e0faff"
+      backColor: "3fa6cc"
+      status: antigen-purged
+      statusDuration: 420
+      puddleLiquid: cryofluid
+      puddles: 6
+      puddleRange: 18
+      puddleAmount: 20
+      collidesTiles: false
+      collidesAir: false
+    }
+  }
+  {
+    name: ""
+    x: 18
+    y: 4
+    mirror: true
+    alternate: true
+    reload: 16
+    shootSound: spark
+    bullet: {
+      type: LightningBulletType
+      damage: 46
+      lightningLength: 24
+      lightningLengthRand: 6
+      lightningColor: "8cf0ff"
+      status: bio-shocked
+      statusDuration: 240
+    }
+  }
+]

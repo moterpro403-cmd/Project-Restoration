@@ -1,0 +1,6 @@
+color: "c370c9"
+damage: 0.40
+speedMultiplier: 0.84
+damageMultiplier: 0.86
+effect: "neoplasiaSmoke"
+effectChance: 0.08

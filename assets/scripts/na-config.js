@@ -19,6 +19,10 @@ var KEYS = {
     BIOMASS: "neoplasm-apex-biomass",
     AI_COUNTER: "neoplasm-apex-ai-counter",
     METASTASIS: "neoplasm-apex-metastasis",
+    TROJAN: "neoplasm-apex-trojan",
+    RIFTS: "neoplasm-apex-rifts",
+    NANITES: "neoplasm-apex-nanites",
+    RALLY: "neoplasm-apex-rally",
     INTERVAL: "neoplasm-apex-interval"
 };
 
@@ -40,6 +44,10 @@ var DEFAULTS = {
     BIOMASS: true,
     AI_COUNTER: true,
     METASTASIS: true,
+    TROJAN: true,
+    RIFTS: true,
+    NANITES: true,
+    RALLY: true,
     INTERVAL: 65
 };
 
@@ -119,6 +127,22 @@ function metastasisEnabled() {
     return Core.settings.getBool(KEYS.METASTASIS, DEFAULTS.METASTASIS);
 }
 
+function trojanEnabled() {
+    return Core.settings.getBool(KEYS.TROJAN, DEFAULTS.TROJAN);
+}
+
+function riftsEnabled() {
+    return Core.settings.getBool(KEYS.RIFTS, DEFAULTS.RIFTS);
+}
+
+function nanitesEnabled() {
+    return Core.settings.getBool(KEYS.NANITES, DEFAULTS.NANITES);
+}
+
+function rallyEnabled() {
+    return Core.settings.getBool(KEYS.RALLY, DEFAULTS.RALLY);
+}
+
 function getGrowthIntervalSec() {
     return clampInt(Core.settings.getInt(KEYS.INTERVAL, DEFAULTS.INTERVAL), 30, 180, DEFAULTS.INTERVAL);
 }
@@ -143,5 +167,9 @@ module.exports = {
     biomassEnabled: biomassEnabled,
     aiCounterEnabled: aiCounterEnabled,
     metastasisEnabled: metastasisEnabled,
+    trojanEnabled: trojanEnabled,
+    riftsEnabled: riftsEnabled,
+    nanitesEnabled: nanitesEnabled,
+    rallyEnabled: rallyEnabled,
     getGrowthIntervalSec: getGrowthIntervalSec
 };

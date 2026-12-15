@@ -1,7 +1,8 @@
-// Neoplasm: Living Infection + Apex - Entry Point (v2.4.4)
-// Shared Mega-Colony Graph + 4 New Factory Organs + Water-Buff/Cryo-Freeze Elemental Rework
-// + Animated Apex Units + True Evolutionary Adaptability + Live Evolution HUD + Save/Load Persistence + Co-Op Visual Sync
-// + Ashveil Moon 8-Sector Erekir Campaign + Server-Authoritative Orbital Sterilizer + Metastasis Survival
+// Neoplasm: Living Infection + Apex - Entry Point (v2.7.0)
+// Shared Mega-Colony Graph + Full Unit AI Overhaul & Global Death Avoidance Engine
+// + Subterranean Rifts, Brood Weavers, Subterranean Lurkers, T5 Rift Sovereign, Quarantine Nanites & Bio-Static Counterplay
+// + Infestation from Within (Trojans & Conduits) + Hive Wave Rally Staging + Chunk v4 Save/Load Persistence & Co-Op Sync
+// + Ashveil Moon 8-Sector Erekir Campaign + Rampant Field + Tri-Front Crucible
 
 var colony = require("na-colony");
 var spawners = require("na-spawners");
@@ -30,6 +31,10 @@ var metastasis = require("na-metastasis");
 var orbital = require("na-orbital");
 var unitInfect = require("na-unit-infect");
 var larvae = require("na-larvae");
+var riftCounter = require("na-rift-counter");
+var nanites = require("na-nanites");
+var trojan = require("na-trojan");
+var rally = require("na-rally");
 
 var initialized = false;
 var eventsRegistered = false;
@@ -39,16 +44,26 @@ function serializeAllJsState() {
         var evoObj = evolution.exportPersistState();
         var crArr = creep.exportPersistState();
         var orbArr = orbital.exportPersistState();
+        var riftObj = (typeof riftCounter.exportPersistState === "function") ? riftCounter.exportPersistState() : null;
+        var trojObj = (typeof trojan.exportPersistState === "function") ? trojan.exportPersistState() : null;
+        var rallyObj = (typeof rally.exportPersistState === "function") ? rally.exportPersistState() : null;
+        var nanArr = (typeof nanites.exportPersistState === "function") ? nanites.exportPersistState() : null;
+
         var hasCr = !!(crArr && crArr.length > 0);
         var hasOrb = !!(orbArr && orbArr.length > 0);
-        if (!evoObj && !hasCr && !hasOrb) {
+        var hasNan = !!(nanArr && nanArr.length > 0);
+        if (!evoObj && !hasCr && !hasOrb && !riftObj && !trojObj && !rallyObj && !hasNan) {
             colony.setJsSaveBlob("");
             return;
         }
-        var payload = { v: 1 };
+        var payload = { v: 2 };
         if (evoObj) payload.evo = evoObj;
         if (hasCr) payload.cr = crArr;
         if (hasOrb) payload.orb = orbArr;
+        if (riftObj) payload.rift = riftObj;
+        if (trojObj) payload.troj = trojObj;
+        if (rallyObj) payload.rally = rallyObj;
+        if (hasNan) payload.nan = nanArr;
         colony.setJsSaveBlob(JSON.stringify(payload));
     } catch (eSer) {}
 }
@@ -62,6 +77,10 @@ function tryRestorePendingJsState() {
         if (data.evo) evolution.importPersistState(data.evo);
         if (data.cr) creep.importPersistState(data.cr);
         if (data.orb) orbital.importPersistState(data.orb);
+        if (data.rift && typeof riftCounter.importPersistState === "function") riftCounter.importPersistState(data.rift);
+        if (data.troj && typeof trojan.importPersistState === "function") trojan.importPersistState(data.troj);
+        if (data.rally && typeof rally.importPersistState === "function") rally.importPersistState(data.rally);
+        if (data.nan && typeof nanites.importPersistState === "function") nanites.importPersistState(data.nan);
         return true;
     } catch (eRes) {
         return false;
@@ -93,6 +112,10 @@ function resetRuntimeModules() {
     orbital.resetWorld();
     unitInfect.resetWorld();
     larvae.resetWorld();
+    riftCounter.resetWorld();
+    nanites.resetWorld();
+    trojan.resetWorld();
+    rally.resetWorld();
 }
 
 if (!eventsRegistered) {
@@ -107,6 +130,7 @@ if (!eventsRegistered) {
         spawners.bindApexContent();
         unitsMod.applyUnitTierOverhaul();
         tactics.initTactics();
+        containment.initContainment();
         assimilate.initAssimilate();
         droppods.initDropPods();
         factories.initFactories();
@@ -116,6 +140,10 @@ if (!eventsRegistered) {
         orbital.initOrbital();
         unitInfect.initUnitInfect();
         larvae.initLarvae();
+        riftCounter.initRiftCounter();
+        nanites.initNanites();
+        trojan.initTrojans();
+        rally.initRally();
         creep.initCreep();
         biomass.initBiomass();
         aiCounter.initAiCounter();
@@ -169,6 +197,10 @@ if (!eventsRegistered) {
         assimilate.updateAssimilate();
         unitInfect.updateUnitInfect();
         larvae.updateLarvae();
+        riftCounter.updateRiftCounter();
+        nanites.updateNanites();
+        trojan.updateTrojans();
+        rally.updateRally();
         droppods.updateDropPods();
         logistics.updateLogistics();
         evolution.updateEvolution();
@@ -188,6 +220,10 @@ if (!eventsRegistered) {
         assimilate.drawAssimilateEffects();
         unitInfect.drawUnitInfectEffects();
         larvae.drawLarvaeEffects();
+        riftCounter.drawRiftCounterEffects();
+        nanites.drawNaniteEffects();
+        trojan.drawTrojanEffects();
+        rally.drawRallyEffects();
         droppods.drawDropPods();
         logistics.drawLogisticsEffects();
         evolution.drawEvolutionEffects();

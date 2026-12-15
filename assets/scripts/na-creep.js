@@ -727,6 +727,21 @@ function drawCreepEffects() {
     } catch (e) {}
 }
 
+
+function sampleCreepPoints(maxCount, excludeTeam) {
+    var out = [];
+    var len = creepKeys.length;
+    if (len === 0) return out;
+    var step = Math.max(1, Math.floor(len / Math.max(1, maxCount || 24)));
+    for (var i = 0; i < len && out.length < (maxCount || 24); i += step) {
+        var ent = creepByKey[creepKeys[i]];
+        if (!ent || !ent.team) continue;
+        if (excludeTeam && ent.team === excludeTeam) continue;
+        out.push(ent);
+    }
+    return out;
+}
+
 function resetWorld() {
     creepByKey = {};
     creepKeys = [];
@@ -747,6 +762,7 @@ module.exports = {
     drawCreepEffects: drawCreepEffects,
     getCreepAt: getCreepAt,
     scrubCreepRadius: scrubCreepRadius,
+    sampleCreepPoints: sampleCreepPoints,
     exportPersistState: exportPersistState,
     importPersistState: importPersistState,
     resetWorld: resetWorld

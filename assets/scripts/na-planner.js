@@ -31,11 +31,25 @@ function isSerpuloMiningAllowed() {
 function isMineableOreItem(item) {
     if (!item || !item.name) return false;
     var n = String(item.name);
-    if (n === "beryllium" || n === "graphite" || n === "tungsten") return true;
+    if (n === "beryllium" || n === "graphite" || n === "tungsten" || n === "thorium") return true;
+    if (n === "sand" || n === "scrap") return true;
     if (isSerpuloMiningAllowed()) {
-        if (n === "copper" || n === "lead" || n === "coal" || n === "titanium" || n === "thorium") return true;
+        if (n === "copper" || n === "lead" || n === "coal" || n === "titanium") return true;
     }
     return false;
+}
+
+function isFallbackOreAt(cx, cy) {
+    try {
+        var t = Vars.world.tile(cx, cy);
+        if (!t) return false;
+        var dr = t.drop();
+        if (!dr || !dr.name) return false;
+        var nm = String(dr.name);
+        return nm === "sand" || nm === "scrap";
+    } catch (e) {
+        return false;
+    }
 }
 
 function blockOffset(size) {
@@ -395,7 +409,7 @@ function planOreHighway(colony) {
 
                     var oreThr = colonyMod.isDeathAvoidanceEnabled() ? colonyMod.getGroundThreat(team, tx, ty) : 0;
                     if (oreThr >= 7.0) continue;
-                    var effDist = dist + oreThr * 3.5;
+                    var effDist = dist + oreThr * 3.5 + (isFallbackOreAt(tx, ty) ? 5.0 : 0.0);
                     if (effDist >= bestDist) continue;
 
                     bestDist = effDist;
@@ -1492,6 +1506,20 @@ function tryFortifyChokepoint(colony) {
     // LAYER 5: SPINE LANCE TOWER (Stage 2+ long-range armor-piercing crystal sniper firing over the Bastion!)
     if (refs.spineLanceBlock && stage >= 2 && main.spineLances.length < maxLances) {
         if (tryPlaceAtChokeArc(refs.spineLanceBlock, team, choke, -7, -4, [3, -3, 0, 6, -6], main.spineLances, 8, true)) {
+            return true;
+        }
+    }
+
+    // LAYER 5a: SIPHON MAW (Stage 2+ vampiric leech turret beside chokepoint Bastions!)
+    if (refs.siphonMawBlock && stage >= 2 && main.siphonMaws && main.siphonMaws.length < Math.min(3, 1 + Math.floor(hearts / 2))) {
+        if (tryPlaceAtChokeArc(refs.siphonMawBlock, team, choke, -5, -2, [2, -2, 5, -5], main.siphonMaws, 9, true)) {
+            return true;
+        }
+    }
+
+    // LAYER 5a2: BURROW MAW (Stage 3+ subterranean rift organ tucked safely behind the choke!)
+    if (refs.burrowMawBlock && stage >= 3 && main.burrowMaws && main.burrowMaws.length < (stage >= 4 ? 2 : 1)) {
+        if (tryPlaceAtChokeArc(refs.burrowMawBlock, team, choke, -10, -7, [3, -3, 0], main.burrowMaws, 14, true)) {
             return true;
         }
     }

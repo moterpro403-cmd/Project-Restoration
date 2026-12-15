@@ -55,6 +55,7 @@ public class NeoplasmAIController extends AIController {
         if (nm.equals("restored-mind-pallium")
                 || nm.equals("restored-mind-neoplasm-behemoth")
                 || nm.equals("restored-mind-abyssal-leviathan")
+                || nm.equals("restored-mind-rift-sovereign")
                 || nm.equals("restored-mind-infested-conquer")
                 || nm.equals("restored-mind-infested-collaris")
                 || nm.equals("restored-mind-infested-disrupt")) {
@@ -69,6 +70,7 @@ public class NeoplasmAIController extends AIController {
         } else if (nm.equals("restored-mind-vesicle")
                 || nm.equals("restored-mind-matte")
                 || nm.equals("restored-mind-neoplasm-leech")
+                || nm.equals("restored-mind-brood-weaver")
                 || nm.equals("restored-mind-spore-scavenger")) {
             cachedRole = ROLE_SUPPORT;
         } else if (nm.equals("restored-mind-spore-infector")) {
@@ -84,6 +86,7 @@ public class NeoplasmAIController extends AIController {
         } else if (nm.equals("restored-mind-carrion-ram")
                 || nm.equals("restored-mind-mule")
                 || nm.equals("restored-mind-worm")
+                || nm.equals("restored-mind-spore-lurker")
                 || nm.equals("restored-mind-blight-mite")
                 || nm.equals("restored-mind-infested-stell")
                 || nm.equals("restored-mind-infested-locus")
@@ -139,8 +142,8 @@ public class NeoplasmAIController extends AIController {
 
     /**
      * Returns true if this combat unit should stage briefly at the forward colony rally point
-     * to form a coordinated pack before surging (auto-releases after 14s, on Assault/Adrenal,
-     * or immediately if any hostile comes within 220px).
+     * to form a coordinated pack before surging (auto-releases on Assault/Defend/Adrenal,
+     * after timeout, or immediately if any hostile comes within 220px).
      */
     protected boolean shouldRallyAtFront() {
         if (!NeoplasmSettings.coordinatedAssaults) return false;
@@ -151,15 +154,18 @@ public class NeoplasmAIController extends AIController {
                 || unit.type == RUnitTypes.blob || unit.type == RUnitTypes.matte) {
             return false;
         }
-        if (NeoplasmColonyManager.isAssaulting(unit.team)) {
+        NeoplasmColonyManager.ColonyState colSt = NeoplasmColonyManager.get(unit.team);
+        String rPhase = (colSt != null && colSt.rallyPhase != null) ? colSt.rallyPhase : "";
+        if ("ASSAULT".equals(rPhase) || "DEFEND".equals(rPhase) || NeoplasmColonyManager.isAssaulting(unit.team)) {
             rallyWait = 0f;
             return false;
         }
         if (target != null && unit.within(target, 220f)) {
             return false;
         }
+        float maxHold = "MUSTER".equals(rPhase) ? (60f * 22f) : (60f * 14f);
         rallyWait += Time.delta;
-        return rallyWait < 60f * 14f && NeoplasmColonyManager.getRallyPoint(unit.team, rallyTmp);
+        return rallyWait < maxHold && NeoplasmColonyManager.getRallyPoint(unit.team, rallyTmp);
     }
 
     /**

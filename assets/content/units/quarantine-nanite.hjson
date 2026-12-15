@@ -1,0 +1,89 @@
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+useUnitCap: false
+type: flying
+flying: true
+lowAltitude: true
+health: 210
+armor: 3
+speed: 3.35
+accel: 0.14
+drag: 0.06
+rotateSpeed: 6.5
+hitSize: 8
+engineSize: 1.6
+engineOffset: 5.5
+outlineColor: "2b2d36"
+healColor: "b8f4ff"
+faceTarget: true
+alwaysUnlocked: true
+immunities: [
+  bio-rot
+  snared-web
+  creep-mire
+  hemato-drain
+  nanite-dissolution
+]
+parts: [
+  {
+    type: RegionPart
+    suffix: "-wing"
+    mirror: true
+    under: true
+    outline: false
+    progress: warmup
+    moveX: 0.7
+    moveRot: -10
+  }
+  {
+    type: RegionPart
+    suffix: "-glow"
+    mirror: false
+    outline: false
+    blending: additive
+    progress: warmup
+    color: "b8f4ff44"
+    colorTo: "f0feffee"
+  }
+]
+abilities: [
+  {
+    type: RepairFieldAbility
+    amount: 25
+    reload: 120
+    range: 48
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 2.5
+    y: 4.5
+    mirror: true
+    alternate: true
+    reload: 14
+    shootSound: spark
+    bullet: {
+      type: BasicBulletType
+      damage: 16
+      splashDamage: 12
+      splashDamageRadius: 16
+      speed: 7.8
+      lifetime: 18
+      width: 5
+      height: 9
+      pierce: true
+      pierceCap: 2
+      frontColor: "f0feff"
+      backColor: "5cc8e6"
+      trailColor: "b8f4ff"
+      trailWidth: 1.4
+      trailLength: 5
+      status: nanite-dissolution
+      statusDuration: 240
+      collidesAir: true
+      collidesGround: true
+    }
+  }
+]

@@ -178,7 +178,13 @@ function pickMetamorphosisTarget(u, st, col) {
         }
     }
 
-    // Well-fed Stage 3+ Larva can occasionally morph into a T3 Spore Matriarch!
+    // Well-fed Stage 3+ Larva can morph into a Subterranean Lurker, Brood Weaver, or Spore Matriarch!
+    if (st.fed && stage >= 3 && refs.lurkerUnit && (spec === "saboteur" || contT >= 2) && underCap(refs.lurkerUnit, 5) && Math.random() < 0.34) {
+        return { type: refs.lurkerUnit, count: 1, dur: 11.5, label: "Subterranean Lurker" };
+    }
+    if (st.fed && stage >= 3 && refs.weaverUnit && underCap(refs.weaverUnit, 3) && Math.random() < 0.25) {
+        return { type: refs.weaverUnit, count: 1, dur: 11.5, label: "Brood Weaver" };
+    }
     if (st.fed && stage >= 3 && refs.matriarchUnit && underCap(refs.matriarchUnit, 3) && Math.random() < 0.25) {
         return { type: refs.matriarchUnit, count: 1, dur: 12.5, label: "Spore Matriarch" };
     }
@@ -653,6 +659,16 @@ function drawLarvaeEffects() {
     } catch (eDraw) {}
 }
 
+function boostLarvaNear(uid, bonusSec) {
+    var st = larvaStateById[uid];
+    if (!st) return;
+    if (st.cocooning) {
+        st.cocoonProg = Math.min(0.99, st.cocoonProg + (bonusSec / Math.max(4.0, st.cocoonDur)));
+    } else {
+        st.age += bonusSec;
+    }
+}
+
 function resetWorld() {
     larvaStateById = {};
     morphRings = [];
@@ -667,5 +683,6 @@ module.exports = {
     updateLarvae: updateLarvae,
     drawLarvaeEffects: drawLarvaeEffects,
     spawnLarvaAt: spawnLarvaAt,
+    boostLarvaNear: boostLarvaNear,
     resetWorld: resetWorld
 };

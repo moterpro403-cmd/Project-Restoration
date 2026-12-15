@@ -98,6 +98,7 @@ var TIER2_BLOCKS = [
     "restored-mind-uv-disruptor",
     "restored-mind-quarantine-pylon",
     "restored-mind-arc-sterilizer",
+    "restored-mind-skyguard-flak",
     "restored-mind-quarantine-fabricator"
 ];
 
@@ -107,7 +108,8 @@ var TIER3A_CRYO_BLOCKS = [
     "reinforced-vault",
     "restored-mind-quarantine-scanner",
     "restored-mind-cryo-mortar",
-    "restored-mind-cryo-dome"
+    "restored-mind-cryo-dome",
+    "restored-mind-antigen-synthesizer"
 ];
 
 var TIER3B_THERMAL_BLOCKS = [
@@ -122,7 +124,8 @@ var TIER3B_THERMAL_BLOCKS = [
     "ship-refabricator",
     "mech-refabricator",
     "restored-mind-pyro-cauterizer",
-    "restored-mind-bio-containment-wall-large"
+    "restored-mind-bio-containment-wall-large",
+    "restored-mind-nanite-dispenser"
 ];
 
 var TIER4_ENDGAME_BLOCKS = [
@@ -181,13 +184,16 @@ var SECTOR_PROFILES = {
         allowBosses: false,
         allowDropPods: false,
         allowAssimilate: false,
+        allowRifts: false,
+        allowTrojanUnits: false,
+        allowConduitSabotage: false,
         podIntervalMult: 1.35,
         isHivePlay: false,
         graceSec: 90, graceSpeedMult: 0.22, spreadSpeedMult: 0.36, budgetScaleMult: 0.38,
         paceDivisor: 2.8, maxHeartsCap: 2, vesicleGraceSec: 210, creepTileCap: 350,
         loadout: [["beryllium", 1600], ["graphite", 1100], ["silicon", 900], ["tungsten", 450]],
         briefing: "[#92dd7e]SECTOR 1 — CANYON CONTAINMENT:[] Quarantine the Stage 2 outbreak. Build Bio-Containment Bulkheads & Cryo-Washers (Nitrogen via Atmospheric Concentrator). Purge the Cardius Heart to unlock Tier 2 tech & Shattered Atolls!",
-        victory: "[#92dd7e]CANYON CONTAINMENT SECURED![] Unlocked Tier 2 Arsenal (Impact Drill, Disperse, UV Disruptor, Quarantine Pylon). Next sector: [#fbc0ff]Shattered Atolls[]!"
+        victory: "[#92dd7e]CANYON CONTAINMENT SECURED![] Unlocked Tier 2 Arsenal (Impact Drill, Disperse, UV Disruptor, Skyguard Flak, Quarantine Pylon). Next sector: [#fbc0ff]Shattered Atolls[]!"
     },
     "restored-mind-neoplasm_containment_breach": {
         id: "breach",
@@ -198,6 +204,9 @@ var SECTOR_PROFILES = {
         allowBosses: true,
         allowDropPods: true,
         allowAssimilate: true,
+        allowRifts: true,
+        allowTrojanUnits: true,
+        allowConduitSabotage: true,
         podIntervalMult: 1.0,
         isHivePlay: true,
         graceSec: 0, graceSpeedMult: 1.0, spreadSpeedMult: 1.0, budgetScaleMult: 1.0,
@@ -215,13 +224,16 @@ var SECTOR_PROFILES = {
         allowBosses: false,
         allowDropPods: false,
         allowAssimilate: true,
+        allowRifts: false,
+        allowTrojanUnits: true,
+        allowConduitSabotage: false,
         podIntervalMult: 1.20,
         isHivePlay: false,
         graceSec: 75, graceSpeedMult: 0.26, spreadSpeedMult: 0.45, budgetScaleMult: 0.46,
         paceDivisor: 2.2, maxHeartsCap: 3, vesicleGraceSec: 180, creepTileCap: 550,
         loadout: [["beryllium", 1800], ["graphite", 1200], ["silicon", 1000], ["tungsten", 550]],
-        briefing: "[#92dd7e]SECTOR 2 — SHATTERED ATOLLS:[] Stage 3 airborne outbreak! Use Disperse & UV Disruptors against Matte airlifts and shield turrets from Spore Infectors with Quarantine Pylons.",
-        victory: "[#92dd7e]SHATTERED ATOLLS PURGED![] Two routes opened: raid [#82e0ff]Sub-Zero Refinery[] for Cryo-Mortars or push [#ffa448]Obsidian Caldera[] for Pyro-Cauterizers!"
+        briefing: "[#92dd7e]SECTOR 2 — SHATTERED ATOLLS:[] Stage 3 airborne outbreak! Use Disperse, Skyguard Flak & UV Disruptors against airlifts and shield turrets from Spore Infectors with Quarantine Pylons.",
+        victory: "[#92dd7e]SHATTERED ATOLLS PURGED![] Two routes opened: raid [#82e0ff]Sub-Zero Refinery[] for Cryo-Mortars & Antigen Labs or push [#ffa448]Obsidian Caldera[] for Pyro-Cauterizers & Nanite Hives!"
     },
     "restored-mind-neoplasm_subzero_refinery": {
         id: "subzero",
@@ -233,13 +245,16 @@ var SECTOR_PROFILES = {
         allowBosses: false,
         allowDropPods: false,
         allowAssimilate: true,
+        allowRifts: true,
+        allowTrojanUnits: true,
+        allowConduitSabotage: false,
         podIntervalMult: 1.18,
         isHivePlay: false,
         graceSec: 65, graceSpeedMult: 0.28, spreadSpeedMult: 0.50, budgetScaleMult: 0.50,
         paceDivisor: 2.0, maxHeartsCap: 3, vesicleGraceSec: 165, creepTileCap: 650,
         loadout: [["beryllium", 1850], ["graphite", 1250], ["silicon", 1050], ["tungsten", 600]],
-        briefing: "[#82e0ff]SECTOR 3A — SUB-ZERO REFINERY:[] Frozen cryofluid plateau! Pump local pooled cryofluid into Cryo-Washers & Cryo-Mortars and purge both eastern Cardius Hearts.",
-        victory: "[#82e0ff]SUB-ZERO REFINERY RECLAIMED![] Cryo-Mortar & Quarantine Scanner blueprints secured for the Ashveil campaign!"
+        briefing: "[#82e0ff]SECTOR 3A — SUB-ZERO REFINERY:[] Frozen cryofluid plateau! Pump local pooled cryofluid into Cryo-Washers & Cryo-Mortars, watch for Burrow Rifts, and purge both eastern Cardius Hearts.",
+        victory: "[#82e0ff]SUB-ZERO REFINERY RECLAIMED![] Cryo-Mortar, Antigen Lab & Quarantine Scanner blueprints secured for the Ashveil campaign!"
     },
     "restored-mind-neoplasm_obsidian_caldera": {
         id: "caldera",
@@ -251,13 +266,16 @@ var SECTOR_PROFILES = {
         allowBosses: false,
         allowDropPods: true,
         allowAssimilate: true,
+        allowRifts: true,
+        allowTrojanUnits: true,
+        allowConduitSabotage: false,
         podIntervalMult: 1.15,
         isHivePlay: false,
         graceSec: 60, graceSpeedMult: 0.30, spreadSpeedMult: 0.54, budgetScaleMult: 0.56,
         paceDivisor: 1.8, maxHeartsCap: 4, vesicleGraceSec: 150, creepTileCap: 750,
         loadout: [["beryllium", 2000], ["graphite", 1300], ["silicon", 1100], ["tungsten", 650]],
-        briefing: "[#ffa448]SECTOR 3B — OBSIDIAN CALDERA:[] Orbital Drop Pods & Bio-Aegis chokepoints active! Shield your core with Quarantine Pylons and burn across the magma bridges with Pyro-Cauterizers & Titans.",
-        victory: "[#ffa448]OBSIDIAN CALDERA STERILIZED![] Pyro-Cauterizer & T3 Refabricators online. Next sector: [#c370c9]Vascular Rift[]!"
+        briefing: "[#ffa448]SECTOR 3B — OBSIDIAN CALDERA:[] Orbital Drop Pods & Subterranean Rifts active! Shield your core with Skyguard Flak & Quarantine Pylons and burn across the magma bridges.",
+        victory: "[#ffa448]OBSIDIAN CALDERA STERILIZED![] Pyro-Cauterizer, Nanite Swarm Hive & T3 Refabricators online. Next sector: [#c370c9]Vascular Rift[]!"
     },
     "restored-mind-neoplasm_vascular_rift": {
         id: "rift",
@@ -268,12 +286,15 @@ var SECTOR_PROFILES = {
         allowBosses: true,
         allowDropPods: true,
         allowAssimilate: true,
+        allowRifts: true,
+        allowTrojanUnits: true,
+        allowConduitSabotage: true,
         podIntervalMult: 1.08,
         isHivePlay: false,
         graceSec: 52, graceSpeedMult: 0.35, spreadSpeedMult: 0.64, budgetScaleMult: 0.64,
         paceDivisor: 1.5, maxHeartsCap: 5, vesicleGraceSec: 125, creepTileCap: 950,
         loadout: [["beryllium", 2200], ["graphite", 1450], ["silicon", 1200], ["tungsten", 750]],
-        briefing: "[#c370c9]SECTOR 4 — VASCULAR RIFT:[] Twin Slag & Arkycite Cardius Hearts! Tier III Evolution and Apex Bosses are active—pair Thermal Lances with Cryo-Mortars and purge both Hearts!",
+        briefing: "[#c370c9]SECTOR 4 — VASCULAR RIFT:[] Twin Slag & Arkycite Cardius Hearts! Tier III Evolution, Conduit Sabotage, Burrow Rifts and Apex Bosses are active—pair Thermal Lances with Antigen Labs and purge both Hearts!",
         victory: "[#c370c9]VASCULAR RIFT CLEARED![] Thermal Lance & Endgame Arsenal unlocked. Advance to the outer Ashgate line: [#ff88aa]Biomass Trench[]!"
     },
     "restored-mind-neoplasm_biomass_trench": {
@@ -285,6 +306,9 @@ var SECTOR_PROFILES = {
         allowBosses: true,
         allowDropPods: true,
         allowAssimilate: true,
+        allowRifts: true,
+        allowTrojanUnits: true,
+        allowConduitSabotage: true,
         podIntervalMult: 1.04,
         isHivePlay: false,
         graceSec: 48, graceSpeedMult: 0.38, spreadSpeedMult: 0.68, budgetScaleMult: 0.68,
@@ -302,12 +326,15 @@ var SECTOR_PROFILES = {
         allowBosses: true,
         allowDropPods: true,
         allowAssimilate: true,
+        allowRifts: true,
+        allowTrojanUnits: true,
+        allowConduitSabotage: true,
         podIntervalMult: 1.0,
         isHivePlay: false,
         graceSec: 45, graceSpeedMult: 0.40, spreadSpeedMult: 0.72, budgetScaleMult: 0.72,
         paceDivisor: 1.3, maxHeartsCap: 7, vesicleGraceSec: 105, creepTileCap: 1200,
         loadout: [["beryllium", 2600], ["graphite", 1700], ["silicon", 1400], ["tungsten", 900]],
-        briefing: "[#ff6b6b]FINALE — FALL OF ASHGATE:[] Full Apex outbreak across Ashveil! Reclaim Ashgate's ruins, fortify against Leviathans and Drop Pods, and purge every Cardius Heart in Lab Zero and the Red Caldera.",
+        briefing: "[#ff6b6b]FINALE — FALL OF ASHGATE:[] Full Apex outbreak across Ashveil! Reclaim Ashgate's ruins, fortify against Leviathans, Rift Sovereigns and Drop Pods, and purge every Cardius Heart in Lab Zero and the Red Caldera.",
         victory: "[#92dd7e]ASHVEIL LIBERATED![] Lab Zero and the Red Caldera Hive have been purged — quarantine complete!"
     }
 };
@@ -1164,6 +1191,7 @@ function resetWorld() {
 }
 
 module.exports = {
+    SECTOR_PROFILES: SECTOR_PROFILES,
     initCampaign: initCampaign,
     onWorldLoad: onWorldLoad,
     updateCampaign: updateCampaign,

@@ -46,7 +46,7 @@ public class NeoplasmColonyManager {
     private static final float HEAL_HINT_TTL = 60f * 20f;    // 20 seconds
     private static final int MAX_HEAL_HINTS = 48;
     private static final int MAX_CAUTERIZED = 512;
-    private static final int SNAPSHOT_VERSION = 3;
+    private static final int SNAPSHOT_VERSION = 4;
     private static final int MAX_JS_BLOB_BYTES = 131072; // 128 KB cap for persisted JS state
     private static final String CHUNK_NAME = "neoplasm-colony-state";
     private static final String NET_PACKET = "neoplasm-sync";
@@ -175,6 +175,11 @@ public class NeoplasmColonyManager {
         /** Live 6-axis evolution summary & active tier badge lines bridged from na-evolution.js. */
         public volatile String evoSummaryLine = "";
         public volatile String evoTiersLine = "";
+        /** Live Hive Rally phase & high-priority Rift/Trojan/Antigen HUD intel line (v2.7.0). */
+        public volatile String rallyPhase = "";
+        public volatile int rallyMustered = 0;
+        public volatile int rallyTargetSize = 0;
+        public volatile String intelAlertLine = "";
 
         /** Runtime tactical directives bridged from na-tactics.js so native Java AI steers at 60 FPS without tether lag. */
         public volatile float breachX = -1f, breachY = -1f, breachExpire = 0f;
@@ -215,6 +220,10 @@ public class NeoplasmColonyManager {
             lastAnnouncedAdapt = 0;
             evoSummaryLine = "";
             evoTiersLine = "";
+            rallyPhase = "";
+            rallyMustered = 0;
+            rallyTargetSize = 0;
+            intelAlertLine = "";
             breachX = breachY = -1f;
             breachExpire = 0f;
             airFlankX = airFlankY = airFlankEnemyX = airFlankEnemyY = -1f;
@@ -993,6 +1002,40 @@ public class NeoplasmColonyManager {
             if ("getAirThreat".equals(op) && a0 instanceof Team && a1 instanceof Number && a2 instanceof Number) {
                 return getAirThreat((Team) a0, ((Number) a1).intValue(), ((Number) a2).intValue());
             }
+            if ("setRallyPhase".equals(op) && a0 instanceof Team) {
+                ColonyState st = get((Team) a0);
+                if (st != null) {
+                    st.rallyPhase = (a1 != null) ? String.valueOf(a1) : "";
+                    if (a2 instanceof Number) st.rallyMustered = Math.max(0, ((Number) a2).intValue());
+                    if (a3 instanceof Number) st.rallyTargetSize = Math.max(0, ((Number) a3).intValue());
+                }
+                return null;
+            }
+            if ("setIntelAlert".equals(op) && a0 instanceof Team) {
+                ColonyState st = get((Team) a0);
+                if (st != null) {
+                    String s = (a1 != null) ? String.valueOf(a1) : "";
+                    st.intelAlertLine = s.length() > 140 ? s.substring(0, 140) : s;
+                }
+                return null;
+            }
+            if ("setSanctuary".equals(op) && a0 instanceof Team && a1 instanceof Number && a2 instanceof Number) {
+                ColonyState st = get((Team) a0);
+                if (st != null) {
+                    st.sanctX = ((Number) a1).floatValue();
+                    st.sanctY = ((Number) a2).floatValue();
+                }
+                return null;
+            }
+            if ("setBreach".equals(op) && a0 instanceof Team && a1 instanceof Number && a2 instanceof Number && a3 instanceof Number) {
+                ColonyState st = get((Team) a0);
+                if (st != null) {
+                    st.breachX = ((Number) a1).floatValue();
+                    st.breachY = ((Number) a2).floatValue();
+                    st.breachExpire = ((Number) a3).floatValue();
+                }
+                return null;
+            }
         } catch (Throwable ignored) {}
         return null;
     }
@@ -1266,6 +1309,11 @@ public class NeoplasmColonyManager {
             // v3 Live 6-Axis Evolution HUD bridge lines
             writeBoundedString(out, s.evoSummaryLine, 256);
             writeBoundedString(out, s.evoTiersLine, 256);
+            // v4 Live Rally phase & Rift/Trojan/Antigen HUD alert line
+            writeBoundedString(out, s.rallyPhase, 32);
+            out.writeShort(Math.max(0, Math.min(32767, s.rallyMustered)));
+            out.writeShort(Math.max(0, Math.min(32767, s.rallyTargetSize)));
+            writeBoundedString(out, s.intelAlertLine, 256);
 
             writeSparseGrid(out, s.groundThreat);
             writeSparseGrid(out, s.airThreat);
@@ -1426,6 +1474,12 @@ public class NeoplasmColonyManager {
             if (version >= 3) {
                 s.evoSummaryLine = readBoundedString(in, 256);
                 s.evoTiersLine = readBoundedString(in, 256);
+            }
+            if (version >= 4) {
+                s.rallyPhase = readBoundedString(in, 32);
+                s.rallyMustered = in.readUnsignedShort();
+                s.rallyTargetSize = in.readUnsignedShort();
+                s.intelAlertLine = readBoundedString(in, 256);
             }
 
             s.groundThreat = new float[gridSize];

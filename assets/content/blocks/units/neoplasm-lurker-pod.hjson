@@ -1,0 +1,24 @@
+type: classicMod.library.blocks.neoplasiaBlocks.CausticSpawner
+envDisabled: 0
+size: 3
+health: 520
+armor: 4
+selfDestruct: false
+sclOffset: 0.14
+spawnCount: 1
+spawnTime: 820
+spawn: spore-lurker
+spawnEffect: neoplasiaSmoke
+spawnColor: "c370c9"
+category: units
+requirements: [
+  beryllium/80
+  graphite/70
+  oxide/45
+]
+consumes: {
+  items: [
+    graphite/4
+    oxide/2
+  ]
+}

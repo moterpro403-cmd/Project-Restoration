@@ -24,11 +24,10 @@ function createAIInstance(isFlying) {
         if (isFlying) {
             if (!cachedFlyAICls) cachedFlyAICls = colonyMod.loadClassicClass("classicMod.library.ai.NeoplasmFlyingAI");
             if (cachedFlyAICls) return cachedFlyAICls.getDeclaredConstructor().newInstance();
-            return new Packages.classicMod.library.ai.NeoplasmFlyingAI();
+        } else {
+            if (!cachedHugAICls) cachedHugAICls = colonyMod.loadClassicClass("classicMod.library.ai.NeoplasmHugAI");
+            if (cachedHugAICls) return cachedHugAICls.getDeclaredConstructor().newInstance();
         }
-        if (!cachedHugAICls) cachedHugAICls = colonyMod.loadClassicClass("classicMod.library.ai.NeoplasmHugAI");
-        if (cachedHugAICls) return cachedHugAICls.getDeclaredConstructor().newInstance();
-        return new Packages.classicMod.library.ai.NeoplasmHugAI();
     } catch (e1) {
         // Fallback below
     }
@@ -132,7 +131,10 @@ function bindApexContent() {
         { pod: refs.infectorPod, unit: refs.infectorUnit, key: "infector", req: [3, 0, 1, 0], count: 1 },
         { pod: refs.ramPod, unit: refs.ramUnit, key: "ram", req: [0, 4, 1, 0], count: 1 },
         { pod: refs.waspPod, unit: refs.waspUnit, key: "wasp", req: [4, 0, 1, 0], count: 1 },
-        { pod: refs.colossusPod, unit: refs.colossusUnit, key: "colossus", req: [0, 5, 4, 2], count: 1 }
+        { pod: refs.colossusPod, unit: refs.colossusUnit, key: "colossus", req: [0, 5, 4, 2], count: 1 },
+        { pod: refs.weaverPod, unit: refs.weaverUnit, key: "weaver", req: [0, 3, 2, 0], count: 1 },
+        { pod: refs.lurkerPod, unit: refs.lurkerUnit, key: "lurker", req: [0, 4, 2, 0], count: 1 },
+        { pod: refs.riftPod, unit: refs.riftSovereignUnit, key: "rift", req: [0, 0, 6, 5], count: 1 }
     ];
 
     var hatchFx = colonyMod.getHatchEffect();
@@ -155,7 +157,7 @@ function bindApexContent() {
         if (b.pod && b.unit) {
             try {
                 b.pod.spawn = b.unit;
-                var targetFx = (b.key === "leviathan") ? bossFx : hatchFx;
+                var targetFx = (b.key === "leviathan" || b.key === "rift") ? bossFx : hatchFx;
                 if (targetFx) b.pod.spawnEffect = targetFx;
             } catch (eBind) {
                 Log.err("[NeoplasmApex] Failed binding spawn on " + b.pod.name + ": " + eBind);
@@ -169,10 +171,13 @@ function bindApexContent() {
     bindColonyAI(refs.viperUnit, false);
     bindColonyAI(refs.matriarchUnit, true);
     bindColonyAI(refs.leviathanUnit, false);
+    bindColonyAI(refs.riftSovereignUnit, false);
     bindColonyAI(refs.infectorUnit, true);
     bindColonyAI(refs.ramUnit, false);
     bindColonyAI(refs.waspUnit, true);
     bindColonyAI(refs.colossusUnit, false);
+    bindColonyAI(refs.weaverUnit, false);
+    bindColonyAI(refs.lurkerUnit, false);
     if (refs.scavengerUnit) {
         try {
             refs.scavengerUnit.envEnabled = -1;
@@ -188,7 +193,10 @@ function bindApexContent() {
 
     fixUnitSpawnAbilities(refs.matriarchUnit, refs.miteUnit);
     fixUnitSpawnAbilities(refs.leviathanUnit, refs.miteUnit);
+    fixUnitSpawnAbilities(refs.riftSovereignUnit, refs.larvaUnit);
     fixUnitSpawnAbilities(refs.aegisSovereignUnit, refs.sterilizerDroneUnit);
+    fixUnitSpawnAbilities(refs.bulwarkWardenUnit, refs.cordonDroneUnit);
+    fixUnitSpawnAbilities(refs.naniteSwarmUnit, refs.quarantineNaniteUnit);
 
     // Bind native 60 FPS NeoplasmHugAI / NeoplasmFlyingAI across all 15 Parasitic Infested Erekir units
     // (preserving player RTS CommandAI ownership via shouldUseColonyAI and keeping tank faceTarget: false intact).
@@ -290,7 +298,7 @@ function canApexPodHatch(team, unitType, key, col) {
     var isCamp = campaignMod.isCampaignPacingActive();
 
     // Global army cap applies strictly in Campaign defender sectors!
-    if (isCamp && key !== "leviathan" && !colonyMod.isTeamUnderGlobalBioCap(team, col)) {
+    if (isCamp && key !== "leviathan" && key !== "rift" && !colonyMod.isTeamUnderGlobalBioCap(team, col)) {
         return false;
     }
 
@@ -302,9 +310,9 @@ function canApexPodHatch(team, unitType, key, col) {
         } catch (eB) {}
     }
 
-    if (key === "leviathan") {
-        var maxLev = isCamp ? ((h >= 5) ? 2 : 1) : Math.max(1, Math.min(4, Math.round(((h >= 4) ? 2 : 1) * budScale)));
-        return currentCount < maxLev;
+    if (key === "leviathan" || key === "rift") {
+        var maxApex = isCamp ? ((h >= 5) ? 2 : 1) : Math.max(1, Math.min(3, Math.round(((h >= 4) ? 2 : 1) * budScale)));
+        return currentCount < maxApex;
     }
     var compBias = evoMod.getUnitCompositionBias(team, key);
 
@@ -337,6 +345,14 @@ function canApexPodHatch(team, unitType, key, col) {
     if (key === "colossus") {
         var baseCol = isCamp ? ((h >= 3 || fortT >= 3 || aaT >= 3) ? 2 : 1) : Math.max(1, Math.min(4, Math.ceil(h * 0.5)));
         return currentCount < Math.max(1, Math.min(5, Math.round(baseCol * budScale * compBias)));
+    }
+    if (key === "weaver") {
+        var baseWeav = isCamp ? Math.max(1, Math.min(3, Math.ceil(h * 0.45))) : Math.max(2, Math.min(6, Math.ceil(h * 0.7)));
+        return currentCount < Math.max(1, Math.min(6, Math.round(baseWeav * budScale * compBias)));
+    }
+    if (key === "lurker") {
+        var baseLurk = isCamp ? Math.max(1, Math.min(4, Math.ceil(h * 0.55) + (contT >= 2 ? 1 : 0))) : Math.max(2, Math.min(8, Math.ceil(h * 0.85)));
+        return currentCount < Math.max(1, Math.min(8, Math.round(baseLurk * budScale * compBias)));
     }
     return false;
 }
@@ -540,7 +556,7 @@ function hatchApexPod(b, spec, col) {
     var by = b.y;
     var selfDestruct = !!(b.block.selfDestruct);
     var spawnCount = Math.max(1, spec.count || b.block.spawnCount || 1);
-    var isBoss = (spec.key === "leviathan");
+    var isBoss = (spec.key === "leviathan" || spec.key === "rift");
 
     // Re-enforce environment compatibility right before hatching
     try {
@@ -702,6 +718,29 @@ function updateApexSpawners() {
             for (var si = 0; si < spList.length; si++) {
                 var b = spList[si].build;
                 if (!b || b.dead || !b.block || (typeof b.isValid === "function" && !b.isValid())) continue;
+
+                // Bio-assimilate extended ores (sand, scrap, silicon, carbide, fissile-matter, etc.)
+                // into canonical tier fuel so both Java & Apex spawners immediately incubate them!
+                if (b.items && b.items.any() && colonyMod.refs.tierItems) {
+                    for (var et = 0; et < 4; et++) {
+                        var tArr = colonyMod.refs.tierItems[et];
+                        var canonIt = colonyMod.getCanonicalTierItem(et);
+                        if (!tArr || !canonIt) continue;
+                        for (var ei = 0; ei < tArr.length; ei++) {
+                            var extIt = tArr[ei];
+                            if (extIt === canonIt || extIt === colonyMod.refs.copperItem || extIt === colonyMod.refs.leadItem ||
+                                extIt === colonyMod.refs.coalItem || extIt === colonyMod.refs.titaniumItem || extIt === colonyMod.refs.thoriumItem) {
+                                continue;
+                            }
+                            var cntExt = b.items.get(extIt);
+                            if (cntExt > 0) {
+                                b.items.remove(extIt, cntExt);
+                                b.items.add(canonIt, cntExt);
+                            }
+                        }
+                    }
+                }
+
                 var spec = podMap[String(b.block.name)];
                 if (!spec) continue;
                 var sTime = b.block.spawnTime || 360;

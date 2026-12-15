@@ -20,6 +20,17 @@ plans: [
       oxide/100
     ]
   }
+  {
+    unit: bulwark-warden
+    time: 4800
+    requirements: [
+      silicon/300
+      tungsten/340
+      carbide/220
+      surge-alloy/110
+      oxide/120
+    ]
+  }
 ]
 requirements: [
   silicon/260
