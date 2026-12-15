@@ -10,7 +10,10 @@ var colonyMod = require("na-colony");
 
 var fermentAccumById = {};
 var calcifyAccumById = {};
+var oreMetabAccumById = {};
+var drillAssistAccumById = {};
 var liquidAccumById = {};
+var spitterSynthAccum = 0;
 var fermentRings = [];
 var tickAccum = 0;
 
@@ -123,23 +126,30 @@ function updateAdrenalFermenters(snap, dtSec) {
                 var fid = String(fb.id);
                 seenIds[fid] = true;
 
-                if (fb.items.get(oxide) <= 0) continue;
+                var fuelItem = null;
+                var isHighEnergy = false;
+                if (refs.blastItem && fb.items.get(refs.blastItem) > 0) { fuelItem = refs.blastItem; isHighEnergy = true; }
+                else if (refs.pyratiteItem && fb.items.get(refs.pyratiteItem) > 0) { fuelItem = refs.pyratiteItem; isHighEnergy = true; }
+                else if (refs.dormantCystItem && fb.items.get(refs.dormantCystItem) > 0) { fuelItem = refs.dormantCystItem; isHighEnergy = true; }
+                else if (oxide && fb.items.get(oxide) > 0) { fuelItem = oxide; }
+                if (!fuelItem) continue;
 
                 var slowMult = isOrganSlowedOrBurned(fb) ? 0.45 : 1.0;
                 fermentAccumById[fid] = (fermentAccumById[fid] || 0) + dtSec * slowMult;
 
                 if (fermentAccumById[fid] >= cycleSec) {
                     fermentAccumById[fid] = 0;
-                    fb.items.remove(oxide, 1);
+                    fb.items.remove(fuelItem, 1);
 
                     // Pulse native CausticCrafter animation
                     try {
                         fb.craftPulse = 1.0;
                     } catch (eP) {}
 
-                    // Charge colony Adrenal Surge meter & boost nearby spawner incubation
-                    chargeTeamAdrenal(col.team, 0.085);
+                    // Charge colony Adrenal Surge meter & boost nearby spawner incubation (1.6x with pyratite/blast/cyst!)
+                    chargeTeamAdrenal(col.team, isHighEnergy ? 0.135 : 0.085);
                     boostNearbySpawners(fb, comp);
+                    if (isHighEnergy) boostNearbySpawners(fb, comp);
 
                     try {
                         var adrEff = colonyMod.getAdrenalEffect();
@@ -218,6 +228,296 @@ function updateCalcifierSerpuloFallback(snap, dtSec) {
     for (var k in calcifyAccumById) {
         if (!Object.prototype.hasOwnProperty.call(calcifyAccumById, k)) continue;
         if (!seenIds[k]) delete calcifyAccumById[k];
+    }
+}
+
+function healNearbyOrgans(originBuild, list, amount, maxCount, rangePx) {
+    if (!originBuild || !list || list.length === 0) return 0;
+    var r2 = rangePx * rangePx;
+    var healed = 0;
+    for (var i = 0; i < list.length && healed < maxCount; i++) {
+        var b = list[i];
+        if (!b || b.dead || b.health >= b.maxHealth) continue;
+        var dx = b.x - originBuild.x;
+        var dy = b.y - originBuild.y;
+        if (dx * dx + dy * dy <= r2) {
+            b.heal(amount);
+            healed++;
+        }
+    }
+    return healed;
+}
+
+function detectDrillTargetItem(drillBuild) {
+    if (!drillBuild || !drillBuild.tile || !Vars.world) return null;
+    var cx = drillBuild.tile.x;
+    var cy = drillBuild.tile.y;
+    var bestItem = null;
+    var bestTier = -1;
+    try {
+        for (var dx = 0; dx <= 1; dx++) {
+            for (var dy = 0; dy <= 1; dy++) {
+                var t = Vars.world.tile(cx + dx, cy + dy);
+                if (!t) continue;
+                var d = t.drop();
+                if (d) {
+                    var dt = colonyMod.getItemTier(d);
+                    if (dt > bestTier) { bestTier = dt; bestItem = d; }
+                }
+            }
+        }
+        if (bestItem) return bestItem;
+        var perim = [
+            [cx, cy - 1], [cx + 1, cy - 1], [cx, cy + 2], [cx + 1, cy + 2],
+            [cx - 1, cy], [cx - 1, cy + 1], [cx + 2, cy], [cx + 2, cy + 1]
+        ];
+        for (var i = 0; i < perim.length; i++) {
+            var wt = Vars.world.tile(perim[i][0], perim[i][1]);
+            if (!wt || !wt.solid()) continue;
+            var wd = wt.wallDrop();
+            if (wd) {
+                var wdt = colonyMod.getItemTier(wd);
+                if (wdt > bestTier) { bestTier = wdt; bestItem = wd; }
+            }
+        }
+    } catch (e) {}
+    return bestItem;
+}
+
+// Ensures CausticDrills sitting on sand, scrap, or wall ores that Java's drill skipped still harvest cleanly!
+function updateUniversalDrillHarvest(snap, dtSec) {
+    var refs = colonyMod.refs;
+    var seenIds = {};
+    for (var ti = 0; ti < snap.teamList.length; ti++) {
+        var col = snap.teamList[ti];
+        var cycleSec = col.adrenal ? 1.6 : 2.2;
+        for (var ci = 0; ci < col.components.length; ci++) {
+            var drills = col.components[ci].drills;
+            if (!drills || drills.length === 0) continue;
+            for (var di = 0; di < drills.length; di++) {
+                var db = drills[di].build;
+                if (!db || db.dead || !db.items) continue;
+                var cap = (db.block && db.block.itemCapacity) ? db.block.itemCapacity : 10;
+                if (db.items.total() >= cap) continue;
+
+                // Only assist drills whose dominantItem is null OR sand/scrap (not handled natively by Java CausticDrill)
+                var dom = null;
+                try { dom = db.dominantItem; } catch (eD) {}
+                var needAssist = (!dom || dom === refs.sandItem || dom === refs.scrapItem);
+                if (!needAssist) continue;
+
+                var targetIt = dom || detectDrillTargetItem(db);
+                if (!targetIt) continue;
+
+                var did = String(db.id);
+                seenIds[did] = true;
+                var slowMult = isOrganSlowedOrBurned(db) ? 0.45 : 1.0;
+                drillAssistAccumById[did] = (drillAssistAccumById[did] || 0) + dtSec * slowMult;
+                if (drillAssistAccumById[did] >= cycleSec) {
+                    drillAssistAccumById[did] = 0;
+                    db.items.add(targetIt, 1);
+                    try {
+                        if (!db.dominantItem) db.dominantItem = targetIt;
+                    } catch (eSetD) {}
+                }
+            }
+        }
+    }
+    for (var k in drillAssistAccumById) {
+        if (!Object.prototype.hasOwnProperty.call(drillAssistAccumById, k)) continue;
+        if (!seenIds[k]) delete drillAssistAccumById[k];
+    }
+}
+
+// Universal Ore & Resource Metabolism: gives EVERY ore/item in Mindustry a real, active biological purpose!
+function updateUniversalOreMetabolism(snap, dtSec) {
+    var refs = colonyMod.refs;
+    var oxide = refs.oxideItem;
+    var graphite = refs.graphiteItem;
+    var tungsten = refs.tungstenItem;
+    var seenIds = {};
+
+    for (var ti = 0; ti < snap.teamList.length; ti++) {
+        var col = snap.teamList[ti];
+        var baseCycle = col.adrenal ? 2.4 : 3.5;
+
+        for (var ci = 0; ci < col.components.length; ci++) {
+            var comp = col.components[ci];
+
+            // 1. Oxide Vats, Hyper-Oxides, Arkyic Digestors: process sand, scrap, metaglass -> oxide;
+            //    and exotic Tier 3 alloys (carbide, surge-alloy, phase-fabric) -> oxide + tungsten!
+            var oxList = (comp.oxideVats || []).concat(comp.arkyicDigestors || []);
+            for (var vi = 0; vi < oxList.length; vi++) {
+                var vb = oxList[vi].build;
+                if (!vb || vb.dead || !vb.items || !oxide) continue;
+                var vid = "ox_" + String(vb.id);
+                seenIds[vid] = true;
+                var vcap = (vb.block && vb.block.itemCapacity) ? vb.block.itemCapacity : 12;
+
+                var extIn = null;
+                var isExotic = false;
+                if (refs.sandItem && vb.items.get(refs.sandItem) > 0) extIn = refs.sandItem;
+                else if (refs.scrapItem && vb.items.get(refs.scrapItem) > 0) extIn = refs.scrapItem;
+                else if (refs.metaglassItem && vb.items.get(refs.metaglassItem) > 0) extIn = refs.metaglassItem;
+                else if (refs.carbideItem && vb.items.get(refs.carbideItem) > 0) { extIn = refs.carbideItem; isExotic = true; }
+                else if (refs.surgeItem && vb.items.get(refs.surgeItem) > 0) { extIn = refs.surgeItem; isExotic = true; }
+                else if (refs.phaseItem && vb.items.get(refs.phaseItem) > 0) { extIn = refs.phaseItem; isExotic = true; }
+                if (!extIn) continue;
+                if (vb.items.get(oxide) >= vcap && (!isExotic || !tungsten || vb.items.get(tungsten) >= vcap)) continue;
+
+                var vSlow = isOrganSlowedOrBurned(vb) ? 0.45 : 1.0;
+                oreMetabAccumById[vid] = (oreMetabAccumById[vid] || 0) + dtSec * vSlow;
+                if (oreMetabAccumById[vid] >= baseCycle) {
+                    oreMetabAccumById[vid] = 0;
+                    vb.items.remove(extIn, 1);
+                    if (vb.items.get(oxide) < vcap) vb.items.add(oxide, 1);
+                    if (isExotic && tungsten && vb.items.get(tungsten) < vcap) {
+                        vb.items.add(tungsten, 1);
+                        chargeTeamAdrenal(col.team, 0.04);
+                    }
+                    try { vb.craftPulse = 1.0; } catch (eP1) {}
+                }
+            }
+
+            // 2. Carbon Digestors: process sand (vitrifies + Silica Carapace Hardening!), scrap, metaglass -> graphite!
+            var cdList = comp.carbonDigestors || [];
+            for (var cdi = 0; cdi < cdList.length; cdi++) {
+                var cdb = cdList[cdi].build;
+                if (!cdb || cdb.dead || !cdb.items || !graphite) continue;
+                var cid = "cd_" + String(cdb.id);
+                seenIds[cid] = true;
+                var ccap = (cdb.block && cdb.block.itemCapacity) ? cdb.block.itemCapacity : 10;
+                if (cdb.items.get(graphite) >= ccap) continue;
+
+                var cIn = null;
+                var isSand = false;
+                if (refs.sandItem && cdb.items.get(refs.sandItem) > 0) { cIn = refs.sandItem; isSand = true; }
+                else if (refs.scrapItem && cdb.items.get(refs.scrapItem) > 0) cIn = refs.scrapItem;
+                else if (refs.metaglassItem && cdb.items.get(refs.metaglassItem) > 0) cIn = refs.metaglassItem;
+                if (!cIn) continue;
+
+                var cSlow = isOrganSlowedOrBurned(cdb) ? 0.45 : 1.0;
+                oreMetabAccumById[cid] = (oreMetabAccumById[cid] || 0) + dtSec * cSlow;
+                if (oreMetabAccumById[cid] >= baseCycle) {
+                    oreMetabAccumById[cid] = 0;
+                    cdb.items.remove(cIn, 1);
+                    cdb.items.add(graphite, 1);
+                    if (isSand) {
+                        // Silica Hardening: heals nearby Carapace walls, Bastions & Gates!
+                        var wallList = (comp.carapaces || []).concat(comp.chitinBastions || []).concat(comp.carapaceGates || []);
+                        healNearbyOrgans(cdb, wallList, 45, 3, 128);
+                    }
+                    try { cdb.craftPulse = 1.0; } catch (eP2) {}
+                }
+            }
+
+            // 3. Tungsten Calcifiers: process scrap, silicon, plastanium, spore-pod -> tungsten (in addition to coal/titanium)!
+            var tcList = comp.tungstenCalcifiers || [];
+            for (var tci = 0; tci < tcList.length; tci++) {
+                var tcb = tcList[tci].build;
+                if (!tcb || tcb.dead || !tcb.items || !tungsten) continue;
+                var tcid = "tc_" + String(tcb.id);
+                seenIds[tcid] = true;
+                var tcap = (tcb.block && tcb.block.itemCapacity) ? tcb.block.itemCapacity : 12;
+                if (tcb.items.get(tungsten) >= tcap) continue;
+
+                var tIn = null;
+                var isSpore = false;
+                var isFastTit = false;
+                if (refs.sporePodItem && tcb.items.get(refs.sporePodItem) > 0) { tIn = refs.sporePodItem; isSpore = true; }
+                else if (refs.siliconItem && tcb.items.get(refs.siliconItem) > 0) tIn = refs.siliconItem;
+                else if (refs.plastaniumItem && tcb.items.get(refs.plastaniumItem) > 0) tIn = refs.plastaniumItem;
+                else if (refs.scrapItem && tcb.items.get(refs.scrapItem) > 0) tIn = refs.scrapItem;
+                else if (refs.titaniumItem && tcb.items.get(refs.titaniumItem) > 0) { tIn = refs.titaniumItem; isFastTit = true; }
+                if (!tIn) continue;
+
+                var tSlow = isOrganSlowedOrBurned(tcb) ? 0.45 : (isFastTit ? 1.5 : 1.0);
+                oreMetabAccumById[tcid] = (oreMetabAccumById[tcid] || 0) + dtSec * tSlow;
+                if (oreMetabAccumById[tcid] >= baseCycle + 0.5) {
+                    oreMetabAccumById[tcid] = 0;
+                    tcb.items.remove(tIn, 1);
+                    tcb.items.add(tungsten, 1);
+                    if (isSpore) {
+                        chargeTeamAdrenal(col.team, 0.055);
+                        boostNearbySpawners(tcb, comp);
+                    } else if (isFastTit) {
+                        healNearbyOrgans(tcb, comp.hearts || [], 55, 2, 140);
+                    }
+                    try { tcb.craftPulse = 1.0; } catch (eP3) {}
+                }
+            }
+
+            // 4. Radioactive Mutagenic Overdrive: surplus thorium / fissile-matter in Storage Sacs, Hyper-Oxides, or Fermenters!
+            var radHolders = (comp.storageSacs || []).concat(comp.hyperOxides || []).concat(comp.adrenalFermenters || []);
+            for (var ri = 0; ri < radHolders.length; ri++) {
+                var rb = radHolders[ri].build;
+                if (!rb || rb.dead || !rb.items) continue;
+                var radItem = null;
+                var minKeep = (rb.block === refs.storageSacBlock) ? 6 : 1;
+                if (refs.fissileItem && rb.items.get(refs.fissileItem) > minKeep) radItem = refs.fissileItem;
+                else if (refs.thoriumItem && rb.items.get(refs.thoriumItem) > minKeep) radItem = refs.thoriumItem;
+                if (!radItem) continue;
+
+                var rid = "rad_" + String(rb.id);
+                seenIds[rid] = true;
+                oreMetabAccumById[rid] = (oreMetabAccumById[rid] || 0) + dtSec;
+                if (oreMetabAccumById[rid] >= 5.0) {
+                    oreMetabAccumById[rid] = 0;
+                    rb.items.remove(radItem, 1);
+                    chargeTeamAdrenal(col.team, 0.14);
+                    boostNearbySpawners(rb, comp);
+                    boostNearbySpawners(rb, comp);
+                    if (oxide && rb.block && rb.items.get(oxide) < (rb.block.itemCapacity || 18)) {
+                        rb.items.add(oxide, 1);
+                    }
+                    if (fermentRings.length < 16) {
+                        fermentRings.push({ x: rb.x, y: rb.y, radius: 10, maxRadius: 118, alpha: 0.88, colorKind: "arky" });
+                    }
+                }
+            }
+        }
+    }
+
+    for (var k in oreMetabAccumById) {
+        if (!Object.prototype.hasOwnProperty.call(oreMetabAccumById, k)) continue;
+        if (!seenIds[k]) delete oreMetabAccumById[k];
+    }
+}
+
+// Vascular Neoplasm Liquid Feed for Magma-Bile Spitters on dry maps (fixes starved liquid turrets!)
+function updateDryMapSpitterFeed(snap, dtSec) {
+    var refs = colonyMod.refs;
+    var neoLiq = refs.neoplasmLiquid;
+    if (!neoLiq) return;
+
+    spitterSynthAccum += dtSec;
+    if (spitterSynthAccum < 2.2) return;
+    spitterSynthAccum = 0;
+
+    for (var ti = 0; ti < snap.teamList.length; ti++) {
+        var col = snap.teamList[ti];
+        if (!col || col.hearts <= 0) continue;
+        for (var ci = 0; ci < col.components.length; ci++) {
+            var comp = col.components[ci];
+            var spitters = comp.magmaSpitters;
+            if (!spitters || spitters.length === 0) continue;
+            var hasOrganPulse = (comp.hearts && comp.hearts.length > 0) ||
+                (comp.oxideVats && comp.oxideVats.length > 0) ||
+                (comp.arkyicDigestors && comp.arkyicDigestors.length > 0);
+            if (!hasOrganPulse) continue;
+
+            for (var si = 0; si < spitters.length; si++) {
+                var sb = spitters[si].build;
+                if (!sb || sb.dead || !sb.liquids) continue;
+                var curAmt = sb.liquids.currentAmount();
+                var curLiq = sb.liquids.current();
+                if (curAmt >= 2.0 && curLiq !== neoLiq) continue;
+                var cap = (sb.block && sb.block.liquidCapacity) ? sb.block.liquidCapacity : 60;
+                if (curAmt < cap * 0.65) {
+                    sb.liquids.add(neoLiq, Math.min(14.0, cap - curAmt));
+                }
+            }
+        }
     }
 }
 
@@ -457,9 +757,12 @@ function updateFactories() {
     var snap = colonyMod.getSnapshot();
     if (!snap || snap.teamList.length === 0) return;
 
+    updateUniversalDrillHarvest(snap, stepDt);
     updateAdrenalFermenters(snap, stepDt);
     updateCalcifierSerpuloFallback(snap, stepDt);
+    updateUniversalOreMetabolism(snap, stepDt);
     updateLiquidSiphonNetwork(snap, stepDt);
+    updateDryMapSpitterFeed(snap, stepDt);
 }
 
 function drawFactoryEffects() {
@@ -493,7 +796,10 @@ function resetWorld() {
     initFactories();
     fermentAccumById = {};
     calcifyAccumById = {};
+    oreMetabAccumById = {};
+    drillAssistAccumById = {};
     liquidAccumById = {};
+    spitterSynthAccum = 0;
     fermentRings = [];
     tickAccum = 0;
 }

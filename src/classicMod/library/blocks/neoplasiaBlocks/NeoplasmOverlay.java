@@ -119,6 +119,17 @@ public class NeoplasmOverlay {
                             status = "[#cd6240]ASSAULT (CMD)[]";
                         } else if (s.waveDirective == 1) {
                             status = "[#8ead44]HOLDING[]";
+                        } else if (s.rallyPhase != null && !s.rallyPhase.isEmpty()) {
+                            if ("DEFEND".equals(s.rallyPhase)) {
+                                status = "[#ff6b6b]DEFEND HEART[]";
+                            } else if ("ASSAULT".equals(s.rallyPhase)) {
+                                status = "[#cd6240]ASSAULT[]";
+                            } else if ("REGROUP".equals(s.rallyPhase)) {
+                                status = "[#8ead44]REGROUP[]";
+                            } else {
+                                int tgt = Math.max(1, s.rallyTargetSize > 0 ? s.rallyTargetSize : s.rallyThreshold());
+                                status = "[#fbc0ff]MUSTER " + s.rallyMustered + "/" + tgt + "[]";
+                            }
                         } else if (s.isAssaultActive() && NeoplasmSettings.coordinatedAssaults) {
                             status = "[#cd6240]ASSAULT " + Math.max(1, Math.round(s.assaultTime / 60f)) + "s[]";
                         } else {
@@ -126,6 +137,17 @@ public class NeoplasmOverlay {
                         }
                         return "Brood: [white]" + s.team.data().unitCount + "/" + cap + "[]  " + status;
                     }).fontScale(0.86f).row();
+
+                    body.collapser(aRow -> {
+                        aRow.left();
+                        aRow.label(() -> {
+                            var s = NeoplasmColonyManager.getPrimaryTrackedColony();
+                            return (s != null && s.intelAlertLine != null) ? s.intelAlertLine : "";
+                        }).fontScale(0.78f).left();
+                    }, () -> {
+                        var s = NeoplasmColonyManager.getPrimaryTrackedColony();
+                        return s != null && s.intelAlertLine != null && !s.intelAlertLine.isEmpty();
+                    }).left().row();
                 }, () -> !hudCollapsed).left();
             }).left();
         });
@@ -135,16 +157,18 @@ public class NeoplasmOverlay {
     public static String formatIntelSummary(Team team) {
         var s = NeoplasmColonyManager.get(team);
         if (s == null) return "";
+        String alertPart = (s.intelAlertLine != null && !s.intelAlertLine.isEmpty()) ? (" | " + s.intelAlertLine) : "";
+        String rallyPart = (s.rallyPhase != null && !s.rallyPhase.isEmpty()) ? (" | Rally=" + s.rallyPhase) : "";
         if (s.evoSummaryLine != null && !s.evoSummaryLine.isEmpty()) {
             String tiers = (s.evoTiersLine != null && !s.evoTiersLine.isEmpty()) ? (" | " + s.evoTiersLine) : "";
-            return "S" + s.stage + " | " + s.evoSummaryLine + tiers
+            return "S" + s.stage + " | " + s.evoSummaryLine + tiers + rallyPart + alertPart
                     + " | Hearts=" + s.hearts + " Organs=" + s.totalOrgans
                     + " Brood=" + s.team.data().unitCount + "/" + s.unitBudget();
         }
         int strain = NeoplasmColonyManager.getEffectiveStrain(team);
         int adapt = NeoplasmColonyManager.getAdaptationMode(team);
         return "S" + s.stage + " | " + NeoplasmColonyManager.getStrainLabel(strain)
-                + " | " + NeoplasmColonyManager.getAdaptationLabel(adapt)
+                + " | " + NeoplasmColonyManager.getAdaptationLabel(adapt) + rallyPart + alertPart
                 + " | Hearts=" + s.hearts + " Organs=" + s.totalOrgans
                 + " Brood=" + s.team.data().unitCount + "/" + s.unitBudget();
     }

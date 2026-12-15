@@ -89,6 +89,11 @@ var HIGH_VALUE_ORGAN_DEATH_WEIGHTS = {
     "restored-mind-neoplasm-ram-pod":          3.6,
     "restored-mind-neoplasm-wasp-pod":         3.4,
     "restored-mind-neoplasm-colossus-pod":     4.4,
+    "restored-mind-neoplasm-rift-pod":         5.0,
+    "restored-mind-neoplasm-burrow-maw":       4.4,
+    "restored-mind-neoplasm-siphon-maw":       3.8,
+    "restored-mind-neoplasm-weaver-pod":       3.6,
+    "restored-mind-neoplasm-lurker-pod":       3.8,
     "restored-mind-neoplasm-acid-sprayer":     3.0,
     "restored-mind-neoplasm-carapace-gate":    3.4,
     "restored-mind-neoplasm-spore-beacon":     3.2
@@ -97,7 +102,8 @@ var HIGH_VALUE_ORGAN_DEATH_WEIGHTS = {
 var ROLE_T5_SPEARHEAD = {
     "restored-mind-pallium": true,
     "restored-mind-neoplasm-behemoth": true,
-    "restored-mind-abyssal-leviathan": true
+    "restored-mind-abyssal-leviathan": true,
+    "restored-mind-rift-sovereign": true
 };
 
 var ROLE_ARTILLERY_KITER = {
@@ -109,7 +115,8 @@ var ROLE_ARTILLERY_KITER = {
 var ROLE_FRAGILE_SUPPORT = {
     "restored-mind-vesicle": true,
     "restored-mind-matte": true,
-    "restored-mind-neoplasm-leech": true
+    "restored-mind-neoplasm-leech": true,
+    "restored-mind-brood-weaver": true
 };
 
 var ROLE_AIR_FLANKER = {
@@ -207,6 +214,7 @@ function hookDeathAndBreachEvents() {
                                     stBr.breachX = wx;
                                     stBr.breachY = wy;
                                     stBr.breachExpire = Time.time + 600;
+                                    colonyMod.setColonyBreach(col.team, wx, wy, Time.time + 600);
                                 }
                             } catch (eBr) {}
                         }
@@ -399,6 +407,7 @@ function syncColonySanctuaryToJava(col, jst) {
         try {
             jst.sanctX = pick.x;
             jst.sanctY = pick.y;
+            colonyMod.setColonySanctuary(col.team, pick.x, pick.y);
         } catch (eS) {}
     }
 }

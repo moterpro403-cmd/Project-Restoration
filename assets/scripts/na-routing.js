@@ -22,16 +22,64 @@ function getDemandMaskSafe(b) {
     return 0;
 }
 
+function isNeoplasmCrafterOrRelay(blk) {
+    var refs = colonyMod.refs;
+    if (!blk) return false;
+    return (blk === refs.oxideBlock || blk === refs.hyperOxideBlock ||
+            blk === refs.carbonDigestorBlock || blk === refs.arkyicDigestorBlock ||
+            blk === refs.tungstenCalcifierBlock || blk === refs.adrenalFermenterBlock ||
+            blk === refs.dropLauncherBlock || blk === refs.storageSacBlock ||
+            blk === refs.payloadDriverBlock || blk === refs.payloadLoaderBlock);
+}
+
 function deliverItemSafe(sourceBuild, destBuild, item) {
     if (!sourceBuild || !destBuild || !item || sourceBuild.dead || destBuild.dead) return false;
     if (!sourceBuild.items || sourceBuild.items.get(item) <= 0) return false;
 
+    var deliveryItem = item;
     var accepted = false;
+    var bypassDirect = false;
+
     try {
         accepted = !!destBuild.acceptItem(sourceBuild, item);
     } catch (eAcc) {
         accepted = false;
     }
+
+    // Extended ore/resource support: if Java CausticSpawner/CausticCrafter only rejected because item
+    // is a newly supported ore (sand, scrap, silicon, carbide, thorium, fissile-matter, etc.),
+    // verify real itemCapacity & bio-assimilate cleanly!
+    if (!accepted && destBuild.items && destBuild.block && destBuild.block.hasItems) {
+        var cap = destBuild.block.itemCapacity || 10;
+        var tier = colonyMod.getItemTier(item);
+        if (tier >= 0 && tier < 4 && destBuild.items.total() < cap) {
+            if (colonyMod.isSpawnerBuild(destBuild)) {
+                var req = colonyMod.getSpawnerReq(destBuild.block);
+                var wantAmt = req[tier] > 0 ? Math.max(req[tier] * 2, req[tier] + 2) : 0;
+                if (wantAmt > 0 && colonyMod.countBuildingTier(destBuild, tier) < wantAmt) {
+                    var canon = colonyMod.getCanonicalTierItem(tier);
+                    if (canon) {
+                        deliveryItem = canon;
+                        try {
+                            accepted = !!destBuild.acceptItem(sourceBuild, deliveryItem);
+                        } catch (eC2) {
+                            accepted = false;
+                        }
+                        if (!accepted && destBuild.items.get(deliveryItem) < cap) {
+                            accepted = true;
+                            bypassDirect = true;
+                        }
+                    }
+                }
+            } else if (isNeoplasmCrafterOrRelay(destBuild.block)) {
+                if (destBuild.items.get(item) < cap) {
+                    accepted = true;
+                    bypassDirect = true;
+                }
+            }
+        }
+    }
+
     if (!accepted) return false;
 
     sourceBuild.items.remove(item, 1);
@@ -46,11 +94,17 @@ function deliverItemSafe(sourceBuild, destBuild, item) {
         }
     }
 
-    try {
-        destBuild.handleItem(sourceBuild, item);
-    } catch (eHdl) {
-        if (destBuild.items) {
-            destBuild.items.add(item, 1);
+    if (bypassDirect) {
+        try {
+            destBuild.items.add(deliveryItem, 1);
+        } catch (eAdd) {}
+    } else {
+        try {
+            destBuild.handleItem(sourceBuild, deliveryItem);
+        } catch (eHdl) {
+            if (destBuild.items) {
+                destBuild.items.add(deliveryItem, 1);
+            }
         }
     }
     return true;
@@ -315,7 +369,7 @@ function routeComponent(col, comp) {
                     seeds.push(hungryCalcifiers[hc].idx);
                 }
             }
-        } else if (tier === 2 && !anyOxideStarving && hungryFermenters.length > 0) {
+        } else if (tier === 2 && hungryFermenters.length > 0) {
             for (var hf = 0; hf < hungryFermenters.length; hf++) {
                 seeds.push(hungryFermenters[hf].idx);
             }
@@ -424,8 +478,8 @@ function routeComponent(col, comp) {
             }
         }
 
-        // 3. Pull raw ore from Caustic Drills (Tiers 0, 1, 3)
-        if (targetTier !== 2) {
+        // 3. Pull raw ore from Caustic Drills (all tiers!)
+        if (drills.length > 0) {
             for (var d = 0; d < drills.length; d++) {
                 var drill = drills[d].build;
                 if (drill.dead || !drill.items) continue;
@@ -539,6 +593,25 @@ function routeComponent(col, comp) {
                     if (pullAndDeliver(ce2.build, 1, anyApexStarving)) {
                         ce2.stored++;
                         delivered++;
+                    } else if (refs.scrapItem) {
+                        // Scrap Calcification fallback: pull scrap from drills or storage sacs into Calcifier!
+                        var gotScrap = false;
+                        for (var ssS = 0; ssS < storageSacs.length && !gotScrap; ssS++) {
+                            var scB = storageSacs[ssS].build;
+                            if (scB && !scB.dead && scB.items && scB.items.get(refs.scrapItem) > 0) {
+                                gotScrap = deliverItemSafe(scB, ce2.build, refs.scrapItem);
+                            }
+                        }
+                        for (var dsS = 0; dsS < drills.length && !gotScrap; dsS++) {
+                            var drB = drills[dsS].build;
+                            if (drB && !drB.dead && drB.items && drB.items.get(refs.scrapItem) > 0) {
+                                gotScrap = deliverItemSafe(drB, ce2.build, refs.scrapItem);
+                            }
+                        }
+                        if (gotScrap) {
+                            ce2.stored++;
+                            delivered++;
+                        }
                     }
                 }
             }
@@ -571,21 +644,19 @@ function routeComponent(col, comp) {
             }
         }
 
-        // Tier 2 Surplus Feed: Adrenal Fermenters receive Oxide AFTER starving Oxide spawners are served!
-        if (t === 2 && hungryFermenters.length > 0 && delivered < budget) {
-            var remainingOxideSpawners = 0;
-            for (var chk = 0; chk < starvingByTier[2].length; chk++) {
-                if (starvingByTier[2][chk].deficit > 0) remainingOxideSpawners++;
-            }
-            if (remainingOxideSpawners === 0) {
-                hungryFermenters.sort(function(a, b) { return a.stored - b.stored; });
-                for (var af2 = 0; af2 < hungryFermenters.length && delivered < budget; af2++) {
-                    var fe2 = hungryFermenters[af2];
-                    if (fe2.stored < 5) {
-                        if (pullAndDeliver(fe2.build, 2, false)) {
-                            fe2.stored++;
-                            delivered++;
-                        }
+        // Tier 2 Dedicated Feed: Spore Drop Sacs & Adrenal Fermenters ALWAYS get a guaranteed share
+        // so they never starve forever while spawners continuously incubate!
+        if (t === 2 && hungryFermenters.length > 0) {
+            var fermQuota = Math.max(2, Math.ceil(budget * 0.28));
+            var fermMoved = 0;
+            hungryFermenters.sort(function(a, b) { return a.stored - b.stored; });
+            for (var af2 = 0; af2 < hungryFermenters.length && fermMoved < fermQuota; af2++) {
+                var fe2 = hungryFermenters[af2];
+                if (fe2.stored < 6) {
+                    if (pullAndDeliver(fe2.build, 2, false)) {
+                        fe2.stored++;
+                        delivered++;
+                        fermMoved++;
                     }
                 }
             }
@@ -655,6 +726,109 @@ function updateRouting() {
         var col = list[i];
         for (var c = 0; c < col.components.length; c++) {
             routeComponent(col, col.components[c]);
+        }
+        if (col.components.length > 1) {
+            routeCrossComponentRelief(col);
+        }
+    }
+}
+
+function routeCrossComponentRelief(col) {
+    var refs = colonyMod.refs;
+    if (!col || !col.components || col.components.length < 2 || !refs.tierItems) return;
+
+    // Collect surplus donor buildings (Storage Sacs, Refineries, Drills) across the team
+    var donorsByTier = [[], [], [], []];
+    for (var ci = 0; ci < col.components.length; ci++) {
+        var cp = col.components[ci];
+        for (var si = 0; si < cp.storageSacs.length; si++) {
+            var sb = cp.storageSacs[si].build;
+            if (!sb || sb.dead || !sb.items || !sb.items.any()) continue;
+            for (var st = 0; st < 4; st++) {
+                if (colonyMod.countBuildingTier(sb, st) > 0) donorsByTier[st].push({ compIdx: ci, build: sb });
+            }
+        }
+        if (refs.oxideItem) {
+            for (var vi = 0; vi < cp.oxideVats.length; vi++) {
+                var vb = cp.oxideVats[vi].build;
+                if (vb && !vb.dead && vb.items && vb.items.get(refs.oxideItem) >= 3) donorsByTier[2].push({ compIdx: ci, build: vb });
+            }
+        }
+        if (refs.graphiteItem) {
+            for (var di = 0; di < cp.carbonDigestors.length; di++) {
+                var db = cp.carbonDigestors[di].build;
+                if (db && !db.dead && db.items && db.items.get(refs.graphiteItem) >= 3) donorsByTier[1].push({ compIdx: ci, build: db });
+            }
+        }
+        if (refs.tungstenItem) {
+            for (var ti = 0; ti < cp.tungstenCalcifiers.length; ti++) {
+                var tb = cp.tungstenCalcifiers[ti].build;
+                if (tb && !tb.dead && tb.items && tb.items.get(refs.tungstenItem) >= 2) donorsByTier[3].push({ compIdx: ci, build: tb });
+            }
+        }
+        for (var dri = 0; dri < cp.drills.length; dri++) {
+            var dr = cp.drills[dri];
+            if (!dr.build || dr.build.dead || !dr.build.items || dr.build.items.total() < 3) continue;
+            if (dr.tier >= 0 && dr.tier < 4) donorsByTier[dr.tier].push({ compIdx: ci, build: dr.build });
+        }
+    }
+
+    function pullDonorForComp(targetCompIdx, dstBuild, tier) {
+        var donors = donorsByTier[tier];
+        var tList = refs.tierItems[tier];
+        if (!donors || donors.length === 0 || !tList) return false;
+        for (var k = 0; k < donors.length; k++) {
+            var dn = donors[(k + rrCursor) % donors.length];
+            if (dn.compIdx === targetCompIdx || !dn.build || dn.build.dead || !dn.build.items) continue;
+            for (var m = 0; m < tList.length; m++) {
+                var it = tList[m];
+                if (dn.build.items.get(it) > 0 && deliverItemSafe(dn.build, dstBuild, it)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Relieve hungry organs in satellite/disconnected components (up to 6 items per pass)
+    var reliefMoved = 0;
+    for (var sc = 0; sc < col.components.length && reliefMoved < 6; sc++) {
+        var sat = col.components[sc];
+        // 1. Starving Spawners in satellite component
+        for (var sp = 0; sp < sat.spawnerBuilds.length && reliefMoved < 6; sp++) {
+            var spb = sat.spawnerBuilds[sp].build;
+            if (!spb || spb.dead) continue;
+            var req = colonyMod.getSpawnerReq(spb.block);
+            for (var t = 3; t >= 0 && reliefMoved < 6; t--) {
+                if (req[t] > 0 && colonyMod.countBuildingTier(spb, t) < req[t]) {
+                    if (pullDonorForComp(sc, spb, t)) reliefMoved++;
+                }
+            }
+        }
+        // 2. Hungry Drop Launchers & Adrenal Fermenters
+        var t2List = (sat.dropLaunchers || []).concat(sat.adrenalFermenters || []);
+        for (var f = 0; f < t2List.length && reliefMoved < 6; f++) {
+            var fb = t2List[f].build;
+            if (!fb || fb.dead) continue;
+            if (colonyMod.countBuildingTier(fb, 2) < 4) {
+                if (pullDonorForComp(sc, fb, 2)) reliefMoved++;
+            }
+        }
+        // 3. Hungry Crafters (Oxide, Carbon, Arkyic, Calcifier)
+        var t0List = (sat.oxideVats || []).concat(sat.carbonDigestors || []).concat(sat.arkyicDigestors || []);
+        for (var c0 = 0; c0 < t0List.length && reliefMoved < 6; c0++) {
+            var c0b = t0List[c0].build;
+            if (!c0b || c0b.dead) continue;
+            if (colonyMod.countBuildingTier(c0b, 0) < 4) {
+                if (pullDonorForComp(sc, c0b, 0)) reliefMoved++;
+            }
+        }
+        for (var c1 = 0; c1 < sat.tungstenCalcifiers.length && reliefMoved < 6; c1++) {
+            var c1b = sat.tungstenCalcifiers[c1].build;
+            if (!c1b || c1b.dead) continue;
+            if (colonyMod.countBuildingTier(c1b, 1) < 4) {
+                if (pullDonorForComp(sc, c1b, 1)) reliefMoved++;
+            }
         }
     }
 }

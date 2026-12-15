@@ -49,12 +49,15 @@ var RETRO_TIER_UNLOCKS = {
         statuses: ["restored-mind-evo-thermo", "restored-mind-evo-predator"]
     },
     rift: {
-        units: ["restored-mind-spore-scavenger", "restored-mind-neoplasm-behemoth", "restored-mind-pallium", "restored-mind-abyssal-leviathan"],
+        units: ["restored-mind-spore-scavenger", "restored-mind-brood-weaver", "restored-mind-spore-lurker", "restored-mind-neoplasm-behemoth", "restored-mind-pallium", "restored-mind-abyssal-leviathan", "restored-mind-rift-sovereign"],
         blocks: [
             "restored-mind-neoplasm-bio-pump", "restored-mind-neoplasm-arkyic-digestor", "restored-mind-neoplasm-magma-spitter",
-            "restored-mind-neoplasm-behemoth-pod", "restored-mind-neoplasm-agrili-pod", "restored-mind-neoplasm-leviathan-pod"
+            "restored-mind-neoplasm-burrow-maw", "restored-mind-neoplasm-siphon-maw",
+            "restored-mind-neoplasm-weaver-pod", "restored-mind-neoplasm-lurker-pod",
+            "restored-mind-neoplasm-behemoth-pod", "restored-mind-neoplasm-agrili-pod",
+            "restored-mind-neoplasm-leviathan-pod", "restored-mind-neoplasm-rift-pod"
         ],
-        statuses: []
+        statuses: ["restored-mind-hemato-drain", "restored-mind-antigen-purged", "restored-mind-nanite-dissolution", "restored-mind-dormant-spores"]
     }
 };
 
@@ -240,7 +243,10 @@ function initBestiary() {
         "restored-mind-infested-precept", "restored-mind-infested-anthicus", "restored-mind-infested-obviate",
         "restored-mind-infested-vanquish", "restored-mind-infested-tecta", "restored-mind-infested-quell",
         "restored-mind-infested-conquer", "restored-mind-infested-collaris", "restored-mind-infested-disrupt",
-        "restored-mind-neoplasm-larva"
+        "restored-mind-neoplasm-larva", "restored-mind-brood-weaver", "restored-mind-spore-lurker",
+        "restored-mind-rift-sovereign",
+        "restored-mind-bulwark-warden", "restored-mind-cordon-drone",
+        "restored-mind-quarantine-nanite", "restored-mind-nanite-swarm"
     ];
     for (var iu = 0; iu < infDbUnits.length; iu++) {
         try {

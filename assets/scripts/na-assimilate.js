@@ -392,6 +392,50 @@ function canPlaceCleanlyAt(cx, cy, size) {
     return true;
 }
 
+function isAssimilableBlockName(name) {
+    return !!(name && origToEntry[String(name)]);
+}
+
+function injectInternalInfestation(b, neoTeam, amount) {
+    if (Vars.net && Vars.net.client()) return false;
+    if (!config.assimilateEnabled() || !b || b.dead || !b.tile || !b.block || !neoTeam) return false;
+    if (b.team === neoTeam) return false;
+    var secProfI = campaignMod.isCampaignPacingActive() ? campaignMod.getSectorProfile() : null;
+    if (secProfI && secProfI.allowAssimilate === false) return false;
+    var entry = origToEntry[String(b.block.name || "")];
+    if (!entry || !entry.infBlock) return false;
+
+    var snap = colonyMod.getSnapshot();
+    if (isProtectedByFriendlyPylon(b.x, b.y, b.team, snap)) return false;
+
+    var bid = String(b.id);
+    if (!infestById[bid]) {
+        infestById[bid] = {
+            prog: 0,
+            team: neoTeam,
+            x: b.x,
+            y: b.y,
+            size: entry.size,
+            origName: entry.orig,
+            build: b,
+            tethers: []
+        };
+    }
+    var st = infestById[bid];
+    st.team = neoTeam;
+    st.build = b;
+    var gain = (typeof amount === "number" ? amount : 0.45) * Math.max(0.65, entry.resist);
+    st.prog = Math.min(1.0, st.prog + gain);
+    if (st.prog >= 1.0) {
+        var tTile = b.tile;
+        var tRot = (typeof b.rotation === "number") ? b.rotation : 90;
+        delete infestById[bid];
+        executeTakeoverNow(tTile, entry, neoTeam, 0.72, tRot);
+        return true;
+    }
+    return true;
+}
+
 function applyDropInfestationShock(wx, wy, neoTeam, amount) {
     if (!config.assimilateEnabled() || !neoTeam) return;
     var secProfD = campaignMod.isCampaignPacingActive() ? campaignMod.getSectorProfile() : null;
@@ -1106,5 +1150,7 @@ module.exports = {
     updateAssimilate: updateAssimilate,
     drawAssimilateEffects: drawAssimilateEffects,
     applyDropInfestationShock: applyDropInfestationShock,
+    injectInternalInfestation: injectInternalInfestation,
+    isAssimilableBlockName: isAssimilableBlockName,
     resetWorld: resetWorld
 };

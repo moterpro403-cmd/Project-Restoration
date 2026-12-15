@@ -4,10 +4,10 @@ size: 3
 health: 920
 armor: 4
 itemCapacity: 100
-minDistribute: 8
+minDistribute: 4
 range: 540
-reload: 115
-rotateSpeed: 4.5
+reload: 70
+rotateSpeed: 6.5
 knockback: 4
 translation: 7
 shake: 2.5

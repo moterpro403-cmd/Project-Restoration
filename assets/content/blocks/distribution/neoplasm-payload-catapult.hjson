@@ -6,10 +6,10 @@ armor: 5
 hasPower: false
 consumesPower: false
 range: 560
-reload: 110
-chargeTime: 55
+reload: 75
+chargeTime: 32
 maxPayloadSize: 3
-rotateSpeed: 4.5
+rotateSpeed: 6.5
 knockback: 4
 grabWidth: 8
 grabHeight: 16

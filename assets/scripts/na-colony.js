@@ -41,14 +41,21 @@ var PLAYER_CONTAINMENT_BLOCKS = {
     "restored-mind-plasma-incinerator": true,
     "restored-mind-quarantine-fabricator": true,
     "restored-mind-quarantine-drydock": true,
-    "restored-mind-orbital-sterilizer": true
+    "restored-mind-orbital-sterilizer": true,
+    "restored-mind-antigen-synthesizer": true,
+    "restored-mind-skyguard-flak": true,
+    "restored-mind-nanite-dispenser": true
 };
 
 var PLAYER_CONTAINMENT_UNITS = {
     "restored-mind-sterilizer-drone": true,
     "restored-mind-cleanser-tank": true,
     "restored-mind-ashgate-purifier": true,
-    "restored-mind-aegis-sovereign": true
+    "restored-mind-aegis-sovereign": true,
+    "restored-mind-bulwark-warden": true,
+    "restored-mind-cordon-drone": true,
+    "restored-mind-quarantine-nanite": true,
+    "restored-mind-nanite-swarm": true
 };
 
 var refs = {
@@ -78,6 +85,8 @@ var refs = {
     tendrilSnareBlock: null,
     spineLanceBlock: null,
     aegisGlandBlock: null,
+    burrowMawBlock: null,
+    siphonMawBlock: null,
     flakPolypBlock: null,
     sporeHowitzerBlock: null,
     acidSprayerBlock: null,
@@ -101,10 +110,13 @@ var refs = {
     viperPod: null,
     matriarchPod: null,
     leviathanPod: null,
+    riftPod: null,
     infectorPod: null,
     ramPod: null,
     waspPod: null,
     colossusPod: null,
+    weaverPod: null,
+    lurkerPod: null,
     dropLauncherBlock: null,
     dropHuskBlock: null,
     pylonBlock: null,
@@ -113,14 +125,20 @@ var refs = {
     cryoDomeBlock: null,
     scannerBlock: null,
     orbitalBeaconBlock: null,
+    antigenLabBlock: null,
+    skyguardBlock: null,
+    naniteDispenserBlock: null,
     miteUnit: null,
     viperUnit: null,
     matriarchUnit: null,
     leviathanUnit: null,
+    riftSovereignUnit: null,
     infectorUnit: null,
     ramUnit: null,
     waspUnit: null,
     colossusUnit: null,
+    weaverUnit: null,
+    lurkerUnit: null,
     scavengerUnit: null,
     vesicleUnit: null,
     larvaUnit: null,
@@ -128,18 +146,45 @@ var refs = {
     cleanserTankUnit: null,
     ashgatePurifierUnit: null,
     aegisSovereignUnit: null,
+    bulwarkWardenUnit: null,
+    cordonDroneUnit: null,
+    naniteUnit: null,
+    naniteSwarmUnit: null,
     rotStatus: null,
     sterileStatus: null,
     frenzyStatus: null,
     shockedStatus: null,
+    hematoDrainStatus: null,
+    antigenPurgedStatus: null,
+    naniteDissolutionStatus: null,
+    dormantSporesStatus: null,
     creepSurgeStatus: null,
     creepMireStatus: null,
     tierItems: null,
+    canonicalTierItems: null,
+    berylliumItem: null,
+    copperItem: null,
+    leadItem: null,
+    sandItem: null,
+    scrapItem: null,
+    metaglassItem: null,
     oxideItem: null,
     graphiteItem: null,
     tungstenItem: null,
     coalItem: null,
     titaniumItem: null,
+    siliconItem: null,
+    plastaniumItem: null,
+    sporePodItem: null,
+    pyratiteItem: null,
+    blastItem: null,
+    dormantCystItem: null,
+    thoriumItem: null,
+    carbideItem: null,
+    surgeItem: null,
+    phaseItem: null,
+    fissileItem: null,
+    neoplasmLiquid: null,
     itemTierMap: null,
     spawnerReqCache: {}
 };
@@ -155,6 +200,11 @@ var snap = {
     pylons: [],
     bulkheads: [],
     scanners: [],
+    antigenLabs: [],
+    skyguards: [],
+    naniteDispensers: [],
+    quarantineNanites: [],
+    naniteSwarms: [],
     allNeoplasmBuilds: [],
     allLeviathanPods: [],
     allT5Pods: [],
@@ -232,6 +282,8 @@ function ensureRefs() {
     if (!refs.tendrilSnareBlock) refs.tendrilSnareBlock = safeBlock("restored-mind-neoplasm-tendril-snare");
     if (!refs.spineLanceBlock) refs.spineLanceBlock = safeBlock("restored-mind-neoplasm-spine-lance");
     if (!refs.aegisGlandBlock) refs.aegisGlandBlock = safeBlock("restored-mind-neoplasm-aegis-gland");
+    if (!refs.burrowMawBlock) refs.burrowMawBlock = safeBlock("restored-mind-neoplasm-burrow-maw");
+    if (!refs.siphonMawBlock) refs.siphonMawBlock = safeBlock("restored-mind-neoplasm-siphon-maw");
     if (!refs.flakPolypBlock) refs.flakPolypBlock = safeBlock("restored-mind-neoplasm-flak-polyp");
     if (!refs.sporeHowitzerBlock) refs.sporeHowitzerBlock = safeBlock("restored-mind-neoplasm-spore-howitzer");
     if (!refs.acidSprayerBlock) refs.acidSprayerBlock = safeBlock("restored-mind-neoplasm-acid-sprayer");
@@ -249,16 +301,20 @@ function ensureRefs() {
         if (!refs.slagLiquid) refs.slagLiquid = Vars.content.liquid("slag");
         if (!refs.waterLiquid) refs.waterLiquid = Vars.content.liquid("water");
         if (!refs.oilLiquid) refs.oilLiquid = Vars.content.liquid("oil");
+        if (!refs.neoplasmLiquid) refs.neoplasmLiquid = Vars.content.liquid("neoplasm");
     } catch (eLiq) {}
 
     if (!refs.mitePod) refs.mitePod = safeBlock("restored-mind-neoplasm-mite-pod");
     if (!refs.viperPod) refs.viperPod = safeBlock("restored-mind-neoplasm-viper-pod");
     if (!refs.matriarchPod) refs.matriarchPod = safeBlock("restored-mind-neoplasm-matriarch-pod");
     if (!refs.leviathanPod) refs.leviathanPod = safeBlock("restored-mind-neoplasm-leviathan-pod");
+    if (!refs.riftPod) refs.riftPod = safeBlock("restored-mind-neoplasm-rift-pod");
     if (!refs.infectorPod) refs.infectorPod = safeBlock("restored-mind-neoplasm-infector-pod");
     if (!refs.ramPod) refs.ramPod = safeBlock("restored-mind-neoplasm-ram-pod");
     if (!refs.waspPod) refs.waspPod = safeBlock("restored-mind-neoplasm-wasp-pod");
     if (!refs.colossusPod) refs.colossusPod = safeBlock("restored-mind-neoplasm-colossus-pod");
+    if (!refs.weaverPod) refs.weaverPod = safeBlock("restored-mind-neoplasm-weaver-pod");
+    if (!refs.lurkerPod) refs.lurkerPod = safeBlock("restored-mind-neoplasm-lurker-pod");
     if (!refs.dropLauncherBlock) refs.dropLauncherBlock = safeBlock("restored-mind-neoplasm-drop-launcher");
     if (!refs.dropHuskBlock) refs.dropHuskBlock = safeBlock("restored-mind-neoplasm-drop-husk");
 
@@ -268,15 +324,21 @@ function ensureRefs() {
     if (!refs.cryoDomeBlock) refs.cryoDomeBlock = safeBlock("restored-mind-cryo-dome");
     if (!refs.scannerBlock) refs.scannerBlock = safeBlock("restored-mind-quarantine-scanner");
     if (!refs.orbitalBeaconBlock) refs.orbitalBeaconBlock = safeBlock("restored-mind-orbital-sterilizer");
+    if (!refs.antigenLabBlock) refs.antigenLabBlock = safeBlock("restored-mind-antigen-synthesizer");
+    if (!refs.skyguardBlock) refs.skyguardBlock = safeBlock("restored-mind-skyguard-flak");
+    if (!refs.naniteDispenserBlock) refs.naniteDispenserBlock = safeBlock("restored-mind-nanite-dispenser");
 
     if (!refs.miteUnit) refs.miteUnit = safeUnit("restored-mind-blight-mite");
     if (!refs.viperUnit) refs.viperUnit = safeUnit("restored-mind-viper-siphon");
     if (!refs.matriarchUnit) refs.matriarchUnit = safeUnit("restored-mind-spore-matriarch");
     if (!refs.leviathanUnit) refs.leviathanUnit = safeUnit("restored-mind-abyssal-leviathan");
+    if (!refs.riftSovereignUnit) refs.riftSovereignUnit = safeUnit("restored-mind-rift-sovereign");
     if (!refs.infectorUnit) refs.infectorUnit = safeUnit("restored-mind-spore-infector");
     if (!refs.ramUnit) refs.ramUnit = safeUnit("restored-mind-carrion-ram");
     if (!refs.waspUnit) refs.waspUnit = safeUnit("restored-mind-blight-wasp");
     if (!refs.colossusUnit) refs.colossusUnit = safeUnit("restored-mind-plague-colossus");
+    if (!refs.weaverUnit) refs.weaverUnit = safeUnit("restored-mind-brood-weaver");
+    if (!refs.lurkerUnit) refs.lurkerUnit = safeUnit("restored-mind-spore-lurker");
     if (!refs.scavengerUnit) refs.scavengerUnit = safeUnit("restored-mind-spore-scavenger");
     if (!refs.vesicleUnit) refs.vesicleUnit = safeUnit("restored-mind-vesicle");
     if (!refs.larvaUnit) refs.larvaUnit = safeUnit("restored-mind-neoplasm-larva");
@@ -284,11 +346,19 @@ function ensureRefs() {
     if (!refs.cleanserTankUnit) refs.cleanserTankUnit = safeUnit("restored-mind-cleanser-tank");
     if (!refs.ashgatePurifierUnit) refs.ashgatePurifierUnit = safeUnit("restored-mind-ashgate-purifier");
     if (!refs.aegisSovereignUnit) refs.aegisSovereignUnit = safeUnit("restored-mind-aegis-sovereign");
+    if (!refs.bulwarkWardenUnit) refs.bulwarkWardenUnit = safeUnit("restored-mind-bulwark-warden");
+    if (!refs.cordonDroneUnit) refs.cordonDroneUnit = safeUnit("restored-mind-cordon-drone");
+    if (!refs.naniteUnit) refs.naniteUnit = safeUnit("restored-mind-quarantine-nanite");
+    if (!refs.naniteSwarmUnit) refs.naniteSwarmUnit = safeUnit("restored-mind-nanite-swarm");
 
     if (!refs.rotStatus) refs.rotStatus = safeStatus("restored-mind-bio-rot");
     if (!refs.sterileStatus) refs.sterileStatus = safeStatus("restored-mind-thermal-sterilized");
     if (!refs.frenzyStatus) refs.frenzyStatus = safeStatus("restored-mind-adrenal-frenzy");
     if (!refs.shockedStatus) refs.shockedStatus = safeStatus("restored-mind-bio-shocked");
+    if (!refs.hematoDrainStatus) refs.hematoDrainStatus = safeStatus("restored-mind-hemato-drain");
+    if (!refs.antigenPurgedStatus) refs.antigenPurgedStatus = safeStatus("restored-mind-antigen-purged");
+    if (!refs.naniteDissolutionStatus) refs.naniteDissolutionStatus = safeStatus("restored-mind-nanite-dissolution");
+    if (!refs.dormantSporesStatus) refs.dormantSporesStatus = safeStatus("restored-mind-dormant-spores");
     if (!refs.creepSurgeStatus) refs.creepSurgeStatus = safeStatus("restored-mind-creep-surge");
     if (!refs.creepMireStatus) refs.creepMireStatus = safeStatus("restored-mind-creep-mire");
 
@@ -307,22 +377,65 @@ function ensureRefs() {
             }
         }
 
+        // Tier 0: Base Biomass & Raw Minerals (all Erekir + Serpulo base ores including sand & scrap!)
         reg(t0, 0, "beryllium");
         reg(t0, 0, "copper");
         reg(t0, 0, "lead");
+        reg(t0, 0, "sand");
+        reg(t0, 0, "scrap");
+        reg(t0, 0, "metaglass");
+
+        // Tier 1: Carbon, Structural & Heavy Ores
         reg(t1, 1, "graphite");
         reg(t1, 1, "coal");
         reg(t1, 1, "titanium");
+        reg(t1, 1, "silicon");
+        reg(t1, 1, "plastanium");
+        reg(t1, 1, "spore-pod");
+
+        // Tier 2: Energetic Bio-Catalysts
         reg(t2, 2, "oxide");
+        reg(t2, 2, "pyratite");
+        reg(t2, 2, "blast-compound");
+        reg(t2, 2, "dormant-cyst");
+
+        // Tier 3: Apex Metals, Radioactive Ores & Exotic Alloys
         reg(t3, 3, "tungsten");
         reg(t3, 3, "thorium");
+        reg(t3, 3, "carbide");
+        reg(t3, 3, "surge-alloy");
+        reg(t3, 3, "phase-fabric");
+        reg(t3, 3, "fissile-matter");
 
         refs.tierItems = [t0, t1, t2, t3];
+        refs.berylliumItem = safeItem("beryllium");
+        refs.copperItem = safeItem("copper");
+        refs.leadItem = safeItem("lead");
+        refs.sandItem = safeItem("sand");
+        refs.scrapItem = safeItem("scrap");
+        refs.metaglassItem = safeItem("metaglass");
         refs.oxideItem = t2.length > 0 ? t2[0] : null;
         refs.graphiteItem = safeItem("graphite");
         refs.tungstenItem = safeItem("tungsten");
         refs.coalItem = safeItem("coal");
         refs.titaniumItem = safeItem("titanium");
+        refs.siliconItem = safeItem("silicon");
+        refs.plastaniumItem = safeItem("plastanium");
+        refs.sporePodItem = safeItem("spore-pod");
+        refs.pyratiteItem = safeItem("pyratite");
+        refs.blastItem = safeItem("blast-compound");
+        refs.dormantCystItem = safeItem("dormant-cyst");
+        refs.thoriumItem = safeItem("thorium");
+        refs.carbideItem = safeItem("carbide");
+        refs.surgeItem = safeItem("surge-alloy");
+        refs.phaseItem = safeItem("phase-fabric");
+        refs.fissileItem = safeItem("fissile-matter");
+        refs.canonicalTierItems = [
+            refs.berylliumItem || (t0.length > 0 ? t0[0] : null),
+            refs.graphiteItem || (t1.length > 0 ? t1[0] : null),
+            refs.oxideItem || (t2.length > 0 ? t2[0] : null),
+            refs.tungstenItem || (t3.length > 0 ? t3[0] : null)
+        ];
         refs.itemTierMap = map;
     }
 
@@ -363,7 +476,7 @@ function isSpawnerBuild(b) {
         b.block === refs.bioPumpBlock || b.block === refs.arkyicDigestorBlock ||
         b.block === refs.magmaSpitterBlock || b.block === refs.chitinBastionBlock ||
         b.block === refs.tendrilSnareBlock || b.block === refs.spineLanceBlock ||
-        b.block === refs.aegisGlandBlock || b.block === refs.mineBlock ||
+        b.block === refs.aegisGlandBlock || b.block === refs.burrowMawBlock || b.block === refs.siphonMawBlock || b.block === refs.mineBlock ||
         b.block === refs.mortarBlock || b.block === refs.bloomBlock ||
         b.block === refs.flakPolypBlock || b.block === refs.sporeHowitzerBlock ||
         b.block === refs.acidSprayerBlock || b.block === refs.carapaceGateBlock || b.block === refs.sporeBeaconBlock ||
@@ -402,21 +515,59 @@ function getSpawnerReq(block) {
                 }
             }
         }
+        // Fallback: inspect consumeBuilder Seq if consumers array wasn't populated yet
+        if (req[0] === 0 && req[1] === 0 && req[2] === 0 && req[3] === 0 && block.consumeBuilder && typeof block.consumeBuilder.size === "number") {
+            for (var bi = 0; bi < block.consumeBuilder.size; bi++) {
+                var cb = block.consumeBuilder.get(bi);
+                if (!cb || !cb.items || !cb.items.length) continue;
+                for (var bj = 0; bj < cb.items.length; bj++) {
+                    var bst = cb.items[bj];
+                    if (!bst || !bst.item) continue;
+                    var bt = getItemTier(bst.item);
+                    if (bt >= 0 && bt < 4) req[bt] += (bst.amount || 1);
+                }
+            }
+        }
     } catch (e) {
         // Ignore
     }
-    refs.spawnerReqCache[key] = req;
+    if (req[0] > 0 || req[1] > 0 || req[2] > 0 || req[3] > 0) {
+        refs.spawnerReqCache[key] = req;
+    }
     return req;
 }
 
+function getCanonicalTierItem(tier) {
+    if (!refs.canonicalTierItems || tier < 0 || tier > 3) return null;
+    return refs.canonicalTierItems[tier] || null;
+}
+
 function countBuildingTier(b, tier) {
-    if (!b || !b.items || !refs.tierItems) return 0;
+    if (!b || !b.items || !refs.tierItems || tier < 0 || tier > 3) return 0;
     var list = refs.tierItems[tier];
     var sum = 0;
     for (var i = 0; i < list.length; i++) {
         sum += b.items.get(list[i]);
     }
     return sum;
+}
+
+function consumeBuildingTier(b, tier, amount) {
+    if (!b || !b.items || !refs.tierItems || tier < 0 || tier > 3 || amount <= 0) return 0;
+    var list = refs.tierItems[tier];
+    var rem = amount;
+    var removed = 0;
+    for (var i = 0; i < list.length && rem > 0; i++) {
+        var it = list[i];
+        var avail = b.items.get(it);
+        if (avail > 0) {
+            var take = Math.min(avail, rem);
+            b.items.remove(it, take);
+            rem -= take;
+            removed += take;
+        }
+    }
+    return removed;
 }
 
 function detectPumpLiquidName(pumpBuild) {
@@ -463,6 +614,40 @@ function getDrillOreTier(drillBuild) {
     } catch (e2) {
         // Fallback
     }
+    // Scan 2x2 drill footprint floor drops & adjacent wall drops (catches sand, scrap, and wall ores!)
+    try {
+        if (drillBuild.tile && Vars.world) {
+            var cx = drillBuild.tile.x;
+            var cy = drillBuild.tile.y;
+            var bestT = -1;
+            for (var dx = 0; dx <= 1; dx++) {
+                for (var dy = 0; dy <= 1; dy++) {
+                    var t = Vars.world.tile(cx + dx, cy + dy);
+                    if (!t) continue;
+                    var drp = t.drop();
+                    if (drp) {
+                        var ft = getItemTier(drp);
+                        if (ft > bestT) bestT = ft;
+                    }
+                }
+            }
+            if (bestT >= 0) return bestT;
+            var perim = [
+                [cx, cy - 1], [cx + 1, cy - 1], [cx, cy + 2], [cx + 1, cy + 2],
+                [cx - 1, cy], [cx - 1, cy + 1], [cx + 2, cy], [cx + 2, cy + 1]
+            ];
+            for (var pi = 0; pi < perim.length; pi++) {
+                var wt = Vars.world.tile(perim[pi][0], perim[pi][1]);
+                if (!wt || !wt.solid()) continue;
+                var wd = wt.wallDrop();
+                if (wd) {
+                    var wtt = getItemTier(wd);
+                    if (wtt > bestT) bestT = wtt;
+                }
+            }
+            if (bestT >= 0) return bestT;
+        }
+    } catch (e3) {}
     return -1;
 }
 
@@ -679,6 +864,30 @@ function invokeStatic(method, args) {
 function invokeMgrOp(op, a0, a1, a2, a3, a4) {
     if (!javaBridge.mJsInvoke) return null;
     return invokeStatic(javaBridge.mJsInvoke, [op, a0, a1, a2, a3, a4]);
+}
+
+function setRallyPhase(team, phase, mustered, targetSize) {
+    if (!team) return;
+    ensureJavaBridge();
+    invokeMgrOp("setRallyPhase", team, String(phase || ""), Math.max(0, Math.floor(mustered || 0)), Math.max(0, Math.floor(targetSize || 0)), null);
+}
+
+function setIntelAlert(team, text) {
+    if (!team) return;
+    ensureJavaBridge();
+    invokeMgrOp("setIntelAlert", team, String(text || ""), null, null, null);
+}
+
+function setColonySanctuary(team, sx, sy) {
+    if (!team) return;
+    ensureJavaBridge();
+    invokeMgrOp("setSanctuary", team, Number(sx || -1), Number(sy || -1), null, null);
+}
+
+function setColonyBreach(team, bx, by, expireTick) {
+    if (!team) return;
+    ensureJavaBridge();
+    invokeMgrOp("setBreach", team, Number(bx || -1), Number(by || -1), Number(expireTick || 0), null);
 }
 
 function chargeAdrenal(team, amount) {
@@ -1171,6 +1380,19 @@ function getBuildScanCons() {
             ctx.orbitalBeacons.push(b);
             return;
         }
+        if (blk === refs.antigenLabBlock) {
+            ctx.antigenLabs.push(b);
+            return;
+        }
+        if (blk === refs.naniteDispenserBlock) {
+            ctx.naniteDispensers.push(b);
+            return;
+        }
+        if (blk === refs.skyguardBlock) {
+            ctx.skyguards.push({ x: b.x, y: b.y, team: b.team, build: b });
+            ctx.enemyTurrets.push({ x: b.x, y: b.y, team: b.team, build: b, range: 340, targetAir: true, targetGround: false });
+            return;
+        }
         if (blk === refs.scannerBlock) {
             if (b.efficiency === undefined || b.efficiency > 0.15) {
                 ctx.scanners.push({ x: b.x, y: b.y, team: b.team, build: b });
@@ -1211,7 +1433,7 @@ function getBuildScanCons() {
             }
         }
 
-        if (blk === refs.leviathanPod) {
+        if (blk === refs.leviathanPod || blk === refs.riftPod) {
             ctx.allLevPods.push(b);
             ctx.allT5Pods.push({ build: b, label: "Apex Leviathan Incubator" });
         } else if (blk === refs.palliumPod) {
@@ -1266,6 +1488,22 @@ function getUnitScanCons() {
             ctx.sovereignFlagships.push(u);
             return;
         }
+        if (ut === refs.bulwarkWardenUnit) {
+            ctx.bulwarkWardens.push(u);
+            return;
+        }
+        if (ut === refs.cordonDroneUnit) {
+            ctx.cordonDrones.push(u);
+            return;
+        }
+        if (ut === refs.naniteUnit) {
+            ctx.quarantineNanites.push(u);
+            return;
+        }
+        if (ut === refs.naniteSwarmUnit) {
+            ctx.naniteSwarms.push(u);
+            return;
+        }
         if (ut === refs.cleanserTankUnit || ut === refs.ashgatePurifierUnit) {
             ctx.cleanserTanks.push(u);
             return;
@@ -1287,7 +1525,7 @@ function getUnitScanCons() {
         var tid = String(u.team.id);
         var ac = ctx.apexCountsByTeam[tid];
         if (!ac) {
-            ac = { mite: 0, viper: 0, matriarch: 0, leviathan: 0, infector: 0, ram: 0, wasp: 0, colossus: 0 };
+            ac = { mite: 0, viper: 0, matriarch: 0, leviathan: 0, rift: 0, infector: 0, ram: 0, wasp: 0, colossus: 0, weaver: 0, lurker: 0 };
             ctx.apexCountsByTeam[tid] = ac;
         }
         if (ut === refs.miteUnit) ac.mite++;
@@ -1297,9 +1535,14 @@ function getUnitScanCons() {
         else if (ut === refs.ramUnit) ac.ram++;
         else if (ut === refs.waspUnit) ac.wasp++;
         else if (ut === refs.colossusUnit) ac.colossus++;
+        else if (ut === refs.weaverUnit) ac.weaver++;
+        else if (ut === refs.lurkerUnit) ac.lurker++;
         else if (ut === refs.leviathanUnit) {
             ac.leviathan++;
             ctx.liveLeviathans.push(u);
+            ctx.liveT5Bosses.push(u);
+        } else if (ut === refs.riftSovereignUnit) {
+            ac.rift++;
             ctx.liveT5Bosses.push(u);
         } else if (ut === refs.palliumUnit || ut === refs.behemothUnit) {
             ctx.liveT5Bosses.push(u);
@@ -1319,6 +1562,9 @@ function rebuildSnapshot() {
     var scanners = [];
     var cryoDomes = [];
     var orbitalBeacons = [];
+    var antigenLabs = [];
+    var skyguards = [];
+    var naniteDispensers = [];
     var allNeo = [];
     var allLevPods = [];
     var allT5Pods = [];
@@ -1337,6 +1583,10 @@ function rebuildSnapshot() {
     var sterilizerDrones = [];
     var cleanserTanks = [];
     var sovereignFlagships = [];
+    var bulwarkWardens = [];
+    var cordonDrones = [];
+    var quarantineNanites = [];
+    var naniteSwarms = [];
     var erekirUnits = [];
 
     scanCtx = {
@@ -1346,6 +1596,9 @@ function rebuildSnapshot() {
         scanners: scanners,
         cryoDomes: cryoDomes,
         orbitalBeacons: orbitalBeacons,
+        antigenLabs: antigenLabs,
+        skyguards: skyguards,
+        naniteDispensers: naniteDispensers,
         allNeo: allNeo,
         allLevPods: allLevPods,
         allT5Pods: allT5Pods,
@@ -1364,6 +1617,10 @@ function rebuildSnapshot() {
         sterilizerDrones: sterilizerDrones,
         cleanserTanks: cleanserTanks,
         sovereignFlagships: sovereignFlagships,
+        bulwarkWardens: bulwarkWardens,
+        cordonDrones: cordonDrones,
+        quarantineNanites: quarantineNanites,
+        naniteSwarms: naniteSwarms,
         erekirUnits: erekirUnits,
         totalOrgans: 0,
         hasBaseTurretCls: (typeof BaseTurret !== "undefined"),
@@ -1436,6 +1693,41 @@ function rebuildSnapshot() {
             adj[i] = nbList;
         }
 
+        // Virtual vascular relay bridge: CausticSynapse / Spore Beacon / Aegis Gland / Burrow Maw
+        // connect nearby same-team organs within 10 tiles so satellite drills/factories/spawners stay supplied!
+        var relayIndices = [];
+        for (var ri = 0; ri < n; ri++) {
+            var rb = nodes[ri].block;
+            if (rb === refs.synapseBlock || rb === refs.sporeBeaconBlock ||
+                rb === refs.aegisGlandBlock || rb === refs.burrowMawBlock) {
+                relayIndices.push(ri);
+            }
+        }
+        if (relayIndices.length > 0 && n <= 1600) {
+            var relR2 = (10 * Vars.tilesize) * (10 * Vars.tilesize);
+            for (var r1 = 0; r1 < relayIndices.length; r1++) {
+                var rIdx = relayIndices[r1];
+                var rBuild = nodes[rIdx];
+                for (var oi = 0; oi < n; oi++) {
+                    if (oi === rIdx) continue;
+                    var ob = nodes[oi];
+                    var rdx = ob.x - rBuild.x;
+                    var rdy = ob.y - rBuild.y;
+                    if (rdx * rdx + rdy * rdy <= relR2) {
+                        var foundLink = false;
+                        var rAdj = adj[rIdx];
+                        for (var rk = 0; rk < rAdj.length; rk++) {
+                            if (rAdj[rk] === oi) { foundLink = true; break; }
+                        }
+                        if (!foundLink) {
+                            rAdj.push(oi);
+                            adj[oi].push(rIdx);
+                        }
+                    }
+                }
+            }
+        }
+
         // Partition into connected components
         var visited = new Array(n);
         for (var v = 0; v < n; v++) visited[v] = false;
@@ -1446,10 +1738,13 @@ function rebuildSnapshot() {
         var tViperPods = 0;
         var tMatriarchPods = 0;
         var tLeviathanPods = 0;
+        var tRiftPods = 0;
         var tInfectorPods = 0;
         var tRamPods = 0;
         var tWaspPods = 0;
         var tColossusPods = 0;
+        var tWeaverPods = 0;
+        var tLurkerPods = 0;
         var tBlightVents = 0;
         var tStorageSacs = 0;
 
@@ -1508,6 +1803,8 @@ function rebuildSnapshot() {
                 tendrilSnares: [],
                 spineLances: [],
                 aegisGlands: [],
+                burrowMaws: [],
+                siphonMaws: [],
                 flakPolyps: [],
                 sporeHowitzers: [],
                 acidSprayers: [],
@@ -1517,6 +1814,7 @@ function rebuildSnapshot() {
                 mortars: [],
                 blightVents: [],
                 leviathanPods: [],
+                riftPods: [],
                 spawnerBuilds: [],
                 heavySpawners: 0,
                 oxideSpawners: 0,
@@ -1611,6 +1909,10 @@ function rebuildSnapshot() {
                     comp.spineLances.push(b);
                 } else if (blk === refs.aegisGlandBlock) {
                     comp.aegisGlands.push(b);
+                } else if (blk === refs.burrowMawBlock) {
+                    comp.burrowMaws.push(b);
+                } else if (blk === refs.siphonMawBlock) {
+                    comp.siphonMaws.push(b);
                 } else if (blk === refs.flakPolypBlock) {
                     comp.flakPolyps.push(b);
                 } else if (blk === refs.sporeHowitzerBlock) {
@@ -1639,9 +1941,14 @@ function rebuildSnapshot() {
                     else if (blk === refs.ramPod) tRamPods++;
                     else if (blk === refs.waspPod) tWaspPods++;
                     else if (blk === refs.colossusPod) tColossusPods++;
+                    else if (blk === refs.weaverPod) tWeaverPods++;
+                    else if (blk === refs.lurkerPod) tLurkerPods++;
                     else if (blk === refs.leviathanPod) {
                         tLeviathanPods++;
                         comp.leviathanPods.push(b);
+                    } else if (blk === refs.riftPod) {
+                        tRiftPods++;
+                        comp.riftPods.push(b);
                     }
                 }
             }
@@ -1660,7 +1967,7 @@ function rebuildSnapshot() {
         });
 
         var tele = queryManagerTelemetry(raw.team, tHearts, n);
-        var acTeam = apexCountsByTeam[tid] || { mite: 0, viper: 0, matriarch: 0, leviathan: 0, infector: 0, ram: 0, wasp: 0, colossus: 0 };
+        var acTeam = apexCountsByTeam[tid] || { mite: 0, viper: 0, matriarch: 0, leviathan: 0, rift: 0, infector: 0, ram: 0, wasp: 0, colossus: 0, weaver: 0, lurker: 0 };
 
         var colObj = {
             team: raw.team,
@@ -1677,10 +1984,13 @@ function rebuildSnapshot() {
             viperPods: tViperPods,
             matriarchPods: tMatriarchPods,
             leviathanPods: tLeviathanPods,
+            riftPods: tRiftPods,
             infectorPods: tInfectorPods,
             ramPods: tRamPods,
             waspPods: tWaspPods,
             colossusPods: tColossusPods,
+            weaverPods: tWeaverPods,
+            lurkerPods: tLurkerPods,
             blightVents: tBlightVents,
             storageSacs: tStorageSacs,
             apexUnits: acTeam
@@ -1709,6 +2019,9 @@ function rebuildSnapshot() {
     snap.scanners = scanners;
     snap.cryoDomes = cryoDomes;
     snap.orbitalBeacons = orbitalBeacons;
+    snap.antigenLabs = antigenLabs;
+    snap.skyguards = skyguards;
+    snap.naniteDispensers = naniteDispensers;
     snap.allNeoplasmBuilds = allNeo;
     snap.allLeviathanPods = allLevPods;
     snap.allT5Pods = allT5Pods;
@@ -1726,6 +2039,10 @@ function rebuildSnapshot() {
     snap.sterilizerDrones = sterilizerDrones;
     snap.cleanserTanks = cleanserTanks;
     snap.sovereignFlagships = sovereignFlagships;
+    snap.bulwarkWardens = bulwarkWardens;
+    snap.cordonDrones = cordonDrones;
+    snap.quarantineNanites = quarantineNanites;
+    snap.naniteSwarms = naniteSwarms;
     snap.erekirUnits = erekirUnits;
 }
 
@@ -1777,6 +2094,9 @@ function resetWorld() {
     snap.scanners = [];
     snap.cryoDomes = [];
     snap.orbitalBeacons = [];
+    snap.antigenLabs = [];
+    snap.skyguards = [];
+    snap.naniteDispensers = [];
     snap.allNeoplasmBuilds = [];
     snap.allLeviathanPods = [];
     snap.allT5Pods = [];
@@ -1794,6 +2114,10 @@ function resetWorld() {
     snap.sterilizerDrones = [];
     snap.cleanserTanks = [];
     snap.sovereignFlagships = [];
+    snap.bulwarkWardens = [];
+    snap.cordonDrones = [];
+    snap.quarantineNanites = [];
+    snap.naniteSwarms = [];
     snap.erekirUnits = [];
     threatInfoCache = {};
     lastRebuildTime = -9999;
@@ -1928,13 +2252,17 @@ module.exports = {
     setJsPreSaveHook: setJsPreSaveHook,
     setJsSaveBlob: setJsSaveBlob,
     consumePendingJsLoadBlob: consumePendingJsLoadBlob,
-    markPathfinderThreatDirty: markPathfinderThreatDirty,
-    markPathfinderThreatDirtyNow: markPathfinderThreatDirtyNow,
     getGroundThreat: getGroundThreat,
     getAirThreat: getAirThreat,
     addGroundThreat: addGroundThreat,
     addAirThreat: addAirThreat,
     carveThreatRadius: carveThreatRadius,
+    markPathfinderThreatDirty: markPathfinderThreatDirty,
+    markPathfinderThreatDirtyNow: markPathfinderThreatDirtyNow,
+    setRallyPhase: setRallyPhase,
+    setIntelAlert: setIntelAlert,
+    setColonySanctuary: setColonySanctuary,
+    setColonyBreach: setColonyBreach,
     useColonyAI: useColonyAI,
     getHatchEffect: getHatchEffect,
     getAdrenalEffect: getAdrenalEffect,
@@ -1947,7 +2275,9 @@ module.exports = {
     isNeoplasmBioUnitName: isNeoplasmBioUnitName,
     isSpawnerBuild: isSpawnerBuild,
     getSpawnerReq: getSpawnerReq,
+    getCanonicalTierItem: getCanonicalTierItem,
     countBuildingTier: countBuildingTier,
+    consumeBuildingTier: consumeBuildingTier,
     updateSnapshot: updateSnapshot,
     getSnapshot: getSnapshot,
     getTeamBioUnitCount: getTeamBioUnitCount,

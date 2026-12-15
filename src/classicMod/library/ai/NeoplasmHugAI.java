@@ -65,6 +65,12 @@ public class NeoplasmHugAI extends NeoplasmAIController {
             return;
         }
 
+        if (getUnitRole() == ROLE_SUPPORT && unit.type != null && "restored-mind-brood-weaver".equals(unit.type.name)) {
+            if (updateGroundMedicEscort()) {
+                return;
+            }
+        }
+
         Building core = unit.closestEnemyCore();
         if (core != null && unit.within(core, unit.range() / 1.1f + core.block.size * tilesize / 2f)) {
             target = core;
@@ -197,5 +203,63 @@ public class NeoplasmHugAI extends NeoplasmAIController {
         if (isGroundPointPassable(x2, y2, cur)) {
             unit.movePref(vec.trns(a2, unit.speed() * 0.90f));
         }
+    }
+
+    /** Brood Weaver medic escort: shadows wounded frontline combat allies from the safer sanctuary side. */
+    private boolean updateGroundMedicEscort() {
+        Unit bestInjured = null;
+        float bestInjScore = Float.MAX_VALUE;
+        Unit bestFront = null;
+        float bestFrontDist = Float.MAX_VALUE;
+
+        for (Unit a : Groups.unit) {
+            if (a == null || a == unit || !a.isValid() || a.team != unit.team) continue;
+            if (a.type == null || a.type.weapons.size == 0) continue;
+            if ("restored-mind-brood-weaver".equals(a.type.name) || "restored-mind-neoplasm-larva".equals(a.type.name)) continue;
+            float d = unit.dst(a);
+            if (d <= 340f && a.health < a.maxHealth * 0.92f) {
+                float sc = d - a.maxHealth * 0.03f;
+                if (sc < bestInjScore) {
+                    bestInjScore = sc;
+                    bestInjured = a;
+                }
+            }
+            if (bestInjured == null && d <= 420f && a.maxHealth >= 450f && d < bestFrontDist) {
+                bestFrontDist = d;
+                bestFront = a;
+            }
+        }
+
+        Unit anchor = bestInjured != null ? bestInjured : bestFront;
+        if (anchor == null) return false;
+
+        float safeAng;
+        classicMod.library.blocks.neoplasiaBlocks.NeoplasmColonyManager.ColonyState st =
+                classicMod.library.blocks.neoplasiaBlocks.NeoplasmColonyManager.get(unit.team);
+        if (st != null && st.sanctX >= 0f && !anchor.within(st.sanctX, st.sanctY, 24f)) {
+            safeAng = anchor.angleTo(st.sanctX, st.sanctY);
+        } else {
+            safeAng = anchor.rotation + 180f;
+        }
+        float destX = anchor.x + Angles.trnsx(safeAng, 52f);
+        float destY = anchor.y + Angles.trnsy(safeAng, 52f);
+
+        if (!unit.within(destX, destY, 28f)) {
+            if (!moveTowardGroundSafe(destX, destY, 1.0f, true)) {
+                pathfind(PathfinderCustom.fieldCore);
+            }
+        } else if (target != null && unit.within(target, 76f)) {
+            // Backpedal slightly if enemies dive onto the weaver directly
+            float awayX = unit.x + (unit.x - target.getX());
+            float awayY = unit.y + (unit.y - target.getY());
+            moveTowardGroundSafe(awayX, awayY, 0.90f, true);
+        }
+
+        if (target != null && unit.within(target, unit.type.range)) {
+            faceTarget();
+        } else {
+            faceMovement();
+        }
+        return true;
     }
 }

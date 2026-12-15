@@ -26,6 +26,10 @@ var interceptBeams = [];   // { x1, y1, x2, y2, alpha }
 var EARLY_GAME_GRACE_SEC = 480.0; // 8-minute early-game orbital drop grace period
 var worldElapsedSec = 0;
 var globalPodStaggerSec = 0;
+var mapSeedElapsedSec = 0;
+var mapSeedChecked = false;
+var mapSeedInfo = null;
+var mapSeedTriggered = false;
 var launchCooldownByTeam = {};
 var ventCooldownByTeam = {};
 var huskStates = {};       // buildId -> { timer, cycles }
@@ -408,10 +412,11 @@ function pickVentTarget(colony, snap) {
     return null;
 }
 
-function trySeedHeartAtVent(vx, vy, team) {
+function trySeedHeartAtVent(vx, vy, team, fullHp) {
+    colonyMod.ensureRefs();
     var heartBlk = colonyMod.refs.heartBlock;
     if (!heartBlk || !team) return null;
-    if (classifyVentState(vx, vy, team) !== "open") return null;
+    if (!fullHp && classifyVentState(vx, vy, team) !== "open") return null;
 
     var centerTile = Vars.world.tile(vx, vy);
     if (!centerTile) return null;
@@ -421,12 +426,13 @@ function trySeedHeartAtVent(vx, vy, team) {
         var hb = centerTile.build;
         if (hb) {
             var maxHp = heartBlk.health || hb.maxHealth || 1400;
-            // Vulnerable fledgling Heart at 40% HP so defenders have a clear window to snipe it!
-            hb.health = Math.max(200, maxHp * 0.40);
+            // Map-seed invasion Hearts root at 100% HP; Stage 4 raid Hearts root at 40% HP!
+            hb.health = fullHp ? maxHp : Math.max(200, maxHp * 0.40);
             if (typeof hb.onProximityUpdate === "function") hb.onProximityUpdate();
 
-            // Sprout 2 perimeter Caustic Cords around the 3x3 Heart (dx/dy at distance 2)
+            // Sprout perimeter Caustic Cords around the 3x3 Heart (4 for map-seed, 2 for raid)
             var cordBlk = colonyMod.refs.cordBlock;
+            var wantCords = fullHp ? 4 : 2;
             if (cordBlk) {
                 var perim3 = [
                     [2, 0], [-2, 0], [0, 2], [0, -2],
@@ -434,7 +440,7 @@ function trySeedHeartAtVent(vx, vy, team) {
                 ];
                 var start = Math.floor(Math.random() * perim3.length);
                 var placed = 0;
-                for (var p = 0; p < perim3.length && placed < 2; p++) {
+                for (var p = 0; p < perim3.length && placed < wantCords; p++) {
                     var off = perim3[(start + p) % perim3.length];
                     var cx = vx + off[0];
                     var cy = vy + off[1];
@@ -786,7 +792,32 @@ function detonateDropPod(pod, snap) {
     var team = pod.team;
     var refs = colonyMod.refs;
 
-    // Counterplay: Active enemy Quarantine Pylon intercepts incoming pod mid-air!
+    // Counterplay 1: Active enemy Skyguard Interceptor shoots down Drop Pods within 340px (must have ammo)!
+    if (snap && snap.skyguards && snap.skyguards.length > 0) {
+        var sgR2 = 340 * 340;
+        for (var sgi = 0; sgi < snap.skyguards.length; sgi++) {
+            var sg = snap.skyguards[sgi];
+            if (!sg || !sg.build || sg.build.dead || sg.team === team) continue;
+            var hasAmmo = true;
+            try { if (typeof sg.build.hasAmmo === "function") hasAmmo = !!sg.build.hasAmmo(); } catch (eAm) {}
+            if (!hasAmmo) continue;
+            var sdx = wx - sg.x;
+            var sdy = wy - sg.y;
+            if (sdx * sdx + sdy * sdy <= sgR2) {
+                impactRings.push({ x: wx, y: wy, radius: 10, maxRadius: 88, alpha: 1.0, isCyan: true });
+                if (interceptBeams.length < 8) {
+                    interceptBeams.push({ x1: sg.x, y1: sg.y, x2: wx, y2: wy, alpha: 1.0 });
+                }
+                broadcastPodEvent("I|" + Math.round(sg.x) + "|" + Math.round(sg.y) + "|" + Math.round(wx) + "|" + Math.round(wy));
+                evoMod.recordPressure(team, "antiAir", 12);
+                evoMod.recordPressure(team, "containment", 10);
+                showDropAlert("[#7be3ff]Skyguard Interceptor shot down an incoming Spore Drop Pod at (" + Math.round(wx / Vars.tilesize) + ", " + Math.round(wy / Vars.tilesize) + ")![]");
+                return;
+            }
+        }
+    }
+
+    // Counterplay 2: Active enemy Quarantine Pylon intercepts incoming pod mid-air!
     var pylon = findPylonCovering(wx, wy, team, snap);
     if (pylon) {
         impactRings.push({ x: wx, y: wy, radius: 10, maxRadius: 78, alpha: 0.95, isCyan: true });
@@ -831,10 +862,14 @@ function detonateDropPod(pod, snap) {
 
     // MODE A (Stage 4): Direct Heart-Seed Pod -> roots a vulnerable 40% HP Cardius Heart directly on the vent!
     if (pod.mode === "vent_heart") {
-        var seededHeart = trySeedHeartAtVent(pod.vx, pod.vy, team);
+        var seededHeart = trySeedHeartAtVent(pod.vx, pod.vy, team, !!pod.seedFullHeart);
         if (seededHeart) {
             spawnImpactBurstVisuals(seededHeart.x, seededHeart.y, true);
-            showDropAlert("[#92dd7e]Neoplasm Heart-Seed Pod took root at (" + pod.vx + ", " + pod.vy + ")! Destroy the fledgling Cardius Heart![]");
+            if (pod.seedFullHeart) {
+                showDropAlert("[#cd6240]OUTBREAK ROOTED![] A Neoplasm Cardius Heart has established a 3-way Hive at (" + pod.vx + ", " + pod.vy + ")!");
+            } else {
+                showDropAlert("[#92dd7e]Neoplasm Heart-Seed Pod took root at (" + pod.vx + ", " + pod.vy + ")! Destroy the fledgling Cardius Heart![]");
+            }
         } else {
             // If vent became occupied during flight, drop a 2x2 Husk beside it & send Vesicles!
             var fbSpot = findSafeLandingBesideVent(pod.vx, pod.vy);
@@ -949,12 +984,11 @@ function detonateDropPod(pod, snap) {
 
 function findFueledDropLauncher(main, minOxide) {
     if (!main || !main.dropLaunchers || main.dropLaunchers.length === 0) return null;
-    var ox = colonyMod.refs.oxideItem;
     for (var i = 0; i < main.dropLaunchers.length; i++) {
         var lb = main.dropLaunchers[i].build;
         if (!lb || lb.dead) continue;
-        if (!ox || !lb.items) return lb;
-        if (lb.items.get(ox) >= minOxide) return lb;
+        if (!lb.items) return lb;
+        if (colonyMod.countBuildingTier(lb, 2) >= minOxide) return lb;
     }
     return null;
 }
@@ -975,8 +1009,8 @@ function tryLaunchColonyDropPod(colony, snap) {
 
     if (fueledLb) {
         try {
-            if (colonyMod.refs.oxideItem && fueledLb.items && fueledLb.items.get(colonyMod.refs.oxideItem) >= 4) {
-                fueledLb.items.remove(colonyMod.refs.oxideItem, 4);
+            if (fueledLb.items && colonyMod.countBuildingTier(fueledLb, 2) >= 4) {
+                colonyMod.consumeBuildingTier(fueledLb, 2, 4);
             }
             fueledLb.craftPulse = 1.0;
             var aFx = colonyMod.getAdrenalEffect();
@@ -1037,8 +1071,8 @@ function tryLaunchVentColonizerPod(colony, snap) {
 
     if (fueledLb) {
         try {
-            if (colonyMod.refs.oxideItem && fueledLb.items && fueledLb.items.get(colonyMod.refs.oxideItem) >= 6) {
-                fueledLb.items.remove(colonyMod.refs.oxideItem, 6);
+            if (fueledLb.items && colonyMod.countBuildingTier(fueledLb, 2) >= 6) {
+                colonyMod.consumeBuildingTier(fueledLb, 2, 6);
             }
             fueledLb.craftPulse = 1.0;
             var aFx = colonyMod.getAdrenalEffect();
@@ -1088,6 +1122,143 @@ function tryLaunchVentColonizerPod(colony, snap) {
     audioMod.playDropSiren(vTarget.x, vTarget.y);
     showDropAlert(vLabel);
     return true;
+}
+
+
+function parseSeedCoords(str) {
+    if (!str) return null;
+    var clean = String(str).trim();
+    var parts = clean.split(",");
+    if (parts.length < 2) return null;
+    var sx = parseInt(parts[0], 10);
+    var sy = parseInt(parts[1], 10);
+    var tid = (parts.length >= 3) ? parseInt(parts[2], 10) : 6;
+    if (isNaN(sx) || isNaN(sy) || isNaN(tid)) return null;
+    if (!Vars.world || sx < 4 || sy < 4 || sx >= Vars.world.width() - 4 || sy >= Vars.world.height() - 4) return null;
+    return { x: sx, y: sy, teamId: tid };
+}
+
+function extractSeedFromText(txt) {
+    if (!txt) return null;
+    var s = String(txt);
+    var m1 = "NEOPLASM_SEED=";
+    var i1 = s.indexOf(m1);
+    if (i1 >= 0) {
+        var sub1 = s.substring(i1 + m1.length);
+        var nl = sub1.indexOf("\n");
+        if (nl >= 0) sub1 = sub1.substring(0, nl);
+        var sp = sub1.indexOf(" ");
+        if (sp >= 0) sub1 = sub1.substring(0, sp);
+        var parsed1 = parseSeedCoords(sub1);
+        if (parsed1) return parsed1;
+    }
+    var m2 = "[NEOPLASM_SEED:";
+    var i2 = s.indexOf(m2);
+    if (i2 >= 0) {
+        var e2 = s.indexOf("]", i2);
+        if (e2 > i2) {
+            var parsed2 = parseSeedCoords(s.substring(i2 + m2.length, e2));
+            if (parsed2) return parsed2;
+        }
+    }
+    return null;
+}
+
+function parseMapSeedTag() {
+    if (mapSeedChecked) return mapSeedInfo;
+    mapSeedChecked = true;
+    mapSeedInfo = null;
+    try {
+        var mapObj = (Vars.state && Vars.state.map) ? Vars.state.map : null;
+
+        // 1. Direct bracket-free map tag: neoplasm_seed = "x,y,teamId"
+        if (mapObj && mapObj.tags && typeof mapObj.tags.get === "function") {
+            var rawTag = mapObj.tags.get("neoplasm_seed");
+            if (rawTag) {
+                var p0 = parseSeedCoords(rawTag);
+                if (p0) { mapSeedInfo = p0; return mapSeedInfo; }
+            }
+            var rawDesc = mapObj.tags.get("description");
+            var p1 = extractSeedFromText(rawDesc);
+            if (p1) { mapSeedInfo = p1; return mapSeedInfo; }
+        }
+
+        // 2. Map description() accessor
+        if (mapObj && typeof mapObj.description === "function") {
+            var p2 = extractSeedFromText(mapObj.description());
+            if (p2) { mapSeedInfo = p2; return mapSeedInfo; }
+        }
+
+        // 3. Fallback: Rampant Field (Neoplasm) map name / filename match (100% immune to stripped tags!)
+        var nm = "";
+        if (mapObj && typeof mapObj.name === "function") nm = String(mapObj.name() || "").toLowerCase();
+        var fnm = (mapObj && mapObj.file && typeof mapObj.file.name === "function") ? String(mapObj.file.name() || "").toLowerCase() : "";
+        if ((nm.indexOf("rampant") >= 0 && nm.indexOf("neoplasm") >= 0) ||
+            (fnm.indexOf("rampant") >= 0 && fnm.indexOf("neoplasm") >= 0)) {
+            if (Vars.world && Vars.world.width() >= 400 && Vars.world.height() >= 400) {
+                mapSeedInfo = { x: 310, y: 580, teamId: 6 };
+                return mapSeedInfo;
+            }
+        }
+    } catch (eMs) {
+        mapSeedInfo = null;
+    }
+    return mapSeedInfo;
+}
+
+function tryTriggerMapSeedHeartPod(snap) {
+    if (mapSeedTriggered) return;
+    if (Vars.net && Vars.net.client()) return;
+    if (mapSeedElapsedSec < 3.0) return;
+
+    var seed = parseMapSeedTag();
+    if (!seed) {
+        mapSeedTriggered = true;
+        return;
+    }
+
+    var targetTeam = null;
+    try {
+        targetTeam = Team.get(seed.teamId);
+    } catch (eTm) {}
+    if (!targetTeam) {
+        mapSeedTriggered = true;
+        return;
+    }
+
+    // Do not drop a duplicate Heart if this team already has a live Heart (e.g. after save/reload)!
+    var existingCol = (snap && snap.teams) ? snap.teams[String(targetTeam.id)] : null;
+    if (existingCol && existingCol.hearts > 0) {
+        mapSeedTriggered = true;
+        return;
+    }
+
+    colonyMod.ensureRefs();
+    mapSeedTriggered = true;
+    var wx = seed.x * Vars.tilesize;
+    var wy = seed.y * Vars.tilesize;
+    var dur = 4.5;
+    activePods.push({
+        mode: "vent_heart",
+        x: wx,
+        y: wy,
+        vx: seed.x,
+        vy: seed.y,
+        ventX: wx,
+        ventY: wy,
+        team: targetTeam,
+        stage: 1,
+        timer: 0,
+        duration: dur,
+        scanned: true,
+        sparkAccum: 0,
+        rotSeed: Math.random() * 10,
+        seedFullHeart: true,
+        label: "Orbital Cardius Heart-Seed"
+    });
+    broadcastPodEvent("P|" + Math.round(wx) + "|" + Math.round(wy) + "|" + Math.round(dur * 100) + "|vent_heart|1");
+    audioMod.playDropSiren(wx, wy);
+    showDropAlert("[#cd6240]ORBITAL BIO-BREACH![] Neoplasm Heart-Seed Spore Drop Pod inbound at (" + seed.x + ", " + seed.y + ") — 3-Way War!");
 }
 
 function updateDropPods() {
@@ -1182,6 +1353,11 @@ function updateDropPods() {
 
     if (Vars.net && Vars.net.client()) return;
     if (!snap) return;
+
+    mapSeedElapsedSec += dtSec;
+    if (!mapSeedTriggered && config.isEnabled()) {
+        tryTriggerMapSeedHeartPod(snap);
+    }
 
     huskTickAccum += dtSec;
     if (huskTickAccum >= 2.0) {
@@ -1396,7 +1572,7 @@ function drawDropPods() {
             var fallFrac = (f2 - 0.25) / 0.75;
             var ease = fallFrac * fallFrac;
             var alt = (1.0 - ease) * 440;
-            var wobble = Math.sin(Time.time * 0.9 + p2.rotSeed) * (3.2 * (1.0 - fallFrac * 0.4));
+            var wobble = Math.sin(Time.time * 0.9 + (p2.rotSeed || 0)) * (3.2 * (1.0 - fallFrac * 0.4));
             var px = p2.x + alt * 0.42;
             var py = p2.y + alt * 0.92;
 
@@ -1473,6 +1649,10 @@ function resetWorld() {
     interceptBeams = [];
     worldElapsedSec = 0;
     globalPodStaggerSec = 0;
+    mapSeedElapsedSec = 0;
+    mapSeedChecked = false;
+    mapSeedInfo = null;
+    mapSeedTriggered = false;
     launchCooldownByTeam = {};
     ventCooldownByTeam = {};
     huskStates = {};

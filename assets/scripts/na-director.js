@@ -114,6 +114,8 @@ function computePodCapsAndChances(colony) {
     var bRam  = evoMod.getUnitCompositionBias(team, "ram");
     var bWasp = evoMod.getUnitCompositionBias(team, "wasp");
     var bCol  = evoMod.getUnitCompositionBias(team, "colossus");
+    var bWeav = evoMod.getUnitCompositionBias(team, "weaver");
+    var bLurk = evoMod.getUnitCompositionBias(team, "lurker");
 
     var miteCap = (swT >= 2 || bMite >= 1.25) ? 2 : 1;
     var viperCap = (fortT >= 2 || contT >= 2 || cryoT >= 2 || aaT >= 2) ? 2 : 1;
@@ -134,7 +136,9 @@ function computePodCapsAndChances(colony) {
         infectorChance:  Math.max(0.25, Math.min(0.85, 0.55 * bInf)),
         ramChance:       Math.max(0.25, Math.min(0.82, 0.50 * bRam)),
         waspChance:      Math.max(0.18, Math.min(0.78, 0.48 * bWasp)),
-        colossusChance:  Math.max(0.22, Math.min(0.78, 0.45 * bCol))
+        colossusChance:  Math.max(0.22, Math.min(0.78, 0.45 * bCol)),
+        weaverChance:    Math.max(0.22, Math.min(0.76, 0.44 * bWeav)),
+        lurkerChance:    Math.max(0.24, Math.min(0.80, 0.48 * bLurk))
     };
 }
 
@@ -148,20 +152,25 @@ function runGrowthForColony(colony) {
     if (!colony.autoExpand) return;
 
     var caps = computePodCapsAndChances(colony);
-    var bossAlive = (colony.apexUnits && colony.apexUnits.leviathan > 0);
+    var bossAlive = (colony.apexUnits && ((colony.apexUnits.leviathan || 0) + (colony.apexUnits.rift || 0) > 0));
     var bossCd = bossCooldownByTeam[tid] || 0;
 
     var secProf = campaignMod.isCampaignPacingActive() ? campaignMod.getSectorProfile() : null;
     var allowBoss = config.bossesEnabled() && (!secProf || secProf.allowBosses !== false);
     var allowInf = (!secProf || secProf.allowAssimilate !== false);
 
-    // 1. Stage 4+: Apex Leviathan Incubator (Backline, Oxide + Tungsten)
-    if (stage >= 4 && allowBoss && refs.leviathanPod &&
-        colony.leviathanPods === 0 && !bossAlive && bossCd <= 0) {
-        var bossSpot = trySmartGrowPod(refs.leviathanPod, colony, "backline", false, false, true, true);
-        if (bossSpot) {
-            showAlert("[#fbc0ff]Neoplasm Colony grew an Apex Leviathan Incubator at (" + bossSpot.x + ", " + bossSpot.y + ")![]");
-            return;
+    // 1. Stage 4+: Apex T5 Incubator (Abyssal Leviathan or Rift Sovereign — Backline, Oxide + Tungsten)
+    var hasBossPod = (colony.leviathanPods > 0) || ((colony.riftPods || 0) > 0);
+    if (stage >= 4 && allowBoss && !hasBossPod && !bossAlive && bossCd <= 0) {
+        var preferRift = !!(refs.riftPod && (evoMod.getTraitTier(team, "fortress") >= 2 || evoMod.getTraitTier(team, "containment") >= 2 || Math.random() < 0.45));
+        var chosenPod = (preferRift && refs.riftPod) ? refs.riftPod : (refs.leviathanPod || refs.riftPod);
+        if (chosenPod) {
+            var bossSpot = trySmartGrowPod(chosenPod, colony, "backline", false, false, true, true);
+            if (bossSpot) {
+                var podLabel = (chosenPod === refs.riftPod) ? "Rift Sovereign Pod" : "Apex Leviathan Incubator";
+                showAlert("[#fbc0ff]Neoplasm Colony grew a " + podLabel + " at (" + bossSpot.x + ", " + bossSpot.y + ")![]");
+                return;
+            }
         }
     }
 
@@ -169,6 +178,18 @@ function runGrowthForColony(colony) {
     if (stage >= 3 && refs.colossusPod && (colony.colossusPods || 0) < 1 && Math.random() < caps.colossusChance) {
         var colSpot = trySmartGrowPod(refs.colossusPod, colony, "backline", false, true, true, true);
         if (colSpot) return;
+    }
+
+    // 1c. Stage 3+: Subterranean Lurker Pod (T3 Burrowing Predator — Frontline, Graphite + Oxide)
+    if (stage >= 3 && refs.lurkerPod && (colony.lurkerPods || 0) < 1 && Math.random() < caps.lurkerChance) {
+        var lurkSpot = trySmartGrowPod(refs.lurkerPod, colony, "frontline", false, true, true, false);
+        if (lurkSpot) return;
+    }
+
+    // 1d. Stage 3+: Brood Weaver Pod (T3 Bio-Medic & Web-Trapper — Backline, Graphite + Oxide)
+    if (stage >= 3 && refs.weaverPod && (colony.weaverPods || 0) < 1 && Math.random() < caps.weaverChance) {
+        var weavSpot = trySmartGrowPod(refs.weaverPod, colony, "backline", false, true, true, false);
+        if (weavSpot) return;
     }
 
     // 2. Stage 3+: Spore Matriarch Pod (Air Pivot / Anti-Fire / Plague boosted!)
@@ -221,13 +242,13 @@ function updateDirector() {
     for (var i = 0; i < snap.teamList.length; i++) {
         var c = snap.teamList[i];
         var tid = String(c.team.id);
-        var aliveNow = (c.apexUnits && c.apexUnits.leviathan > 0);
+        var aliveNow = !!(c.apexUnits && ((c.apexUnits.leviathan || 0) + (c.apexUnits.rift || 0) > 0));
         if (prevBossAliveByTeam[tid] && !aliveNow) {
             bossCooldownByTeam[tid] = 180;
         }
         prevBossAliveByTeam[tid] = aliveNow;
 
-        if (!aliveNow && c.leviathanPods === 0 && bossCooldownByTeam[tid] > 0) {
+        if (!aliveNow && c.leviathanPods === 0 && (c.riftPods || 0) === 0 && bossCooldownByTeam[tid] > 0) {
             bossCooldownByTeam[tid] = Math.max(0, bossCooldownByTeam[tid] - dtSec);
         }
         var sm = evoMod.getGrowthSpeedMult(c.team);

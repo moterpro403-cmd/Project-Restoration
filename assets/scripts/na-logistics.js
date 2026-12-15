@@ -14,20 +14,32 @@ var colonyMod = require("na-colony");
 var campaignMod = require("na-campaign");
 
 var DRIVER_RANGE_PX = 532;
-var MIN_LINK_DIST_PX = 128; // >= 16 tiles apart before firing a mass driver
+var MIN_LINK_DIST_PX = 96; // >= 12 tiles apart before firing a mass driver / catapult
 
 var buildAccum = 0;
 var linkAccum = 0;
 var siphonAccum = 0;
+var payloadServiceAccum = 0;
 var catapultAccum = 0;
 var catBuildAccum = 0;
 var spritesAudited = false;
 
 var autoLinkById = {};
+var driverLinkLockById = {};      // senderId -> Time.time lock so active shots never cancel mid-reload
 var catAutoLinkById = {};
-var catDispatchCdById = {};       // senderId -> receiverPos (lets us respect manual player links!)
-var roleById = {};           // driverId -> "sender" | "receiver" | "relay"
-var reinforceCdById = {};    // receiverId -> next Time.time allowed for bonus escort mite
+var catLinkLockById = {};         // senderCatId -> Time.time lock so active charges never reset
+var catDispatchCdById = {};       // senderCatId -> next Time.time allowed to load a new payload
+var catPayloadSinceById = {};     // catId -> Time.time payload first seen (prevents permanent stall)
+var catShotParityById = {};       // senderCatId -> 0 (prefer unit) | 1 (prefer supply sac)
+var unitScoopCdById = {};         // unitId -> Time.time until unit can be scooped again (anti-ping-pong)
+var scoopTethers = [];            // [{ x1, y1, x2, y2, timer, dur }] visual tendril grab FX
+var cachedUnitPayloadCls = null;
+var cachedBuildPayloadCls = null;
+var payloadClsChecked = false;
+var scoopScanCtx = null;
+var cachedUnitScoopCons = null;
+var roleById = {};                // driverId -> "sender" | "receiver" | "relay"
+var reinforceCdById = {};         // receiverId -> next Time.time allowed for bonus escort mite
 var cachedPodReg = null;
 var rrCursor = 0;
 
@@ -91,11 +103,34 @@ function canAutoControlDriver(drv) {
 function deliverItemSafe(src, dst, item) {
     if (!src || !dst || !item || src.dead || dst.dead || src === dst) return false;
     if (!src.items || src.items.get(item) <= 0) return false;
+    var deliveryItem = item;
     var ok = false;
+    var bypassDirect = false;
     try {
         ok = !!dst.acceptItem(src, item);
     } catch (eA) {
         ok = false;
+    }
+    if (!ok && dst.items && dst.block && dst.block.hasItems) {
+        var cap = dst.block.itemCapacity || 10;
+        var tier = colonyMod.getItemTier(item);
+        if (tier >= 0 && tier < 4 && dst.items.total() < cap) {
+            if (colonyMod.isSpawnerBuild(dst)) {
+                var req = colonyMod.getSpawnerReq(dst.block);
+                var wantAmt = req[tier] > 0 ? Math.max(req[tier] * 2, req[tier] + 2) : 0;
+                if (wantAmt > 0 && colonyMod.countBuildingTier(dst, tier) < wantAmt) {
+                    var canon = colonyMod.getCanonicalTierItem(tier);
+                    if (canon) {
+                        deliveryItem = canon;
+                        try { ok = !!dst.acceptItem(src, deliveryItem); } catch (eA2) { ok = false; }
+                        if (!ok && dst.items.get(deliveryItem) < cap) { ok = true; bypassDirect = true; }
+                    }
+                }
+            } else if (colonyMod.isNeoplasmOrgan(dst.block) && dst.items.get(item) < cap) {
+                ok = true;
+                bypassDirect = true;
+            }
+        }
     }
     if (!ok) return false;
     src.items.remove(item, 1);
@@ -107,10 +142,14 @@ function deliverItemSafe(src, dst, item) {
             }
         } catch (eClr) {}
     }
-    try {
-        dst.handleItem(src, item);
-    } catch (eH) {
-        if (dst.items) dst.items.add(item, 1);
+    if (bypassDirect) {
+        try { dst.items.add(deliveryItem, 1); } catch (eAdd) {}
+    } else {
+        try {
+            dst.handleItem(src, deliveryItem);
+        } catch (eH) {
+            if (dst.items) dst.items.add(deliveryItem, 1);
+        }
     }
     return true;
 }
@@ -137,6 +176,8 @@ function profileComponentLogistics(comp) {
         for (var ai = 0; ai < comp.arkyicDigestors.length; ai++) {
             var ab = comp.arkyicDigestors[ai].build;
             if (ab.dead || !ab.items) continue;
+            var aHave = colonyMod.countBuildingTier(ab, 0);
+            if (aHave < 6) { prodDemand[0] += (6 - aHave); demand[0] += (6 - aHave); }
             if (refs.oxideItem) supply[2] += ab.items.get(refs.oxideItem);
             if (refs.graphiteItem) supply[1] += ab.items.get(refs.graphiteItem);
         }
@@ -267,6 +308,7 @@ function getLocalNeedNearPoint(comp, wx, wy, radiusPx) {
         }
     }
     for (var vi = 0; vi < comp.oxideVats.length; vi++) addIfNear(comp.oxideVats[vi].build, 0, 6);
+    if (comp.arkyicDigestors) { for (var ai2 = 0; ai2 < comp.arkyicDigestors.length; ai2++) addIfNear(comp.arkyicDigestors[ai2].build, 0, 6); }
     for (var ci = 0; ci < comp.carbonDigestors.length; ci++) addIfNear(comp.carbonDigestors[ci].build, 0, 6);
     for (var ti = 0; ti < comp.tungstenCalcifiers.length; ti++) addIfNear(comp.tungstenCalcifiers[ti].build, 1, 6);
     for (var fi = 0; fi < comp.adrenalFermenters.length; fi++) addIfNear(comp.adrenalFermenters[fi].build, 2, 4);
@@ -315,8 +357,8 @@ function pullTierFromCompToDriver(comp, destDriver, tier, maxPull) {
         pullFromList(comp.infestedProducers, 0);
     }
 
-    // 3. Pull raw ores from Drills (tiers 0, 1, 3)
-    if (tier !== 2) {
+    // 3. Pull raw ores from Drills (all tiers)
+    if (comp.drills && comp.drills.length > 0) {
         pullFromList(comp.drills, 1);
     }
 
@@ -394,15 +436,59 @@ function updateTeamDrivers(col) {
     // Pair up Sender Drivers -> Highest-Need Receiver Drivers within DRIVER_RANGE_PX!
     var receiverReserved = {};
     var senderAssigned = {};
+    var drvByPos = {};
+    for (var pi0 = 0; pi0 < allDrivers.length; pi0++) {
+        drvByPos[allDrivers[pi0].pos] = allDrivers[pi0];
+    }
+    var nowD = Time.time;
 
     for (var si = 0; si < allDrivers.length; si++) {
         var s = allDrivers[si];
         if (!canAutoControlDriver(s.build)) continue;
 
+        var sHeld = s.build.items ? s.build.items.total() : 0;
+
+        // LOCK PROTECTION: If this sender already has a valid live receiver with room AND either holds
+        // a firing batch (>= 4 items) or is inside its 5s hysteresis lock, keep its link untouched so
+        // Mindustry's MassDriver finishes rotating & firing without resetting reload!
+        if (s.build.link !== -1) {
+            var curRec = drvByPos[s.build.link];
+            var curRecTotal = (curRec && curRec.build.items) ? curRec.build.items.total() : 999;
+            if (curRec && curRec.build.link !== s.pos && curRecTotal < 92) {
+                var lockActive = (driverLinkLockById[s.id] && driverLinkLockById[s.id] > nowD);
+                if (sHeld >= 4 || lockActive) {
+                    senderAssigned[s.id] = true;
+                    receiverReserved[curRec.id] = true;
+                    roleById[s.id] = receiverReserved[s.id] ? "relay" : "sender";
+                    roleById[curRec.id] = "receiver";
+                    // Top up sender up to firing batch while locked so it fires reliably!
+                    if (sHeld < 16 && s.prof.totalSupply >= 4) {
+                        var topBudget = Math.min(12, 100 - sHeld);
+                        var diffC0 = (curRec.compIdx !== s.compIdx);
+                        var tPrio0 = [3, 2, 1, 0];
+                        for (var tp0 = 0; tp0 < 4 && topBudget > 0; tp0++) {
+                            var tt0 = tPrio0[tp0];
+                            var nd0 = diffC0 ? curRec.prof.demand[tt0] : curRec.localNeed[tt0];
+                            if (nd0 <= 0 && curRec.build.link === -1) continue;
+                            var got0 = pullTierFromCompToDriver(s.comp, s.build, tt0, Math.min(topBudget, Math.max(4, nd0 || 4)));
+                            topBudget -= got0;
+                        }
+                    }
+                    continue;
+                }
+            }
+        }
+
         // A driver can send if its component has surplus supplies OR it is acting as a relay holding items!
-        var hasOwnedItems = (s.build.items && s.build.items.total() >= 6);
-        var canProduceSupply = (s.prof.totalSupply >= 6);
-        if (!hasOwnedItems && !canProduceSupply) continue;
+        var hasOwnedItems = (sHeld >= 4);
+        var canProduceSupply = (s.prof.totalSupply >= 4);
+        if (!hasOwnedItems && !canProduceSupply) {
+            if (s.build.link !== -1) {
+                setDriverLinkSafe(s.build, -1);
+                roleById[s.id] = "receiver";
+            }
+            continue;
+        }
 
         var bestR = null;
         var bestScore = 0;
@@ -428,15 +514,12 @@ function updateTeamDrivers(col) {
             var matchScore = 0;
 
             for (var t = 0; t < 4; t++) {
-                // Target need: full component demand if disconnected satellite, or local hub demand if same component!
                 var targetNeed = differentComp ? r.prof.demand[t] : r.localNeed[t];
                 if (targetNeed <= 0) continue;
 
-                // Can sender supply tier t?
                 var sAvail = s.prof.supply[t] + (s.build.items ? colonyMod.countBuildingTier(s.build, t) : 0);
-                // If sender itself is starving for tier t in its own local hub (and not disconnected), don't starve itself
                 if (!differentComp && s.localNeed[t] > targetNeed + 2) continue;
-                if (sAvail < 3) continue;
+                if (sAvail < 2) continue;
 
                 var tierWeight = (t === 3) ? 18 : ((t === 2) ? 14 : ((t === 1) ? 11 : 8));
                 var sendAmt = Math.min(targetNeed, sAvail);
@@ -444,22 +527,21 @@ function updateTeamDrivers(col) {
                 matchScore += sendAmt * tierWeight;
             }
 
-            // Bonus for supplying disconnected frontline hives, Drop-Brood Husk beachheads, or advancing closer to enemy!
             if (matchScore > 0) {
                 if (differentComp) matchScore += 95;
                 if (r.prof.hasDropHusk) matchScore += 45;
                 if (enemyCore) {
                     var sDistE = Math.sqrt(((s.build.x - enemyCore.x) * (s.build.x - enemyCore.x)) + ((s.build.y - enemyCore.y) * (s.build.y - enemyCore.y)));
                     var rDistE = Math.sqrt(((r.build.x - enemyCore.x) * (r.build.x - enemyCore.x)) + ((r.build.y - enemyCore.y) * (r.build.y - enemyCore.y)));
-                    if (rDistE < sDistE - 40) matchScore += 40; // Rear -> Frontline flow!
+                    if (rDistE < sDistE - 32) matchScore += 42;
                 }
                 matchScore -= rTotal * 0.4;
                 if (receiverReserved[r.id]) matchScore *= 0.65;
-            } else if (differentComp && r.build.link !== -1 && s.prof.totalSupply >= 12) {
-                // Multi-Hop Relay Support: if receiver 'r' is itself linked downstream to another hub, feed 'r' as a relay!
+            } else if (differentComp && r.build.link !== -1 && s.prof.totalSupply >= 8) {
+                // Multi-Hop Relay Support
                 matchScore = 35;
                 for (var rt = 0; rt < 4; rt++) {
-                    if (s.prof.supply[rt] >= 6) want[rt] = 4;
+                    if (s.prof.supply[rt] >= 4) want[rt] = 4;
                 }
             }
 
@@ -470,17 +552,20 @@ function updateTeamDrivers(col) {
             }
         }
 
-        if (bestR && bestScore >= 24) {
-            setDriverLinkSafe(s.build, bestR.pos);
+        if (bestR && bestScore >= 12) {
+            if (s.build.link !== bestR.pos) {
+                setDriverLinkSafe(s.build, bestR.pos);
+                driverLinkLockById[s.id] = nowD + 320; // 5.3s lock to complete aim + shot
+            }
             senderAssigned[s.id] = true;
             receiverReserved[bestR.id] = true;
             roleById[s.id] = (s.build.link !== -1 && receiverReserved[s.id]) ? "relay" : "sender";
             roleById[bestR.id] = "receiver";
 
             // Load whatever exact supplies the receiving Frontline or Production hub needs into Sender Driver!
-            var space = 100 - (s.build.items ? s.build.items.total() : 0);
+            var space = 100 - sHeld;
             if (space >= 4) {
-                var loadBudget = Math.min(14, space);
+                var loadBudget = Math.min(18, space);
                 var tierPriority = [3, 2, 1, 0];
                 for (var p = 0; p < 4 && loadBudget > 0; p++) {
                     var tt = tierPriority[p];
@@ -491,13 +576,12 @@ function updateTeamDrivers(col) {
                 }
             }
 
-            // Bonus Frontline Bio-Reinforcement Payload: when a rear hub supplies a pressured frontline receiver during Adrenal Surge!
-            if (col.adrenal && enemyCore && refs.miteUnit && bestR.build.items && bestR.build.items.total() >= 16) {
+            // Bonus Frontline Bio-Reinforcement Payload during Adrenal Surge
+            if (col.adrenal && enemyCore && refs.miteUnit && bestR.build.items && bestR.build.items.total() >= 14) {
                 var rDist = Math.sqrt(((bestR.build.x - enemyCore.x) * (bestR.build.x - enemyCore.x)) + ((bestR.build.y - enemyCore.y) * (bestR.build.y - enemyCore.y)));
                 var sDist = Math.sqrt(((s.build.x - enemyCore.x) * (s.build.x - enemyCore.x)) + ((s.build.y - enemyCore.y) * (s.build.y - enemyCore.y)));
-                var now = Time.time;
-                if (rDist < sDist - 80 && (!reinforceCdById[bestR.id] || reinforceCdById[bestR.id] <= now)) {
-                    reinforceCdById[bestR.id] = now + 1080; // 18s cooldown
+                if (rDist < sDist - 80 && (!reinforceCdById[bestR.id] || reinforceCdById[bestR.id] <= nowD)) {
+                    reinforceCdById[bestR.id] = nowD + 1080;
                     try {
                         var curM = col.team.data().countType(refs.miteUnit);
                         if (curM < 22) {
@@ -509,13 +593,10 @@ function updateTeamDrivers(col) {
                 }
             }
         } else if (!senderAssigned[s.id] && s.build.link !== -1) {
-            // Unlink idle sender if receiver is destroyed, out of range, or full/satisfied!
             var keep = false;
-            for (var ck = 0; ck < allDrivers.length; ck++) {
-                if (allDrivers[ck].pos === s.build.link && s.build.items && s.build.items.total() >= 8) {
-                    keep = true;
-                    break;
-                }
+            var curR2 = drvByPos[s.build.link];
+            if (curR2 && curR2.build.link !== s.pos && sHeld >= 4) {
+                keep = true;
             }
             if (!keep) {
                 setDriverLinkSafe(s.build, -1);
@@ -551,7 +632,7 @@ function getConsumerWantedTiers(b) {
     var refs = colonyMod.refs;
     if (!b || b.dead || !b.block) return null;
     var blk = b.block;
-    if (blk === refs.oxideBlock || blk === refs.hyperOxideBlock || blk === refs.carbonDigestorBlock) return [0];
+    if (blk === refs.oxideBlock || blk === refs.hyperOxideBlock || blk === refs.carbonDigestorBlock || blk === refs.arkyicDigestorBlock) return [0];
     if (blk === refs.tungstenCalcifierBlock) return [1];
     if (blk === refs.adrenalFermenterBlock || blk === refs.dropLauncherBlock) return [2];
     if (blk === refs.payloadDriverBlock && typeof b.link === "number" && b.link !== -1) return [3, 2, 1, 0];
@@ -838,13 +919,13 @@ function findDriverSpotNear(anchorX, anchorY, team, existingDrivers) {
                 var cy = anchorY + dy;
                 if (!canPlace3x3Driver(cx, cy, team)) continue;
 
-                // Keep Mass Drivers at least 14 tiles apart from each other
+                // Keep Mass Drivers / Catapults at least 12 tiles apart from each other
                 var tooClose = false;
                 for (var i = 0; i < existingDrivers.length; i++) {
                     var ed = existingDrivers[i];
                     var edx = ed.tile.x - cx;
                     var edy = ed.tile.y - cy;
-                    if (edx * edx + edy * edy < 14 * 14) { tooClose = true; break; }
+                    if (edx * edx + edy * edy < 12 * 12) { tooClose = true; break; }
                 }
                 if (tooClose) continue;
 
@@ -1082,8 +1163,8 @@ function tryBuildTeamLogistics(col) {
         }
     }
 
-    // 3. Place Frontline Spawner / Production Hub Driver inside the main mega-colony (when stretched >= 18 tiles!)
-    if (allDrivers.length >= 1 && allDrivers.length < maxDrivers && main.spawnerBuilds.length >= 3) {
+    // 3. Place Frontline Spawner / Production Hub Driver inside the main mega-colony (when stretched >= 13 tiles!)
+    if (allDrivers.length >= 1 && allDrivers.length < maxDrivers && main.spawnerBuilds.length >= 1) {
         var enemyCore = getEnemyCorePos(team);
         var bestFront = null;
         var bestScore = -999999;
@@ -1092,13 +1173,13 @@ function tryBuildTeamLogistics(col) {
             var sb = main.spawnerBuilds[sp].build;
             if (!sb || sb.dead || !sb.tile) continue;
 
-            // Must be >= 18 tiles from ALL existing drivers, and <= 64 tiles from at least one driver!
+            // Must be >= 13 tiles from ALL existing drivers, and <= 64 tiles from at least one driver!
             var minD = 999999;
             for (var di2 = 0; di2 < allDrivers.length; di2++) {
                 var dist2 = Math.sqrt(((allDrivers[di2].x - sb.x) * (allDrivers[di2].x - sb.x)) + ((allDrivers[di2].y - sb.y) * (allDrivers[di2].y - sb.y)));
                 if (dist2 < minD) minD = dist2;
             }
-            if (minD < 144 || minD > DRIVER_RANGE_PX - 16) continue;
+            if (minD < 104 || minD > DRIVER_RANGE_PX - 16) continue;
 
             var score = minD * 0.4;
             if (enemyCore) {
@@ -1230,6 +1311,9 @@ function stripPowerConsumersSafe(blk) {
             if (blk.updateConsumers) blk.updateConsumers = emptyArr;
             blk.hasConsumers = false;
         }
+        if (blk.consumeBuilder && typeof blk.consumeBuilder.clear === "function") {
+            blk.consumeBuilder.clear();
+        }
     } catch (ePow) {
         Log.err("[NeoplasmLogistics] stripPowerConsumersSafe error: " + ePow);
     }
@@ -1244,6 +1328,20 @@ function initLogistics() {
     stripPowerConsumersSafe(refs.payloadLoaderBlock);
     stripPowerConsumersSafe(refs.payloadUnloaderBlock);
     stripPowerConsumersSafe(refs.payloadCatapultBlock);
+    try {
+        if (typeof Vars !== "undefined" && Vars.netClient && typeof Vars.netClient.addPacketHandler === "function") {
+            Vars.netClient.addPacketHandler("rm-catapult-sync", cons(function(payload) {
+                if (!Vars.net || !Vars.net.client() || !payload) return;
+                var f = String(payload).split(",");
+                if (f.length < 4) return;
+                var x1 = Number(f[0]), y1 = Number(f[1]), x2 = Number(f[2]), y2 = Number(f[3]);
+                if (isNaN(x1) || isNaN(y1) || isNaN(x2) || isNaN(y2)) return;
+                if (scoopTethers.length < 16) {
+                    scoopTethers.push({ x1: x1, y1: y1, x2: x2, y2: y2, timer: 0, dur: 0.55 });
+                }
+            }));
+        }
+    } catch (eNetCat) {}
     stripPowerConsumersSafe(refs.payloadDriverBlock);
 
     sanitizeBlockTextureRegions(refs.bioConveyorBlock,    "restored-mind-neoplasm-bio-conveyor");
@@ -1283,13 +1381,66 @@ function canAutoControlCatapult(catB) {
     return true;
 }
 
+function ensurePayloadClasses() {
+    if (payloadClsChecked) return;
+    payloadClsChecked = true;
+    try {
+        if (typeof UnitPayload !== "undefined") cachedUnitPayloadCls = UnitPayload;
+        else if (typeof Packages !== "undefined" && Packages.mindustry && Packages.mindustry.world &&
+            Packages.mindustry.world.blocks && Packages.mindustry.world.blocks.payloads) {
+            cachedUnitPayloadCls = Packages.mindustry.world.blocks.payloads.UnitPayload;
+        }
+    } catch (e1) {}
+    try {
+        if (typeof BuildPayload !== "undefined") cachedBuildPayloadCls = BuildPayload;
+        else if (typeof Packages !== "undefined" && Packages.mindustry && Packages.mindustry.world &&
+            Packages.mindustry.world.blocks && Packages.mindustry.world.blocks.payloads) {
+            cachedBuildPayloadCls = Packages.mindustry.world.blocks.payloads.BuildPayload;
+        }
+    } catch (e2) {}
+}
+
+function isUnitPayloadObj(pl) {
+    if (!pl) return false;
+    ensurePayloadClasses();
+    try {
+        if (cachedUnitPayloadCls && (pl instanceof cachedUnitPayloadCls)) return true;
+        if (typeof pl.unit !== "undefined" && pl.unit != null) return true;
+    } catch (e) {}
+    return false;
+}
+
+function isBuildPayloadObj(pl) {
+    if (!pl) return false;
+    ensurePayloadClasses();
+    try {
+        if (cachedBuildPayloadCls && (pl instanceof cachedBuildPayloadCls)) return true;
+        if (typeof pl.build !== "undefined" && pl.build != null) return true;
+    } catch (e) {}
+    return false;
+}
+
+function pushScoopTetherFx(cx, cy, ux, uy) {
+    if (scoopTethers.length < 16) {
+        scoopTethers.push({ x1: cx, y1: cy, x2: ux, y2: uy, timer: 0, dur: 0.55 });
+    }
+    try {
+        var hFx = colonyMod.getHatchEffect();
+        if (hFx) hFx.at(ux, uy);
+        if (Vars.net && Vars.net.server()) {
+            Call.clientPacketUnreliable("rm-catapult-sync", Math.round(cx) + "," + Math.round(cy) + "," + Math.round(ux) + "," + Math.round(uy));
+        }
+    } catch (eFx) {}
+}
+
 function createPackedSupplySacPayload(col, comp, wantTiers) {
     var refs = colonyMod.refs;
-    if (!refs.storageSacBlock || typeof BuildPayload === "undefined") return null;
+    ensurePayloadClasses();
+    if (!refs.storageSacBlock || !cachedBuildPayloadCls) return null;
 
     var bp = null;
     try {
-        bp = new BuildPayload(refs.storageSacBlock, col.team);
+        bp = new cachedBuildPayloadCls(refs.storageSacBlock, col.team);
     } catch (eNew) {
         return null;
     }
@@ -1312,35 +1463,98 @@ function createPackedSupplySacPayload(col, comp, wantTiers) {
     return bp;
 }
 
-function findLaunchableUnitNear(catB, snap) {
-    if (!catB || !snap || !snap.bioUnits || typeof UnitPayload === "undefined") return null;
-    var refs = colonyMod.refs;
-    var rad2 = (9.5 * Vars.tilesize) * (9.5 * Vars.tilesize);
-
-    for (var i = 0; i < snap.bioUnits.length; i++) {
-        var u = snap.bioUnits[i];
-        if (!u || u.dead || u.team !== catB.team || !u.type) continue;
-        if (u.type.flying) continue;
+function getUnitScoopCons() {
+    if (cachedUnitScoopCons) return cachedUnitScoopCons;
+    cachedUnitScoopCons = cons(function(u) {
+        var ctx = scoopScanCtx;
+        if (!ctx || !u || u.dead || u.team !== ctx.team || !u.type) return;
+        if (u.type.flying) return;
         try {
-            if (u.isPlayer && u.isPlayer()) continue;
+            if (u.isPlayer && u.isPlayer()) return;
+            if (typeof u.type.missile === "boolean" && u.type.missile) return;
+            if (typeof u.type.internal === "boolean" && u.type.internal) return;
         } catch (ePl) {}
 
+        // Must physically fit inside the 3x3 PayloadMassDriver (maxPayloadSize = 3 -> 24px)
+        if (typeof u.hitSize === "number" && u.hitSize > 23.5) return;
         var nm = String(u.type.name || "");
-        // Scoop nimble ground combat/colonizer broods that fit inside a 3x3 PayloadMassDriver (<= 24px hitSize)
-        if (nm !== "restored-mind-blight-mite" &&
-            nm !== "restored-mind-walky" &&
-            nm !== "restored-mind-viper-siphon" &&
-            nm !== "restored-mind-vesicle") {
-            continue;
-        }
+        if (nm === "restored-mind-neoplasm-larva" || nm === "restored-mind-spore-scavenger") return;
 
-        var dx = u.x - catB.x;
-        var dy = u.y - catB.y;
-        if (dx * dx + dy * dy <= rad2) {
-            return u;
+        // Anti-ping-pong cooldown: skip units freshly deployed by a receiver catapult
+        var uid = String(u.id);
+        if (unitScoopCdById[uid] && unitScoopCdById[uid] > ctx.now) return;
+
+        var dx = u.x - ctx.x;
+        var dy = u.y - ctx.y;
+        var d2 = dx * dx + dy * dy;
+        if (d2 <= ctx.rad2 && d2 < ctx.bestD2) {
+            ctx.bestD2 = d2;
+            ctx.best = u;
         }
+    });
+    return cachedUnitScoopCons;
+}
+
+function findLaunchableUnitNear(catB, snap) {
+    ensurePayloadClasses();
+    if (!catB || !cachedUnitPayloadCls || !Groups || !Groups.unit) return null;
+    var rad = 14.0 * Vars.tilesize; // 112px scoop reach around Catapult
+    scoopScanCtx = {
+        team: catB.team,
+        x: catB.x,
+        y: catB.y,
+        rad2: rad * rad,
+        now: Time.time,
+        best: null,
+        bestD2: rad * rad + 1
+    };
+    try {
+        var uCons = getUnitScoopCons();
+        if (typeof Groups.unit.intersect === "function") {
+            Groups.unit.intersect(catB.x - rad, catB.y - rad, rad * 2, rad * 2, uCons);
+        } else {
+            Groups.unit.each(uCons);
+        }
+    } catch (eScan) {}
+    var found = scoopScanCtx.best;
+    scoopScanCtx = null;
+    return found;
+}
+
+function tryScoopAndLoadUnit(catB, snap, now, cdTicks) {
+    ensurePayloadClasses();
+    if (!catB || catB.dead || catB.payload != null || !cachedUnitPayloadCls) return false;
+    var liveUnit = findLaunchableUnitNear(catB, snap);
+    if (!liveUnit) return false;
+    var ux = liveUnit.x;
+    var uy = liveUnit.y;
+    var up = null;
+    try {
+        up = new cachedUnitPayloadCls(liveUnit);
+        liveUnit.remove();
+    } catch (eUp) {
+        return false;
     }
-    return null;
+    if (!up) return false;
+    try {
+        if (typeof catB.handlePayload === "function") {
+            catB.handlePayload(catB, up);
+            if (typeof catB.payVector !== "undefined" && catB.payVector) {
+                catB.payVector.set(0, 0);
+            }
+            if (typeof catB.loaded === "boolean") catB.loaded = true;
+            var cid = String(catB.id);
+            catPayloadSinceById[cid] = now;
+            catLinkLockById[cid] = now + 360;
+            catDispatchCdById[cid] = now + (cdTicks || 200);
+            pushScoopTetherFx(catB.x, catB.y, ux, uy);
+            return true;
+        }
+    } catch (eLoad) {
+        // Restore unit if handlePayload failed so units are never lost!
+        try { liveUnit.add(); } catch (eRe) {}
+    }
+    return false;
 }
 
 function findAdjacentPayloadUnloader(catB) {
@@ -1494,9 +1708,9 @@ function serviceReceivedPayload(catB, comp, refs) {
     if (!catB || catB.dead || !catB.payload) return;
     var pl = catB.payload;
 
-    // Case 1: Arrived live UnitPayload -> deploy onto the frontline with Adrenal Frenzy!
+    // Case 1: Arrived live UnitPayload -> deploy onto the frontline with Adrenal Frenzy + anti-ping-pong cooldown!
     try {
-        if (typeof UnitPayload !== "undefined" && pl instanceof UnitPayload) {
+        if (isUnitPayloadObj(pl)) {
             var u = pl.unit;
             var dumped = false;
             try {
@@ -1504,14 +1718,17 @@ function serviceReceivedPayload(catB, comp, refs) {
             } catch (eD1) {}
             if (!dumped) {
                 try {
-                    pl.set(catB.x + 18, catB.y, 0);
+                    pl.set(catB.x + 20, catB.y, 0);
                     dumped = !!pl.dump();
                 } catch (eD2) {}
             }
             if (dumped) {
                 catB.payload = null;
-                if (u && refs.frenzyStatus && u.apply) {
-                    try { u.apply(refs.frenzyStatus, 260); } catch (eF) {}
+                if (u) {
+                    unitScoopCdById[String(u.id)] = Time.time + 720; // 12s immunity from re-scooping
+                    if (refs.frenzyStatus && u.apply) {
+                        try { u.apply(refs.frenzyStatus, 260); } catch (eF) {}
+                    }
                 }
                 var hFx = colonyMod.getHatchEffect();
                 if (hFx) hFx.at(catB.x, catB.y);
@@ -1522,7 +1739,7 @@ function serviceReceivedPayload(catB, comp, refs) {
 
     // Case 2: Arrived BuildPayload (packed Vascular Storage Sac) -> feed adjacent Bio-Payload Unloader or unpack directly!
     try {
-        if (typeof BuildPayload !== "undefined" && pl instanceof BuildPayload) {
+        if (isBuildPayloadObj(pl)) {
             var adjUnl = findAdjacentPayloadUnloader(catB);
             if (adjUnl && !adjUnl.payload && typeof adjUnl.acceptPayload === "function" && adjUnl.acceptPayload(catB, pl)) {
                 adjUnl.handlePayload(catB, pl);
@@ -1530,8 +1747,10 @@ function serviceReceivedPayload(catB, comp, refs) {
                 return;
             }
             // Direct unpack fallback if no adjacent Unloader is open
-            drainSupplySacPayloadIntoComp(pl, comp);
-            drainLiquidPayloadIntoComp(pl, comp);
+            if (comp) {
+                drainSupplySacPayloadIntoComp(pl, comp);
+                drainLiquidPayloadIntoComp(pl, comp);
+            }
             if (!hasAnyPayloadContents(pl.build)) {
                 catB.payload = null;
             }
@@ -1552,7 +1771,7 @@ function servicePayloadLoadersAndUnloaders(col) {
             var lb = lList[li].build;
             if (!lb || lb.dead || !lb.payload) continue;
             try {
-                if (typeof BuildPayload !== "undefined" && lb.payload instanceof BuildPayload) {
+                if (isBuildPayloadObj(lb.payload)) {
                     var pbIn = lb.payload.build;
                     if (pbIn && pbIn.items && lb.items && lb.items.any()) {
                         var movedL = 0;
@@ -1571,22 +1790,36 @@ function servicePayloadLoadersAndUnloaders(col) {
                     if (pbIn && pbIn.liquids && lb.liquids && lb.liquids.currentAmount() > 0.25) {
                         transferLiquidSafe(lb, pbIn, 20);
                     }
-                    // On AI colonies, once carried Storage Sac is packed (>= 8 items or loader empty), eject forward into Catapult/Conveyor!
+                    // On AI colonies, once carried Storage Sac is packed (>= 6 items or loader empty), eject cleanly into adjacent Catapult/Conveyor!
                     if (!isPlayer && pbIn && hasAnyPayloadContents(pbIn)) {
                         var frontOut = null;
                         try {
                             if (typeof lb.front === "function") frontOut = lb.front();
                         } catch (eFr) {}
-                        if (frontOut && !frontOut.dead && frontOut.team === lb.team &&
-                            (frontOut.block === refs.payloadCatapultBlock || frontOut.block === refs.bioConveyorBlock || frontOut.block === refs.bioRouterBlock) &&
-                            !frontOut.payload && typeof frontOut.acceptPayload === "function" &&
+                        var validFront = !!(frontOut && !frontOut.dead && frontOut.team === lb.team &&
+                            (frontOut.block === refs.payloadCatapultBlock || frontOut.block === refs.bioConveyorBlock || frontOut.block === refs.bioRouterBlock));
+                        if (!validFront && lb.tile) {
+                            var dirs3E = [[3, 0], [0, 3], [-3, 0], [0, -3]];
+                            for (var dE = 0; dE < 4; dE++) {
+                                var ntE = Vars.world.tile(lb.tile.x + dirs3E[dE][0], lb.tile.y + dirs3E[dE][1]);
+                                if (ntE && ntE.build && !ntE.build.dead && ntE.build.team === lb.team &&
+                                    (ntE.build.block === refs.payloadCatapultBlock || ntE.build.block === refs.bioConveyorBlock || ntE.build.block === refs.bioRouterBlock)) {
+                                    frontOut = ntE.build;
+                                    try { lb.rotation = dE; } catch (eRt) {}
+                                    validFront = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (validFront && !frontOut.payload && typeof frontOut.acceptPayload === "function" &&
                             frontOut.acceptPayload(lb, lb.payload)) {
                             var itemTotal = pbIn.items ? pbIn.items.total() : 0;
-                            if (itemTotal >= 8 || (!lb.items || !lb.items.any())) {
+                            if (itemTotal >= 6 || (!lb.items || !lb.items.any())) {
                                 frontOut.handlePayload(lb, lb.payload);
                                 if (typeof frontOut.payVector !== "undefined" && frontOut.payVector) {
                                     frontOut.payVector.set(0, 0);
                                 }
+                                if (typeof frontOut.loaded === "boolean") frontOut.loaded = true;
                                 lb.payload = null;
                             }
                         }
@@ -1601,7 +1834,7 @@ function servicePayloadLoadersAndUnloaders(col) {
             var ub = uList[i].build;
             if (!ub || ub.dead || !ub.payload) continue;
             try {
-                if (typeof BuildPayload !== "undefined" && ub.payload instanceof BuildPayload) {
+                if (isBuildPayloadObj(ub.payload)) {
                     var pb = ub.payload.build;
                     if (pb && pb.items && pb.items.any()) {
                         drainSupplySacPayloadIntoComp(ub.payload, comp);
@@ -1638,13 +1871,97 @@ function servicePayloadLoadersAndUnloaders(col) {
     }
 }
 
+function findComponentForCatapult(col, catB) {
+    if (!col || !col.components || !catB) return null;
+    for (var ci = 0; ci < col.components.length; ci++) {
+        var list = col.components[ci].payloadCatapults || [];
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].build === catB) return col.components[ci];
+        }
+    }
+    return col.components.length > 0 ? col.components[0] : null;
+}
+
+function serviceAllCatapultsLive(snap) {
+    var refs = colonyMod.refs;
+    if (!refs.payloadCatapultBlock || !snap) return;
+
+    // 1. Service 3x3 Bio-Payload Loaders & Unloaders on all active colonies
+    for (var ti = 0; ti < snap.teamList.length; ti++) {
+        var colL = snap.teamList[ti];
+        if (colL) servicePayloadLoadersAndUnloaders(colL);
+    }
+
+    // 2. Service EVERY Bio-Payload Catapult on the map (AI colonies, Play-As-Neoplasm, AND Sandbox without a Heart!)
+    var allCats = snap.allPayloadCatapults || [];
+    if (allCats.length === 0) return;
+
+    var now = Time.time;
+    for (var i = 0; i < allCats.length; i++) {
+        var cb = allCats[i];
+        if (!cb || cb.dead || !cb.tile) continue;
+        var cid = String(cb.id);
+        var col = (snap.teams && cb.team) ? snap.teams[String(cb.team.id)] : null;
+        var comp = findComponentForCatapult(col, cb);
+
+        var hasLink = (typeof cb.link === "number" && cb.link !== -1);
+        var targetB = null;
+        if (hasLink) {
+            try {
+                var lt = Vars.world.tile(cb.link);
+                if (lt && lt.build && !lt.build.dead && lt.build.team === cb.team &&
+                    lt.build.block === refs.payloadCatapultBlock && lt.build.link !== cb.tile.pos()) {
+                    targetB = lt.build;
+                }
+            } catch (eLk) {}
+        }
+
+        // Case A: Catapult currently holds a payload
+        if (cb.payload != null) {
+            if (!catPayloadSinceById[cid]) catPayloadSinceById[cid] = now;
+
+            if (!hasLink || !targetB) {
+                if (hasLink && !targetB && canAutoControlCatapult(cb)) {
+                    setCatapultLinkSafe(cb, -1);
+                }
+                serviceReceivedPayload(cb, comp, refs);
+                if (!cb.payload) delete catPayloadSinceById[cid];
+            } else {
+                // Linked sender/relay holding a payload: keep it centered/loaded so it fires promptly!
+                try {
+                    if (typeof cb.loaded === "boolean" && !cb.loaded && cb.payVector && cb.payVector.len2() < 4) {
+                        cb.payVector.set(0, 0);
+                        cb.loaded = true;
+                    }
+                } catch (eLd) {}
+                if (now - catPayloadSinceById[cid] >= 540) { // 9s deadlock rescue
+                    serviceReceivedPayload(cb, comp, refs);
+                    if (!cb.payload) delete catPayloadSinceById[cid];
+                    else catPayloadSinceById[cid] = now;
+                }
+            }
+            continue;
+        }
+
+        delete catPayloadSinceById[cid];
+
+        // Case B: Empty Catapult manually linked by a player (or Sandbox pair without a Heart) ->
+        //         actively scoop any eligible nearby friendly ground unit and launch it to the receiver!
+        var isManualOrNoHeart = (!canAutoControlCatapult(cb) || !col || col.hearts <= 0);
+        if (isManualOrNoHeart && targetB && targetB.payload == null) {
+            if (!catDispatchCdById[cid] || catDispatchCdById[cid] <= now) {
+                tryScoopAndLoadUnit(cb, snap, now, 180);
+            }
+        }
+    }
+}
+
 function updateTeamPayloadCatapults(col, snap) {
     var refs = colonyMod.refs;
     if (!refs.payloadCatapultBlock) return;
 
-    servicePayloadLoadersAndUnloaders(col);
-
     var allCats = [];
+    var catByPos = {};
     for (var ci = 0; ci < col.components.length; ci++) {
         var comp = col.components[ci];
         var prof = profileComponentLogistics(comp);
@@ -1653,7 +1970,7 @@ function updateTeamPayloadCatapults(col, snap) {
             var cb = list[i].build;
             if (!cb || cb.dead || !cb.tile) continue;
             var localNeed = getLocalNeedNearPoint(comp, cb.x, cb.y, 160);
-            allCats.push({
+            var ent = {
                 build: cb,
                 compIdx: ci,
                 comp: comp,
@@ -1661,15 +1978,9 @@ function updateTeamPayloadCatapults(col, snap) {
                 localNeed: localNeed,
                 pos: cb.tile.pos(),
                 id: String(cb.id)
-            });
-        }
-    }
-
-    // Service any arrived payloads on Receivers first!
-    for (var r0 = 0; r0 < allCats.length; r0++) {
-        var rec = allCats[r0];
-        if (rec.build.link === -1 && rec.build.payload) {
-            serviceReceivedPayload(rec.build, rec.comp, refs);
+            };
+            allCats.push(ent);
+            catByPos[ent.pos] = ent;
         }
     }
 
@@ -1681,6 +1992,21 @@ function updateTeamPayloadCatapults(col, snap) {
     for (var si = 0; si < allCats.length; si++) {
         var s = allCats[si];
         if (!canAutoControlCatapult(s.build)) continue;
+
+        // LOCK PROTECTION: Never overwrite a Catapult's link while it is holding/charging a payload
+        // OR inside its 6s hysteresis lock to a valid live receiver!
+        if (s.build.link !== -1) {
+            var curTarget = catByPos[s.build.link];
+            if (curTarget && curTarget.build.link !== s.pos) {
+                if (s.build.payload != null) {
+                    continue; // Actively aiming/charging/firing!
+                }
+                if (catLinkLockById[s.id] && catLinkLockById[s.id] > now) {
+                    // Keep link locked while eligible to dispatch another shot to this receiver
+                    if (catDispatchCdById[s.id] && catDispatchCdById[s.id] > now) continue;
+                }
+            }
+        }
 
         var bestR = null;
         var bestScore = 0;
@@ -1705,7 +2031,7 @@ function updateTeamPayloadCatapults(col, snap) {
                 if (need <= 0) continue;
                 var avail = s.prof.supply[t];
                 if (!diffComp && s.localNeed[t] > need + 2) continue;
-                if (avail < 4) continue;
+                if (avail < 2) continue;
                 want[t] = Math.min(need, avail);
                 score += want[t] * ((t === 3) ? 18 : ((t === 2) ? 14 : 10));
             }
@@ -1713,8 +2039,8 @@ function updateTeamPayloadCatapults(col, snap) {
             if (enemyCore) {
                 var sE = Math.sqrt(((s.build.x - enemyCore.x) * (s.build.x - enemyCore.x)) + ((s.build.y - enemyCore.y) * (s.build.y - enemyCore.y)));
                 var rE = Math.sqrt(((r.build.x - enemyCore.x) * (r.build.x - enemyCore.x)) + ((r.build.y - enemyCore.y) * (r.build.y - enemyCore.y)));
-                if (rE < sE - 48) {
-                    score += 60; // Strong rear -> frontline reinforcement & supply vector!
+                if (rE < sE - 36) {
+                    score += 65; // Strong rear -> frontline reinforcement & supply vector!
                 }
             }
             if (diffComp && score > 0) score += 80;
@@ -1727,25 +2053,40 @@ function updateTeamPayloadCatapults(col, snap) {
             }
         }
 
-        if (!bestR || bestScore < 35) continue;
+        if (!bestR || bestScore < 14) continue;
 
-        setCatapultLinkSafe(s.build, bestR.pos);
+        if (s.build.link !== bestR.pos) {
+            setCatapultLinkSafe(s.build, bestR.pos);
+            catLinkLockById[s.id] = now + 360; // 6s link lock so charge never resets
+        }
 
         // If sender catapult is currently empty and off dispatch cooldown, pack & fire a real Payload!
         if (s.build.payload != null) continue;
         if (catDispatchCdById[s.id] && catDispatchCdById[s.id] > now) continue;
+        // Wait if receiver is currently holding an unpacked payload so it doesn't stall mid-air
+        if (bestR.build.payload != null) continue;
 
         var totalWant = bestWant[0] + bestWant[1] + bestWant[2] + bestWant[3];
-        var payloadToFire = null;
+        var parity = catShotParityById[s.id] || 0;
+        var preferUnitFirst = (col.adrenal || totalWant < 4 || parity === 0);
 
-        // Priority 1: Pack a 2x2 Vascular Storage Sac through an adjacent 3x3 Bio-Payload Loader if present!
-        if (totalWant >= 4 && !col.adrenal) {
+        // Priority A: Scoop & Catapult a LIVE Neoplasm Ground Unit over walls/chokepoints onto the frontline!
+        if (preferUnitFirst) {
+            if (tryScoopAndLoadUnit(s.build, snap, now, col.adrenal ? 180 : 240)) {
+                catShotParityById[s.id] = 1;
+                continue;
+            }
+        }
+
+        // Priority B: Pack a 2x2 Vascular Storage Sac through an adjacent 3x3 Bio-Payload Loader (or directly)!
+        var payloadToFire = null;
+        if (totalWant >= 4) {
+            ensurePayloadClasses();
             var adjLoader = findAdjacentPayloadLoader(s.build);
-            if (adjLoader && !adjLoader.payload && refs.storageSacBlock && typeof BuildPayload !== "undefined") {
+            if (adjLoader && !adjLoader.payload && refs.storageSacBlock && cachedBuildPayloadCls) {
                 var stagedBp = null;
-                try { stagedBp = new BuildPayload(refs.storageSacBlock, col.team); } catch (eStg) {}
+                try { stagedBp = new cachedBuildPayloadCls(refs.storageSacBlock, col.team); } catch (eStg) {}
                 if (stagedBp && stagedBp.build) {
-                    // Feed needed supplies into the Bio-Payload Loader buffer so the Loader physically packs the Sac!
                     var fedL = 0;
                     var tOrdL = [3, 2, 1, 0];
                     for (var pL = 0; pL < 4 && fedL < 20; pL++) {
@@ -1756,33 +2097,22 @@ function updateTeamPayloadCatapults(col, snap) {
                     if (fedL >= 4 && typeof adjLoader.handlePayload === "function") {
                         try {
                             adjLoader.handlePayload(adjLoader, stagedBp);
-                            catDispatchCdById[s.id] = now + 260;
+                            catShotParityById[s.id] = 0;
+                            catDispatchCdById[s.id] = now + 220;
                             continue;
                         } catch (eHpl) {}
                     }
                 }
             }
-            // Direct packing fallback if no adjacent Bio-Payload Loader is free
             payloadToFire = createPackedSupplySacPayload(col, s.comp, bestWant);
         }
 
-        // Priority 2: Scoop & Catapult a LIVE Neoplasm UnitPayload over chokepoints onto the frontline!
-        if (!payloadToFire) {
-            var liveUnit = findLaunchableUnitNear(s.build, snap);
-            if (liveUnit) {
-                try {
-                    var up = new UnitPayload(liveUnit);
-                    liveUnit.remove();
-                    payloadToFire = up;
-                } catch (eUp) {
-                    payloadToFire = null;
-                }
+        // Fallback if supplies couldn't be packed: still scoop & launch a nearby live ground unit!
+        if (!payloadToFire && !preferUnitFirst) {
+            if (tryScoopAndLoadUnit(s.build, snap, now, col.adrenal ? 180 : 240)) {
+                catShotParityById[s.id] = 1;
+                continue;
             }
-        }
-
-        // Fallback during Adrenal Surge if no unit nearby: still pack & launch supplies!
-        if (!payloadToFire && totalWant >= 4) {
-            payloadToFire = createPackedSupplySacPayload(col, s.comp, bestWant);
         }
 
         if (payloadToFire) {
@@ -1792,7 +2122,11 @@ function updateTeamPayloadCatapults(col, snap) {
                     if (typeof s.build.payVector !== "undefined" && s.build.payVector) {
                         s.build.payVector.set(0, 0);
                     }
-                    catDispatchCdById[s.id] = now + (col.adrenal ? 280 : 420);
+                    if (typeof s.build.loaded === "boolean") s.build.loaded = true;
+                    catPayloadSinceById[s.id] = now;
+                    catLinkLockById[s.id] = now + 360;
+                    catShotParityById[s.id] = 0;
+                    catDispatchCdById[s.id] = now + (col.adrenal ? 220 : 300);
                 }
             } catch (eFire) {}
         }
@@ -1813,7 +2147,7 @@ function tryBuildTeamPayloadNetwork(col) {
         }
     }
 
-    var maxCats = Math.min(4, 1 + Math.floor(col.hearts / 2));
+    var maxCats = Math.min(6, Math.max(2, 2 + Math.floor(col.hearts / 2)));
     var main = col.components[0];
     if (!main) return false;
 
@@ -1851,9 +2185,9 @@ function tryBuildTeamPayloadNetwork(col) {
             }
         }
 
-        // Or forward frontline cluster inside main mega-colony
+        // Or forward frontline cluster inside main mega-colony (works even on 1-Heart hives!)
         var enemyCore = getEnemyCorePos(team);
-        if (enemyCore && main.spawnerBuilds.length >= 3) {
+        if (enemyCore && main.spawnerBuilds.length >= 1) {
             var bestF = null;
             var bestD = 999999;
             for (var sp2 = 0; sp2 < main.spawnerBuilds.length; sp2++) {
@@ -1864,7 +2198,7 @@ function tryBuildTeamPayloadNetwork(col) {
                     var dc = Math.sqrt(((allCats[c2].x - sb.x) * (allCats[c2].x - sb.x)) + ((allCats[c2].y - sb.y) * (allCats[c2].y - sb.y)));
                     if (dc < minC) minC = dc;
                 }
-                if (minC < 160 || minC > 544) continue;
+                if (minC < 104 || minC > 544) continue;
                 var dE = Math.sqrt(((enemyCore.x - sb.x) * (enemyCore.x - sb.x)) + ((enemyCore.y - sb.y) * (enemyCore.y - sb.y)));
                 if (dE < bestD) { bestD = dE; bestF = sb; }
             }
@@ -1977,20 +2311,54 @@ function pruneStaleLogisticsCaches(snap) {
             delete catDispatchCdById[k3];
         }
     }
+    for (var k4 in driverLinkLockById) {
+        if (Object.prototype.hasOwnProperty.call(driverLinkLockById, k4) && (!liveIds[k4] || driverLinkLockById[k4] <= now)) {
+            delete driverLinkLockById[k4];
+        }
+    }
+    for (var k5 in catLinkLockById) {
+        if (Object.prototype.hasOwnProperty.call(catLinkLockById, k5) && (!liveIds[k5] || catLinkLockById[k5] <= now)) {
+            delete catLinkLockById[k5];
+        }
+    }
+    for (var k6 in catPayloadSinceById) {
+        if (Object.prototype.hasOwnProperty.call(catPayloadSinceById, k6) && !liveIds[k6]) {
+            delete catPayloadSinceById[k6];
+        }
+    }
+    for (var k7 in catShotParityById) {
+        if (Object.prototype.hasOwnProperty.call(catShotParityById, k7) && !liveIds[k7]) {
+            delete catShotParityById[k7];
+        }
+    }
+    for (var k8 in unitScoopCdById) {
+        if (Object.prototype.hasOwnProperty.call(unitScoopCdById, k8) && unitScoopCdById[k8] <= now) {
+            delete unitScoopCdById[k8];
+        }
+    }
 }
 
 function updateLogistics() {
     if (!Vars.state.isPlaying() || Vars.state.isPaused() || Vars.state.isEditor()) return;
+
+    var dt = Time.delta / 60.0;
+    for (var tiFx = scoopTethers.length - 1; tiFx >= 0; tiFx--) {
+        scoopTethers[tiFx].timer += dt;
+        if (scoopTethers[tiFx].timer >= scoopTethers[tiFx].dur) {
+            scoopTethers.splice(tiFx, 1);
+        }
+    }
+
     if (Vars.net && Vars.net.client()) return;
     if (!config.logisticsEnabled()) return;
 
     var snap = colonyMod.getSnapshot();
-    if (!snap || snap.teamList.length === 0) return;
+    if (!snap) return;
 
     if (!spritesAudited) initLogistics();
 
-    var dt = Time.delta / 60.0;
     siphonAccum += dt;
+    payloadServiceAccum += dt;
     linkAccum += dt;
     buildAccum += dt;
     catapultAccum += dt;
@@ -2002,6 +2370,13 @@ function updateLogistics() {
         pruneStaleLogisticsCaches(snap);
     }
 
+    if (payloadServiceAccum >= 0.45) {
+        payloadServiceAccum = 0;
+        serviceAllCatapultsLive(snap);
+    }
+
+    if (snap.teamList.length === 0) return;
+
     if (siphonAccum >= 0.55) {
         siphonAccum = 0;
         rrCursor = (rrCursor + 1) % 97;
@@ -2009,7 +2384,7 @@ function updateLogistics() {
         updateBioUnloaders(snap);
     }
 
-    if (linkAccum >= 2.2) {
+    if (linkAccum >= 3.2) {
         linkAccum = 0;
         for (var i = 0; i < snap.teamList.length; i++) {
             var col = snap.teamList[i];
@@ -2028,7 +2403,7 @@ function updateLogistics() {
         }
     }
 
-    if (catapultAccum >= 2.6) {
+    if (catapultAccum >= 3.2) {
         catapultAccum = 0;
         for (var c1 = 0; c1 < snap.teamList.length; c1++) {
             var colC = snap.teamList[c1];
@@ -2115,7 +2490,7 @@ function drawLogisticsEffects() {
     var snap = colonyMod.getSnapshot();
     var hasDrv = !!(snap && snap.allPayloadDrivers && snap.allPayloadDrivers.length > 0);
     var hasCat = !!(snap && snap.allPayloadCatapults && snap.allPayloadCatapults.length > 0);
-    if (!hasDrv && !hasCat) return;
+    if (!hasDrv && !hasCat && scoopTethers.length === 0) return;
 
     try {
         var cam = Core.camera;
@@ -2138,6 +2513,30 @@ function drawLogisticsEffects() {
                 Groups.bullet.intersect(drawCamMinX, drawCamMinY, halfW * 2, halfH * 2, bCons);
             } else {
                 Groups.bullet.each(bCons);
+            }
+        }
+
+        // 1b. Living Bio-Tendril scoop animation whenever a Bio-Payload Catapult snatches a unit!
+        if (scoopTethers.length > 0) {
+            Draw.z(Layer.effect + 0.6);
+            for (var siFx = 0; siFx < scoopTethers.length; siFx++) {
+                var st = scoopTethers[siFx];
+                var prog = Math.min(1.0, st.timer / Math.max(0.05, st.dur));
+                var alpha = 1.0 - prog;
+                var pullX = st.x2 + (st.x1 - st.x2) * prog;
+                var pullY = st.y2 + (st.y1 - st.y2) * prog;
+
+                Draw.color(Pal.neoplasm2);
+                Draw.alpha(alpha * 0.65);
+                Lines.stroke(4.2 * alpha + 0.8);
+                Lines.line(st.x1, st.y1, pullX, pullY);
+
+                Draw.color(Pal.heal);
+                Draw.alpha(alpha * 0.90);
+                Lines.stroke(1.8 * alpha + 0.5);
+                Lines.line(st.x1, st.y1, pullX, pullY);
+                Lines.circle(pullX, pullY, 10.0 * alpha + 2.5);
+                Lines.circle(st.x1, st.y1, 14.0 + prog * 14.0);
             }
         }
 
@@ -2189,11 +2588,18 @@ function resetWorld() {
     buildAccum = 0;
     linkAccum = 0;
     siphonAccum = 0;
+    payloadServiceAccum = 0;
     catapultAccum = 0;
     catBuildAccum = 0;
     autoLinkById = {};
+    driverLinkLockById = {};
     catAutoLinkById = {};
+    catLinkLockById = {};
     catDispatchCdById = {};
+    catPayloadSinceById = {};
+    catShotParityById = {};
+    unitScoopCdById = {};
+    scoopTethers = [];
     roleById = {};
     reinforceCdById = {};
     pruneAccum = 0;

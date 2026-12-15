@@ -1205,6 +1205,15 @@ function getUnitCompositionBias(team, unitKey) {
         // Fast interceptors counter Thermal & Swarm, pivot down vs heavy AA unless Skyraider flankers
         if (swT >= 2 || thermT >= 2) bias += 0.25;
         if (aaT >= 2) bias -= (spec === "skyraider" ? 0.10 : 0.35);
+    } else if (unitKey === "weaver") {
+        if (fortT >= 2 || swT >= 2) bias += 0.25;
+        if (spec === "juggernaut" || spec === "predator") bias += 0.16;
+    } else if (unitKey === "lurker") {
+        if (contT >= 2 || fortT >= 2 || aaT >= 2) bias += 0.28;
+        if (spec === "saboteur" || spec === "juggernaut") bias += 0.18;
+    } else if (unitKey === "rift") {
+        if (fortT >= 2 || contT >= 2) bias += 0.25;
+        if (spec === "juggernaut" || spec === "saboteur") bias += 0.15;
     } else if (unitKey === "mite") {
         // Swarmers surge under Predator/Swarm, trim slightly under heavy Siege Carapace
         if (swT >= 2) bias += 0.32;
@@ -1551,6 +1560,27 @@ function importPersistState(data) {
     }
 }
 
+
+// Active Player Counterplay: Antigen Synthesizer strips pressure & 1 tier from dominant axis!
+function purgeDominantTrait(team, amount) {
+    if (!config.evolutionEnabled() || !team) return null;
+    var st = teamEvo[String(team.id)];
+    if (!st || !st.dominant) return null;
+    var ax = st.dominant;
+    var drop = Math.max(18, amount || 28);
+    st.pressures[ax] = Math.max(0, (st.pressures[ax] || 0) - drop);
+    st.memory[ax] = Math.max(0, (st.memory[ax] || 0) - drop * 0.45);
+    st.effective[ax] = Math.min(100.0, st.pressures[ax] * 0.80 + st.memory[ax] * 0.20);
+    if ((st.tiers[ax] | 0) > 0) {
+        st.tiers[ax] = Math.max(0, (st.tiers[ax] | 0) - 1);
+    }
+    if (st.specialization && SPECIALIZATIONS[st.specialization] && SPECIALIZATIONS[st.specialization].axis === ax && (st.tiers[ax] | 0) < 2) {
+        st.specialization = null;
+    }
+    pushHudBridge(team, st);
+    return ax;
+}
+
 function resetWorld() {
     teamEvo = {};
     lastHpMap = {};
@@ -1593,6 +1623,7 @@ module.exports = {
     getAssimilateMult: getAssimilateMult,
     getUnitCompositionBias: getUnitCompositionBias,
     getBuildWeights: getBuildWeights,
+    purgeDominantTrait: purgeDominantTrait,
     exportPersistState: exportPersistState,
     importPersistState: importPersistState,
     resetWorld: resetWorld

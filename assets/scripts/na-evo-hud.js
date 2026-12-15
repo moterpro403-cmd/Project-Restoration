@@ -6,9 +6,12 @@
 var colonyMod = require("na-colony");
 var metaMod = require("na-metastasis");
 var orbitalMod = require("na-orbital");
+var riftMod = require("na-rift-counter");
+var trojanMod = require("na-trojan");
 
 var hudBuilt = false;
 var refreshAccum = 0;
+var intelSyncAccum = 0;
 var cachedBossText = "";
 var cachedOrbitalBtn = "[#ffad42]ORBITAL 0%[]";
 var orbitalReady = false;
@@ -42,6 +45,21 @@ function isBossBarVisible() {
     }
 }
 
+function syncJavaIntelAlerts(snap) {
+    if (!snap || !snap.teamList || snap.teamList.length === 0) return;
+    var riftInfo = (typeof riftMod.getHudAlertSummary === "function") ? riftMod.getHudAlertSummary() : null;
+    var trojInfo = (typeof trojanMod.getRevealedSummary === "function") ? trojanMod.getRevealedSummary() : null;
+    var parts = [];
+    if (riftInfo && riftInfo.shortText) parts.push(riftInfo.shortText);
+    if (trojInfo && trojInfo.shortText) parts.push(trojInfo.shortText);
+    var combined = parts.join("  [gray]|[]  ");
+    for (var i = 0; i < snap.teamList.length; i++) {
+        var col = snap.teamList[i];
+        if (!col || !col.team) continue;
+        colonyMod.setIntelAlert(col.team, combined);
+    }
+}
+
 function refreshHudText() {
     var snap = colonyMod.getSnapshot();
 
@@ -56,7 +74,7 @@ function refreshHudText() {
         cachedOrbitalBtn = "[lightgray]ORBITAL " + orb.bestPct + "% (" + orb.remSec + "s)[]";
     }
 
-    // 2. Live Top-Center T5 Boss Health Bar / Metastasis Countdown
+    // 2. Live Top-Center T5 Boss Health Bar / Metastasis Countdown / Urgent Rift or Trojan Alert
     var bosses = snap ? (snap.liveT5Bosses || []) : [];
     var playerTeam = null;
     try { if (Vars.player && Vars.player.team) playerTeam = Vars.player.team(); } catch (eP) {}
@@ -97,8 +115,18 @@ function refreshHudText() {
             cachedBossText = "[#ff6b88]METASTASIS ACTIVE — PURGE REMNANTS![]\n" + mParts.join("  |  ");
             bossBarVisible = true;
         } else {
-            bossBarVisible = false;
-            cachedBossText = "";
+            var riftSum = (typeof riftMod.getHudAlertSummary === "function") ? riftMod.getHudAlertSummary() : null;
+            var trojSum = (typeof trojanMod.getRevealedSummary === "function") ? trojanMod.getRevealedSummary() : null;
+            if (riftSum && riftSum.urgent && riftSum.bannerText) {
+                cachedBossText = riftSum.bannerText;
+                bossBarVisible = true;
+            } else if (trojSum && trojSum.urgent && trojSum.bannerText) {
+                cachedBossText = trojSum.bannerText;
+                bossBarVisible = true;
+            } else {
+                bossBarVisible = false;
+                cachedBossText = "";
+            }
         }
     }
 }
@@ -143,10 +171,10 @@ function buildEvoHud() {
                     });
                 }
             }));
-            colCell.padTop(288).padLeft(6);
+            colCell.padTop(296).padLeft(6);
         }));
 
-        // 2. Top-Center Live T5 Boss Health Bar / Metastasis Countdown
+        // 2. Top-Center Live T5 Boss Health Bar / Metastasis / Rift & Trojan Alert Banner
         Vars.ui.hudGroup.fill(cons(function(broot) {
             broot.name = "neoplasm-boss-hp-bar";
             broot.top();
@@ -177,10 +205,21 @@ function initEvoHud() {
 }
 
 function updateEvoHud() {
-    if (!hudBuilt || Vars.headless) return;
     if (!Vars.state || !Vars.state.isPlaying() || Vars.state.isEditor()) return;
 
-    refreshAccum += Time.delta / 60.0;
+    var dt = Time.delta / 60.0;
+
+    // Sync Rift/Trojan/Antigen intel badges into Java ColonyState on host (works headless + multiplayer!)
+    if (!(Vars.net && Vars.net.client())) {
+        intelSyncAccum += dt;
+        if (intelSyncAccum >= 0.85) {
+            intelSyncAccum = 0;
+            try { syncJavaIntelAlerts(colonyMod.getSnapshot()); } catch (eSync) {}
+        }
+    }
+
+    if (!hudBuilt || Vars.headless) return;
+    refreshAccum += dt;
     if (refreshAccum < 0.65) return;
     refreshAccum = 0;
 
@@ -191,6 +230,7 @@ function updateEvoHud() {
 
 function resetWorld() {
     refreshAccum = 0;
+    intelSyncAccum = 0;
     cachedBossText = "";
     cachedOrbitalBtn = "[#ffad42]ORBITAL 0%[]";
     orbitalReady = false;

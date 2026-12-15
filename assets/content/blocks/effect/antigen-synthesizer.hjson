@@ -1,0 +1,30 @@
+type: MendProjector
+envDisabled: 0
+size: 3
+health: 1650
+armor: 5
+range: 140
+reload: 240
+healPercent: 4
+phaseBoost: 4
+phaseRangeBoost: 40
+baseColor: "7be3ff"
+phaseColor: "e0faff"
+category: effect
+alwaysUnlocked: true
+consumes: {
+  power: 5.5
+  items: {
+    items: [
+      oxide/1
+    ]
+    booster: true
+    optional: true
+  }
+}
+requirements: [
+  graphite/95
+  silicon/120
+  tungsten/80
+  oxide/45
+]

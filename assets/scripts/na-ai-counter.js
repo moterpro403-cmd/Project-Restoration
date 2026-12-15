@@ -5,8 +5,10 @@
 
 var config = require("na-config");
 var colonyMod = require("na-colony");
+var evoMod = require("na-evolution");
 
 var orderAccum = 0;
+var counterBuildAccum = 0;
 var flagsApplied = false;
 var assignedByUnitId = {};     // uid -> { teamId, targetId, targetX, targetY, expire, role }
 var activeStrikeArrows = [];   // [{ x1, y1, x2, y2, isAir }] for Tactical Heatmap overlay
@@ -21,7 +23,7 @@ var NON_COMBAT_UNIT_NAMES = {
     "mono": true,
     "poly": true,
     "mega": true,
-    "oct": true
+    "oct": true,
 };
 
 // ==============================================================================
@@ -59,18 +61,23 @@ function applyNeoplasmTargetFlags() {
     var refs = colonyMod.refs;
 
     // Never add BlockFlag.core (keeps vanilla attackMode win conditions intact!),
-    // but tag Hearts, Husks, Drop Sacs, Catapults & Spawners as high-value reactor/factory targets!
+    // but tag Hearts, Husks, Drop Sacs, Catapults, Burrow Maws & Spawners as high-value targets!
     addBlockFlagSafe(refs.heartBlock, "reactor");
     addBlockFlagSafe(refs.heartBlock, "factory");
     addBlockFlagSafe(refs.dropHuskBlock, "factory");
     addBlockFlagSafe(refs.dropLauncherBlock, "factory");
     addBlockFlagSafe(refs.payloadCatapultBlock, "factory");
     addBlockFlagSafe(refs.payloadDriverBlock, "factory");
+    addBlockFlagSafe(refs.burrowMawBlock, "reactor");
+    addBlockFlagSafe(refs.siphonMawBlock, "turret");
     addBlockFlagSafe(refs.mitePod, "factory");
     addBlockFlagSafe(refs.viperPod, "factory");
     addBlockFlagSafe(refs.matriarchPod, "factory");
     addBlockFlagSafe(refs.leviathanPod, "reactor");
+    addBlockFlagSafe(refs.riftPod, "reactor");
     addBlockFlagSafe(refs.infectorPod, "factory");
+    addBlockFlagSafe(refs.weaverPod, "factory");
+    addBlockFlagSafe(refs.lurkerPod, "factory");
     addBlockFlagSafe(refs.oxideBlock, "factory");
     addBlockFlagSafe(refs.hyperOxideBlock, "factory");
 }
@@ -506,6 +513,162 @@ function runFactionCounterOffensives(snap) {
 }
 
 // ==============================================================================
+// 5b. SMART QUARANTINE AI COUNTER-BUILDING (Skyguard Flak / Antigen Lab / Nanite Hive)
+// ==============================================================================
+function canPlace3x3ForTeam(cx, cy, team) {
+    if (!Vars.world) return false;
+    var w = Vars.world.width();
+    var h = Vars.world.height();
+    if (cx < 4 || cy < 4 || cx >= w - 4 || cy >= h - 4) return false;
+    for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+            var t = Vars.world.tile(cx + dx, cy + dy);
+            if (!t || t.solid() || t.build != null) return false;
+            var fl = t.floor();
+            if (!fl || (fl.isDeep && fl.isDeep()) || (fl.damageTaken && fl.damageTaken > 0)) return false;
+        }
+    }
+    return true;
+}
+
+function findCounterBuildSpot(core, threatX, threatY, team) {
+    var ang = Math.atan2(threatY - core.y, threatX - core.x);
+    var dists = [10, 14, 18, 8];
+    var offsets = [0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4];
+    var ts = Vars.tilesize;
+    for (var di = 0; di < dists.length; di++) {
+        var r = dists[di];
+        for (var oi = 0; oi < offsets.length; oi++) {
+            var a = ang + offsets[oi];
+            var tx = Math.round(core.tileX() + Math.cos(a) * r);
+            var ty = Math.round(core.tileY() + Math.sin(a) * r);
+            if (canPlace3x3ForTeam(tx, ty, team)) {
+                return Vars.world.tile(tx, ty);
+            }
+        }
+    }
+    return null;
+}
+
+function trySpendCoreCost(core, blk) {
+    if (!core || !core.items || !blk || !blk.requirements || !blk.requirements.length) return false;
+    // Check affordability first
+    for (var i = 0; i < blk.requirements.length; i++) {
+        var st = blk.requirements[i];
+        if (!st || !st.item) continue;
+        if (core.items.get(st.item) < st.amount) return false;
+    }
+    // Deduct real resource cost so AI counter-building is fair and balanced!
+    for (var j = 0; j < blk.requirements.length; j++) {
+        var st2 = blk.requirements[j];
+        if (!st2 || !st2.item) continue;
+        core.items.remove(st2.item, st2.amount);
+    }
+    return true;
+}
+
+function updateSmartQuarantineCounterBuild(snap) {
+    if (!config.containmentEnabled() || !snap || !snap.teamList || snap.teamList.length === 0) return;
+    var refs = colonyMod.refs;
+    if (!refs.skyguardBlock && !refs.antigenLabBlock && !refs.naniteHiveBlock) return;
+
+    // Collect non-player, non-Neoplasm AI defender teams that own a live Core
+    var aiTeams = [];
+    try {
+        var active = Vars.state.teams.active;
+        if (active && active.size > 0) {
+            for (var i = 0; i < active.size; i++) {
+                var td = active.get(i);
+                if (!td || !td.team || isHumanPlayerTeam(td.team)) continue;
+                if (snap.teams && snap.teams[String(td.team.id)]) continue;
+                var cores = getTeamCoresList(td.team);
+                if (cores.length > 0) aiTeams.push({ team: td.team, core: cores[0] });
+            }
+        }
+    } catch (eT) { return; }
+    if (aiTeams.length === 0) return;
+
+    for (var ai = 0; ai < aiTeams.length; ai++) {
+        var entry = aiTeams[ai];
+        var team = entry.team;
+        var core = entry.core;
+        if (!core || core.dead) continue;
+
+        // Evaluate dominant enemy Neoplasm threats against this AI team
+        var maxStage = 0;
+        var maxEvoTier = 0;
+        var airPressure = 0;
+        var swarmPressure = 0;
+        var threatX = core.x + 80;
+        var threatY = core.y;
+        var nearestDist2 = 999999999;
+
+        for (var ci = 0; ci < snap.teamList.length; ci++) {
+            var col = snap.teamList[ci];
+            if (!col || !col.team || col.team === team || col.hearts <= 0) continue;
+            if (col.stage > maxStage) maxStage = col.stage;
+            var evoSt = evoMod.getEvolutionState(col.team);
+            if (evoSt && evoSt.tiers) {
+                for (var ax in evoSt.tiers) {
+                    if (!Object.prototype.hasOwnProperty.call(evoSt.tiers, ax)) continue;
+                    var tv = evoSt.tiers[ax] | 0;
+                    if (tv > maxEvoTier) maxEvoTier = tv;
+                }
+            }
+            var main = col.components && col.components[0];
+            if (main) {
+                var dl = (main.dropLaunchers ? main.dropLaunchers.length : 0);
+                airPressure += dl * 2 + (col.matriarchPods || 0) + (col.waspPods || 0) + (col.infectorPods || 0);
+                swarmPressure += (col.mitePods || 0) + (col.lurkerPods || 0) + (col.hearts || 0);
+                var hx = main.centerX * Vars.tilesize;
+                var hy = main.centerY * Vars.tilesize;
+                var dx = hx - core.x;
+                var dy = hy - core.y;
+                var d2 = dx * dx + dy * dy;
+                if (d2 < nearestDist2) {
+                    nearestDist2 = d2;
+                    threatX = hx;
+                    threatY = hy;
+                }
+            }
+        }
+        if (maxStage <= 0) continue;
+
+        var skyCnt = 0, antCnt = 0, nanCnt = 0;
+        var sgList = snap.skyguards || [];
+        for (var s = 0; s < sgList.length; s++) if (sgList[s] && !sgList[s].dead && sgList[s].team === team) skyCnt++;
+        var anList = snap.antigenLabs || [];
+        for (var a = 0; a < anList.length; a++) if (anList[a] && !anList[a].dead && anList[a].team === team) antCnt++;
+        var naList = snap.naniteHives || [];
+        for (var n = 0; n < naList.length; n++) if (naList[n] && !naList[n].dead && naList[n].team === team) nanCnt++;
+
+        var wantBlock = null;
+        if (refs.antigenLabBlock && maxEvoTier >= 2 && antCnt < 1) {
+            wantBlock = refs.antigenLabBlock;
+        } else if (refs.skyguardBlock && airPressure >= 2 && skyCnt < 2) {
+            wantBlock = refs.skyguardBlock;
+        } else if (refs.naniteHiveBlock && config.nanitesEnabled() && (maxStage >= 2 || swarmPressure >= 3) && nanCnt < 1) {
+            wantBlock = refs.naniteHiveBlock;
+        }
+        if (!wantBlock) continue;
+
+        var spot = findCounterBuildSpot(core, threatX, threatY, team);
+        if (!spot) continue;
+        if (!trySpendCoreCost(core, wantBlock)) continue;
+
+        if (colonyMod.setTileNet(spot, wantBlock, team, 0)) {
+            if (wantBlock === refs.skyguardBlock && spot.build && spot.build.items && refs.graphiteItem && core.items && core.items.get(refs.graphiteItem) >= 15) {
+                try {
+                    core.items.remove(refs.graphiteItem, 15);
+                    if (typeof spot.build.handleStack === "function") spot.build.handleStack(refs.graphiteItem, 15, null);
+                    else spot.build.items.add(refs.graphiteItem, 15);
+                } catch (eAm) {}
+            }
+        }
+    }
+}
+
+// ==============================================================================
 // 6. LIFECYCLE & OPTIONAL HEATMAP OVERLAY
 // ==============================================================================
 function initAiCounter() {
@@ -519,17 +682,27 @@ function updateAiCounter() {
 
     if (!flagsApplied) applyNeoplasmTargetFlags();
 
-    orderAccum += Time.delta / 60.0;
-    if (orderAccum < 4.5) return;
-    orderAccum = 0;
+    var dtSec = Time.delta / 60.0;
+    orderAccum += dtSec;
+    counterBuildAccum += dtSec;
+
+    if (orderAccum < 4.5 && counterBuildAccum < 26.0) return;
 
     var snap = colonyMod.getSnapshot();
     if (!snap || snap.teamList.length === 0) {
         activeStrikeArrows = [];
+        orderAccum = 0;
         return;
     }
 
-    runFactionCounterOffensives(snap);
+    if (orderAccum >= 4.5) {
+        orderAccum = 0;
+        runFactionCounterOffensives(snap);
+    }
+    if (counterBuildAccum >= 26.0) {
+        counterBuildAccum = 0;
+        updateSmartQuarantineCounterBuild(snap);
+    }
 }
 
 function drawAiCounterOverlay() {
@@ -562,6 +735,7 @@ function drawAiCounterOverlay() {
 
 function resetWorld() {
     orderAccum = 0;
+    counterBuildAccum = 0;
     assignedByUnitId = {};
     activeStrikeArrows = [];
 }
@@ -569,6 +743,7 @@ function resetWorld() {
 module.exports = {
     initAiCounter: initAiCounter,
     updateAiCounter: updateAiCounter,
+    updateSmartQuarantineCounterBuild: updateSmartQuarantineCounterBuild,
     drawAiCounterOverlay: drawAiCounterOverlay,
     resetWorld: resetWorld
 };
