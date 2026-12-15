@@ -2,8 +2,8 @@ displayName: "Neoplasm: Living Infection + Apex"
 name: "restored-mind"
 author: "VvSeanGtvV"
 main: "classicMod.ClassicMod"
-description: "v2.7.0 Apex Unification — Standalone living Neoplasm faction & Quarantine expansion for Mindustry v160.7+. Unifies the Full Unit AI Overhaul & Global Death Avoidance Engine with Subterranean Burrow Rifts, Brood Weavers, Subterranean Lurkers, T5 Rift Sovereign, Quarantine Nanites & Swarms, T5 Bulwark Warden, Cordon Mist Drones, Skyguard Interceptors, Antigen Labs, Infestation from Within (Trojans & Conduit Sabotage), Hive Wave Rally Staging, Active Catapult Unit Scooping, Universal Ore Metabolism, Bio-Static Pulse counter-evolution, Chunk v4 Save/Load Persistence & Co-Op Visual Sync, 8-sector Ashveil campaign, Rampant Field & Tri-Front Crucible maps, and 100% Core Database Bestiary lore."
-version: "2.7.0"
+description: "v2.7.1 Apex Unification & Native Pixel-Art Polish — Standalone living Neoplasm faction & Quarantine expansion for Mindustry v160.7+. Unifies the Full Unit AI Overhaul & Global Death Avoidance Engine with Subterranean Burrow Rifts, Brood Weavers, Subterranean Lurkers, T5 Rift Sovereign, Quarantine Nanites & Swarms, T5 Bulwark Warden, Cordon Mist Drones, Skyguard Interceptors, Antigen Labs, Infestation from Within (Trojans & Conduit Sabotage), Hive Wave Rally Staging, Active Catapult Unit Scooping, Universal Ore Metabolism, Bio-Static Pulse counter-evolution, Chunk v4 Save/Load Persistence & Co-Op Visual Sync, 8-sector Ashveil campaign, Rampant Field & Tri-Front Crucible maps, and 100% Core Database Bestiary lore."
+version: "2.7.1"
 minGameVersion: "160.7"
 java: true
 contentOrder: [
