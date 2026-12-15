@@ -159,7 +159,7 @@ function createCrystalLanceWeapon(wx, wy, rotStatus, hitFx) {
     try {
         if (typeof Sounds !== "undefined") {
             if (Sounds.shootLaser) wp.shootSound = Sounds.shootLaser;
-            else if (Sounds.laser) wp.shootSound = Sounds.laser;
+            else if (Sounds.shoot) wp.shootSound = Sounds.shoot;
         }
     } catch (eS) {}
 

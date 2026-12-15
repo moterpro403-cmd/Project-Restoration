@@ -90,7 +90,7 @@ weapons: [
     alternate: true
     reload: 36
     recoil: 3.4
-    shootSound: shootBig
+    shootSound: shootArtillery
     bullet: {
       type: BasicBulletType
       damage: 165
@@ -153,7 +153,7 @@ weapons: [
     mirror: true
     alternate: true
     reload: 16
-    shootSound: spark
+    shootSound: shootArc
     bullet: {
       type: LightningBulletType
       damage: 46

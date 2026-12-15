@@ -63,7 +63,7 @@ weapons: [
     mirror: true
     alternate: true
     reload: 14
-    shootSound: spark
+    shootSound: shootArc
     bullet: {
       type: BasicBulletType
       damage: 16

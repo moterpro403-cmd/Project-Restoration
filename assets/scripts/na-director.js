@@ -144,7 +144,8 @@ function computePodCapsAndChances(colony) {
 
 function runGrowthForColony(colony) {
     var refs = colonyMod.refs;
-    var tid = String(colony.team.id);
+    var team = colony.team;
+    var tid = String(team.id);
     var stage = colony.stage;
 
     if (colony.hearts <= 0 || stage <= 0) return;

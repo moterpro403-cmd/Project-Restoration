@@ -108,7 +108,7 @@ weapons: [
     y: 4
     mirror: false
     reload: 24
-    shootSound: spark
+    shootSound: shootArc
     bullet: {
       type: LightningBulletType
       damage: 34

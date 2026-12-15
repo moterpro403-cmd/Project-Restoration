@@ -37,7 +37,7 @@ weapons: [
     mirror: true
     reload: 54
     recoil: 2.5
-    shootSound: shootBig
+    shootSound: shootArtillery
     bullet: {
       type: BasicBulletType
       damage: 110
