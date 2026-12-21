@@ -3,8 +3,6 @@ name: Build uploaded Project Restoration source ZIP
 on:
   push:
     branches: [compile-uploaded-source]
-    paths:
-      - 'Project-Restoration-GitHub-Source.zip'
   workflow_dispatch:
 
 permissions:
@@ -38,7 +36,7 @@ jobs:
 
       - name: Extract uploaded source
         run: |
-          test -f Project-Restoration-GitHub-Source.zip
+          test -s Project-Restoration-GitHub-Source.zip
           mkdir -p build-input
           unzip -q Project-Restoration-GitHub-Source.zip -d build-input
           test -f build-input/build.gradle
