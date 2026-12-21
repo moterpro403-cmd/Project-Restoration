@@ -3,7 +3,7 @@ envDisabled: 0
 size: 3
 health: 2200
 range: 225
-reload: 7
+reload: 8
 inaccuracy: 3
 recoil: 2
 liquidCapacity: 50
@@ -45,7 +45,7 @@ ammoTypes: {
   slag: {
     type: LiquidBulletType
     liquid: slag
-    damage: 46
+    damage: 26
     speed: 5.8
     lifetime: 42
     orbSize: 6.0
@@ -71,7 +71,7 @@ ammoTypes: {
   arkycite: {
     type: LiquidBulletType
     liquid: arkycite
-    damage: 34
+    damage: 26
     speed: 5.5
     lifetime: 42
     orbSize: 5.5

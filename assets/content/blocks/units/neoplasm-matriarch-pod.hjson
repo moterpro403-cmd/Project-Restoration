@@ -1,7 +1,7 @@
 type: classicMod.library.blocks.neoplasiaBlocks.CausticSpawner
 envDisabled: 0
 size: 3
-health: 480
+health: 780
 armor: 2
 selfDestruct: true
 sclOffset: 0.13

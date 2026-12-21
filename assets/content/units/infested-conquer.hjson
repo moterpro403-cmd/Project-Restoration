@@ -6,8 +6,8 @@ envRequired: 0
 type: tank
 omniMovement: false
 faceTarget: false
-health: 21500
-armor: 22
+health: 21000
+armor: 24
 speed: 0.48
 rotateSpeed: 1.6
 hitSize: 36

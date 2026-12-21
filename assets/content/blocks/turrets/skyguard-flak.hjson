@@ -4,7 +4,7 @@ size: 3
 health: 2200
 armor: 7
 range: 340
-reload: 18
+reload: 24
 recoil: 2.5
 inaccuracy: 2.0
 rotateSpeed: 6.5

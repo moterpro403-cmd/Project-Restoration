@@ -3,8 +3,8 @@ envEnabled: -1
 envDisabled: 0
 envRequired: 0
 type: legs
-health: 5200
-armor: 12
+health: 6800
+armor: 13
 speed: 0.46
 hitSize: 26
 outlineColor: "33181f"

@@ -50,8 +50,8 @@ public class RUnitTypes {
             constructor = UnitEntity::create;
             aiController = NeoplasmFlyingAI::new;
             controller = u -> useColonyAI(u) ? new NeoplasmFlyingAI() : new mindustry.ai.types.CommandAI();
-            health = 2000f;
-            armor = 5f;
+            health = 5200f;
+            armor = 9f;
             hitSize = 36f;
             accel = 0.08f;
             speed = 0.88f;
@@ -170,8 +170,8 @@ public class RUnitTypes {
             drag = 0.1f;
             speed = 1.05f;
             hitSize = 9f;
-            health = 180f;
-            armor = 1f;
+            health = 240f;
+            armor = 2f;
 
             legCount = 3;
             legMoveSpace = 1f;
@@ -235,8 +235,8 @@ public class RUnitTypes {
 
             targetAir = false;
             flying = true;
-            health = 185f;
-            armor = 1f;
+            health = 540f;
+            armor = 3f;
             hitSize = 9f;
             speed = 1.95f;
 
@@ -277,8 +277,8 @@ public class RUnitTypes {
             aiController = NeoplasmFlyingAI::new;
             controller = u -> useColonyAI(u) ? new NeoplasmFlyingAI() : new mindustry.ai.types.CommandAI();
 
-            health = 250f;
-            armor = 2f;
+            health = 720f;
+            armor = 4f;
             hitSize = 11f;
             targetGround = true;
             flying = true;
@@ -333,8 +333,8 @@ public class RUnitTypes {
             aiController = NeoplasmHugAI::new;
             controller = u -> useColonyAI(u) ? new NeoplasmHugAI() : new mindustry.ai.types.CommandAI();
 
-            health = 400f;
-            armor = 3f;
+            health = 1050f;
+            armor = 6f;
             hitSize = 11f;
             omniMovement = false;
             targetAir = false;
@@ -386,7 +386,7 @@ public class RUnitTypes {
             aiController = NeoplasmHugAI::new;
             controller = u -> useColonyAI(u) ? new NeoplasmHugAI() : new mindustry.ai.types.CommandAI();
 
-            health = 135f;
+            health = 190f;
             armor = 1f;
             hitSize = 9f;
             omniMovement = false;
@@ -439,8 +439,8 @@ public class RUnitTypes {
                 accel = 0.14f;
                 drag = 0.06f;
                 flying = true;
-                health = 130f;
-                armor = 1f;
+                health = 520f;
+                armor = 3f;
                 engineOffset = 5.75f;
                 engineSize = 0f;
                 hitSize = 9f;
@@ -517,8 +517,8 @@ public class RUnitTypes {
             payloadCapacity = Mathf.sqr(0.75f) * tilePayload;
             controller = u -> new HelperBlobAI();
 
-            armor = 1f;
-            health = 210f;
+            armor = 4f;
+            health = 620f;
             range = 15 * 8f;
             maxRange = range;
             rotateMoveFirst = true;
@@ -552,8 +552,8 @@ public class RUnitTypes {
             constructor = UnitEntity::create;
             aiController = NeoplasmFlyingAI::new;
             controller = u -> useColonyAI(u) ? new NeoplasmFlyingAI() : new mindustry.ai.types.CommandAI();
-            health = 190f;
-            armor = 1f;
+            health = 640f;
+            armor = 4f;
             speed = 1.65f;
             accel = 0.12f;
             drag = 0.05f;
@@ -616,8 +616,8 @@ public class RUnitTypes {
             constructor = LegsUnit::create;
             aiController = NeoplasmHugAI::new;
             controller = u -> useColonyAI(u) ? new NeoplasmHugAI() : new mindustry.ai.types.CommandAI();
-            health = 240f;
-            armor = 2f;
+            health = 780f;
+            armor = 5f;
             speed = 0.95f;
             drag = 0.1f;
             hitSize = 11f;
@@ -687,8 +687,8 @@ public class RUnitTypes {
             constructor = LegsUnit::create;
             aiController = NeoplasmHugAI::new;
             controller = u -> useColonyAI(u) ? new NeoplasmHugAI() : new mindustry.ai.types.CommandAI();
-            health = 2200f;
-            armor = 7f;
+            health = 7400f;
+            armor = 14f;
             speed = 0.58f;
             drag = 0.12f;
             rotateSpeed = 1.6f;

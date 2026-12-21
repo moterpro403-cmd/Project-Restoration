@@ -52,8 +52,8 @@ public class RBlocks {
 
         heart = new CausticHeart("neoplasm-cardius") {{
             requirements(Category.effect, with(Items.beryllium, 1));
-            health = 1400;
-            armor = 2f;
+            health = 2400;
+            armor = 5f;
             attribute = Attribute.steam;
             minEfficiency = 9f - 0.0001f;
             ambientSound = RSounds.bioLoop;

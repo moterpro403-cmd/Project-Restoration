@@ -3,8 +3,8 @@ envEnabled: -1
 envDisabled: 0
 envRequired: 0
 type: legs
-health: 14500
-armor: 14
+health: 20000
+armor: 18
 speed: 0.42
 drag: 0.12
 rotateSpeed: 1.7
