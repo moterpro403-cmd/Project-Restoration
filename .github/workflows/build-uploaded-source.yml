@@ -77,12 +77,16 @@ jobs:
           # Ensure ProcessBuilder receives a homogeneous String list for the Android D8 command.
           p = Path("build-input/build.gradle")
           s = p.read_text()
-          import re
-          s = re.sub(
-              r"def deps = \\(configurations\\.compileClasspath\\.asList\\(\\) \\+ configurations\\.runtimeClasspath\\.asList\\(\\) \\+ \\[new File\\(platformRoot, 'android\\.jar'\\)\\]\\)\\s*\\.collect \\{[^}]+\\}",
-              "def classpathJars = (configurations.compileClasspath.asList() + configurations.runtimeClasspath.asList()).unique()\\n        def deps = classpathJars.collectMany { ['--classpath', it.absolutePath] }\\n        deps += ['--lib', new File(platformRoot, 'android.jar').absolutePath]",
-              s
-          )
+          lines = s.splitlines()
+          for i, line in enumerate(lines):
+              if line.strip().startswith("def deps = "):
+                  lines[i:i+2] = [
+                      "        def classpathJars = (configurations.compileClasspath.asList() + configurations.runtimeClasspath.asList()).unique()",
+                      "        def deps = classpathJars.collectMany { ['--classpath', it.absolutePath] }",
+                      "        deps += ['--lib', new File(platformRoot, 'android.jar').absolutePath]"
+                  ]
+                  break
+          s = "\n".join(lines) + "\n"
           s = s.replace(
               "def cmd = [d8] + deps + ['--min-api', '14', '--output', outDexJar.absolutePath, desktopJar.absolutePath]",
               "def cmd = ([d8] + deps + ['--min-api', '14', '--output', outDexJar.absolutePath, desktopJar.absolutePath]).collect { it.toString() }"
