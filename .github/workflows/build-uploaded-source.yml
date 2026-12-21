@@ -74,6 +74,14 @@ jobs:
               'spawnerCap = stage <= 1 ? Math.min(4, 2 + hearts) : 3 + hearts * 3 + NeoplasmSettings.difficulty * 2 + (strain == 1 ? 1 : 0);'
           )
           p.write_text(s)
+          # Fix a decompiler-generated definite-assignment issue in colony tracking.
+          p = Path("build-input/src/classicMod/library/blocks/neoplasiaBlocks/NeoplasmColonyManager.java")
+          s = p.read_text()
+          s = s.replace(
+              'Team team = Vars.player != null && Vars.player.team() != null ? Vars.player.team() : (playerTeam = Vars.state != null && Vars.state.rules != null ? Vars.state.rules.defaultTeam : null);',
+              'playerTeam = Vars.player != null && Vars.player.team() != null ? Vars.player.team() : (Vars.state != null && Vars.state.rules != null ? Vars.state.rules.defaultTeam : null);'
+          )
+          p.write_text(s)
           PY
           chmod +x ./gradlew
           ./gradlew -p build-input deploy --no-daemon
