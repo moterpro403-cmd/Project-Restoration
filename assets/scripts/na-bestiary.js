@@ -236,7 +236,7 @@ function initBestiary() {
         Log.err("[NeoplasmBestiary] BlockDestroyEvent hook error: " + eB);
     }
 
-    // Ensure all 15 Infested Erekir units appear in both Erekir & Ashveil Core Database tabs
+    // Ensure all 15 Infested Erekir units + all 13 Ferro-Swarm units appear in both Erekir & Ashveil Core Database tabs
     var infDbUnits = [
         "restored-mind-infested-stell", "restored-mind-infested-merui", "restored-mind-infested-elude",
         "restored-mind-infested-locus", "restored-mind-infested-cleroi", "restored-mind-infested-avert",
@@ -246,13 +246,36 @@ function initBestiary() {
         "restored-mind-neoplasm-larva", "restored-mind-brood-weaver", "restored-mind-spore-lurker",
         "restored-mind-rift-sovereign",
         "restored-mind-bulwark-warden", "restored-mind-cordon-drone",
-        "restored-mind-quarantine-nanite", "restored-mind-nanite-swarm"
+        "restored-mind-quarantine-nanite", "restored-mind-nanite-swarm",
+        "restored-mind-ferro-mite", "restored-mind-ferro-drone", "restored-mind-ferro-volt",
+        "restored-mind-ferro-constructor", "restored-mind-ferro-strider", "restored-mind-ferro-harvester",
+        "restored-mind-ferro-hacker", "restored-mind-ferro-disassembler", "restored-mind-ferro-wraith",
+        "restored-mind-ferro-reaper", "restored-mind-ferro-prism", "restored-mind-ferro-aegis",
+        "restored-mind-ferro-tachyon", "restored-mind-ferro-overseer", "restored-mind-ferro-colossus"
     ];
     for (var iu = 0; iu < infDbUnits.length; iu++) {
         try {
             var uObj = Vars.content.unit(infDbUnits[iu]);
             if (uObj) ensureModDatabaseVisibility(uObj);
         } catch (eDbU) {}
+    }
+
+    var ferroDbBlocks = [
+        "restored-mind-ferro-nexus", "restored-mind-ferro-cable", "restored-mind-ferro-extractor",
+        "restored-mind-ferro-smelter", "restored-mind-ferro-processor", "restored-mind-ferro-overclock-core",
+        "restored-mind-ferro-matter-vault", "restored-mind-ferro-matter-forge", "restored-mind-ferro-blueprint-lab",
+        "restored-mind-ferro-dyson-relay", "restored-mind-ferro-printer", "restored-mind-ferro-assembler-drone-bay",
+        "restored-mind-ferro-air-hangar", "restored-mind-ferro-siege-works", "restored-mind-ferro-foundry",
+        "restored-mind-ferro-singularity-bay", "restored-mind-ferro-orbital-uplink", "restored-mind-ferro-phase-breacher",
+        "restored-mind-ferro-rail-turret", "restored-mind-ferro-tesla-pylon", "restored-mind-ferro-ion-cannon",
+        "restored-mind-ferro-shield-projector", "restored-mind-ferro-warp-gate", "restored-mind-ferro-wall",
+        "restored-mind-ferro-emp-mine", "restored-mind-ferro-jammer", "restored-mind-ferro-lidar-spire"
+    ];
+    for (var ib = 0; ib < ferroDbBlocks.length; ib++) {
+        try {
+            var bObj = Vars.content.block(ferroDbBlocks[ib]);
+            if (bObj) ensureModDatabaseVisibility(bObj);
+        } catch (eDbB) {}
     }
 
     syncRetroactiveSectorUnlocks();

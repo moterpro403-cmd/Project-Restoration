@@ -13,6 +13,7 @@ var evoMod = require("na-evolution");
 var creepMod = require("na-creep");
 var audioMod = require("na-audio");
 var unitInfectMod = require("na-unit-infect");
+var ferroMod = require("na-ferro");
 
 var pulseRings = [];
 var scannerPings = [];
@@ -68,7 +69,6 @@ function getPylonCleanseCons() {
         if (!isUnitValid(u)) return;
         var hasRot = !!(refs.rotStatus && u.hasEffect && u.hasEffect(refs.rotStatus));
         var hasInf = (unitInfectMod.getInfestedUnitProgress(u) > 0.01);
-        if (!hasRot && !hasInf) return;
         var list = ctxPylons;
         if (!list) return;
         for (var k = 0; k < list.length; k++) {
@@ -80,6 +80,9 @@ function getPylonCleanseCons() {
             if (ddx * ddx + ddy * ddy <= ctxPylonR2) {
                 if (hasRot && u.unapply) u.unapply(refs.rotStatus);
                 if (hasInf) unitInfectMod.cleanseUnit(u, 0.45);
+                if (ferroMod && typeof ferroMod.cleanseFerroUnitOverride === "function") {
+                    ferroMod.cleanseFerroUnitOverride(u, 0.45);
+                }
                 break;
             }
         }
@@ -121,6 +124,9 @@ function getDroneCleanseCons() {
         if (refs.rotStatus && ally.unapply) ally.unapply(refs.rotStatus);
         if (cachedSnareStatus && ally.unapply) ally.unapply(cachedSnareStatus);
         unitInfectMod.cleanseUnit(ally, 0.30);
+        if (ferroMod && typeof ferroMod.cleanseFerroUnitOverride === "function") {
+            ferroMod.cleanseFerroUnitOverride(ally, 0.35);
+        }
     });
     return cachedDroneCleanseCons;
 }
@@ -138,6 +144,9 @@ function getMistCleanseCons() {
         if (cachedSnareStatus && ally.unapply) ally.unapply(cachedSnareStatus);
         if (refs.hematoDrainStatus && ally.unapply) ally.unapply(refs.hematoDrainStatus);
         unitInfectMod.cleanseUnit(ally, 0.35);
+        if (ferroMod && typeof ferroMod.cleanseFerroUnitOverride === "function") {
+            ferroMod.cleanseFerroUnitOverride(ally, 0.40);
+        }
     });
     return cachedMistCleanseCons;
 }
@@ -158,6 +167,9 @@ function getFlagshipAuraCons() {
             if (refs.rotStatus && other.unapply) other.unapply(refs.rotStatus);
             if (cachedSnareStatus && other.unapply) other.unapply(cachedSnareStatus);
             unitInfectMod.cleanseUnit(other, 0.50);
+            if (ferroMod && typeof ferroMod.cleanseFerroUnitOverride === "function") {
+                ferroMod.cleanseFerroUnitOverride(other, 0.55);
+            }
         } else {
             if (ctxStrippedEnemies[oid]) return;
             ctxStrippedEnemies[oid] = true;
@@ -238,11 +250,14 @@ function pulseQuarantinePylons(snap) {
 
     if ((Vars.net && Vars.net.client())) return;
 
-    // 0. Scrub enemy Living Vascular Creep inside every active Quarantine Pylon radius!
+    // 0. Scrub enemy Living Vascular Creep + disrupt Ferro-Swarm Nano-Mesh/Worms/Cores inside every active Pylon!
     for (var cp = 0; cp < activePylons.length; cp++) {
         var pyC = activePylons[cp];
         if (pyC && isBuildValid(pyC.build)) {
             creepMod.scrubCreepRadius(pyC.x, pyC.y, rangePx, pyC.team, true);
+            if (ferroMod && typeof ferroMod.onContainmentPulse === "function") {
+                ferroMod.onContainmentPulse(pyC.x, pyC.y, rangePx, pyC.team, 0.85);
+            }
         }
     }
 

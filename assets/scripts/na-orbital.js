@@ -18,6 +18,7 @@ var creepMod = require("na-creep");
 var evoMod = require("na-evolution");
 var metaMod = require("na-metastasis");
 var audioMod = require("na-audio");
+var ferroMod = require("na-ferro");
 
 var CHARGE_DURATION_SEC = 85.0;
 var LOCK_DURATION_SEC = 3.0;
@@ -633,8 +634,11 @@ function executeOrbitalDetonation(st) {
     var blastR = BLAST_RADIUS_TILES * Vars.tilesize;
     var blastR2 = blastR * blastR;
 
-    // 1. Wipe all Living Vascular Creep in massive 18-tile radius (world pixels!)
+    // 1. Wipe all Living Vascular Creep & disrupt Ferro-Swarm Nano-Mesh / Shield Domes / Rifts / Phoenix Cores!
     creepMod.scrubCreepRadius(wx, wy, CREEP_SCRUB_TILES * Vars.tilesize, team, false);
+    if (ferroMod && typeof ferroMod.onOrbitalSterilize === "function") {
+        ferroMod.onOrbitalSterilize(wx, wy, blastR, team);
+    }
 
     // 2. Cauterize 12-tile radius for 45 seconds (2700 ticks!) so cords & Escape Vesicles cannot regrow!
     var ctx = Math.floor(wx / Vars.tilesize);

@@ -12,6 +12,7 @@
 var colonyMod = require("na-colony");
 var creepMod = require("na-creep");
 var audioMod = require("na-audio");
+var config = require("na-config");
 
 var COL = {
     ready: false,
@@ -57,11 +58,12 @@ var phaseRifts = [];
 
 // Emergency Escape Seed-Drones: { team, unit, gx, gy, life, stage }
 var escapeSeeds = [];
+var seedSteerVec = null;
 
 // Tactical Network Strike Wave state per team: tid -> { phase: "SYNC"|"SURGE"|"DEFEND", timer }
 var strikeStateByTeam = {};
 
-// UNIQUE MACHINE GIMMICKS (v2.11.0):
+// UNIQUE MACHINE GIMMICKS (v2.11.0 - v2.12.0):
 // A. Orbiting Ion Kill-Sats (powered by ferro-orbital-uplink!)
 var killSats = [];           // { team, tid, x, y, state, timer, lockX, lockY, sweepAng, stage, tickCd }
 // B. Phoenix Chassis Reconstruction (fallen T3+ Ferro mechs re-assemble on battlefield!)
@@ -72,11 +74,24 @@ var bossChassisCdByTeam = {};
 var staticArcs = [];         // { x1, y1, x2, y2, alpha, kind } kind: 0=cyan EM, 1=mint Phoenix, 2=amber Titan
 // D. Coolant / Geothermal Terrain Synergy per team
 var terrainSynergyByTeam = {}; // tid -> { cryo, geo, label }
-// E. Overseer Interceptor & Colossus Singularity Pulse cooldowns
+// E. Overseer Interceptor, Colossus Pulse, Wraith Blink & Volt Burst cooldowns
 var unitAbilityCd = {};
+// F. Phase-Blink & Interceptor Launch Flashes
+var blinkFlashes = [];       // { x1, y1, x2, y2, alpha, isAmber }
+// G. EW Jammer Spire Disruption Arcs & Reused Bullet Scrambler Cons
+var jammerArcs = [];         // { x1, y1, x2, y2, alpha }
+var curJamTeam = null;
+var curJamX = 0;
+var curJamY = 0;
+var curJamTid = "";
+var curJamLeft = 0;
+var cachedJammerBulletCons = null;
+// H. LIDAR Target Designator Locks & Player Manual Ping Strike Beacons
+var lidarLocksByTeam = {};   // tid -> { build, x, y, tx, ty, spireX, spireY }
+var manualStrikeByTeam = {}; // tid -> { x, y, tx, ty, timer, maxTimer }
 
 // Telemetry counters for HUD & testing
-var statsByTeam = {};    // tid -> { bHacks, uHacks, drops, rifts, worms, seeds, satBeams, phoenixRevives, staticArcs, interceptors }
+var statsByTeam = {};    // tid -> counters
 
 var meshSpreadAccum = 0;
 var meshUnitAccum = 0;
@@ -84,8 +99,26 @@ var hackAccum = 0;
 var specialAccum = 0;
 var carrierAccum = 0;
 var terrainAccum = 0;
+var firmwareAccum = 0;
+var jammerTickAccum = 0;
+var jammerBulletAccum = 0;
+var lidarAccum = 0;
 var hooksBound = false;
 var cachedFRefs = null;
+var cachedBurnStatus = null;
+var cachedMeltStatus = null;
+var cachedFreezeStatus = null;
+var cachedWetStatus = null;
+var cachedStatusesLoaded = false;
+
+function ensureExtraStatuses() {
+    if (cachedStatusesLoaded) return;
+    cachedStatusesLoaded = true;
+    try { cachedBurnStatus = Vars.content.statusEffect("burning"); } catch (e1) {}
+    try { cachedMeltStatus = Vars.content.statusEffect("melting"); } catch (e2) {}
+    try { cachedFreezeStatus = Vars.content.statusEffect("freezing"); } catch (e3) {}
+    try { cachedWetStatus = Vars.content.statusEffect("wet"); } catch (e4) {}
+}
 
 function ensureColors() {
     if (COL.ready || typeof Color === "undefined") return;
@@ -104,6 +137,7 @@ function ensureColors() {
 }
 
 function showAlert(msg) {
+    if (!config.alertsEnabled()) return;
     try {
         if (Vars.ui && Vars.ui.announce) {
             Vars.ui.announce(msg);
@@ -118,7 +152,12 @@ function showAlert(msg) {
 function getTeamStats(tid) {
     var s = statsByTeam[tid];
     if (!s) {
-        s = { bHacks: 0, uHacks: 0, drops: 0, rifts: 0, worms: 0, seeds: 0, satBeams: 0, phoenixRevives: 0, staticArcs: 0, interceptors: 0 };
+        s = {
+            bHacks: 0, uHacks: 0, drops: 0, rifts: 0, worms: 0, seeds: 0,
+            satBeams: 0, phoenixRevives: 0, staticArcs: 0, interceptors: 0,
+            voltBursts: 0, wraithBlinks: 0, tachyonStrikes: 0, jammedTurrets: 0,
+            jammedShots: 0, lidarLocks: 0, fwActions: 0
+        };
         statsByTeam[tid] = s;
     }
     return s;
@@ -169,16 +208,142 @@ function getFirmwareTier(team, axis) {
     return (fw && fw.tier && fw.tier[axis]) ? fw.tier[axis] : 0;
 }
 
+function buildFirmwareTag(fw) {
+    if (!fw || !fw.tier) return "";
+    var codes = [
+        ["A", fw.tier.armor || 0],
+        ["T", fw.tier.thermal || 0],
+        ["C", fw.tier.cryo || 0],
+        ["F", fw.tier.flak || 0],
+        ["B", fw.tier.breach || 0],
+        ["S", fw.tier.swarm || 0]
+    ];
+    var parts = [];
+    for (var i = 0; i < codes.length; i++) {
+        if (codes[i][1] > 0) parts.push(codes[i][0] + codes[i][1]);
+    }
+    return parts.join(" ");
+}
+
 function getFirmwareBonus(team) {
     var fw = team ? firmwareByTeam[String(team.id)] : null;
-    if (!fw) return { spawnShield: 0, printMult: 1.0, siegeBias: 0, airBias: 0, totalTiers: 0 };
+    if (!fw) {
+        return {
+            spawnShield: 0, printMult: 1.0, salvageMult: 1.0, shieldRegenMult: 1.0,
+            hackSpeedMult: 1.0, siegeBias: 0, airBias: 0,
+            armorTier: 0, thermalTier: 0, cryoTier: 0, flakTier: 0, breachTier: 0, swarmTier: 0,
+            totalTiers: 0, fwTag: ""
+        };
+    }
+    var aT = fw.tier.armor || 0;
+    var tT = fw.tier.thermal || 0;
+    var cT = fw.tier.cryo || 0;
+    var fT = fw.tier.flak || 0;
+    var bT = fw.tier.breach || 0;
+    var sT = fw.tier.swarm || 0;
     return {
-        spawnShield: (fw.tier.armor || 0) * 95,
-        printMult: 1.0 + (fw.tier.swarm || 0) * 0.09,
-        siegeBias: (fw.tier.breach || 0) * 0.08,
-        airBias: (fw.tier.flak || 0) * 0.08,
-        totalTiers: fw.totalTiers || 0
+        spawnShield: aT * 95,
+        printMult: 1.0 + sT * 0.09,
+        salvageMult: 1.0 + sT * 0.10,
+        shieldRegenMult: 1.0 + cT * 0.15,
+        hackSpeedMult: 1.0 + bT * 0.16,
+        siegeBias: bT * 0.08,
+        airBias: fT * 0.08,
+        armorTier: aT,
+        thermalTier: tT,
+        cryoTier: cT,
+        flakTier: fT,
+        breachTier: bT,
+        swarmTier: sT,
+        totalTiers: fw.totalTiers || 0,
+        fwTag: buildFirmwareTag(fw)
     };
+}
+
+function updateFirmwareCombatEffects(teamSwarms, fRefs, isFerroUnitFn) {
+    if (!Groups || !Groups.unit) return;
+    ensureExtraStatuses();
+    Groups.unit.each(cons(function(u) {
+        if (!u || u.dead || !u.team || !isFerroUnitFn(u.type)) return;
+        var tid = String(u.team.id);
+        var fw = firmwareByTeam[tid];
+        if (!fw || !fw.tier || fw.totalTiers <= 0) return;
+
+        var aT = fw.tier.armor || 0;
+        var tT = fw.tier.thermal || 0;
+        var cT = fw.tier.cryo || 0;
+        var fT = fw.tier.flak || 0;
+        var bT = fw.tier.breach || 0;
+        var didAct = false;
+
+        // ARMOR: nanite hull plating repair
+        if (aT > 0 && u.health < u.maxHealth) {
+            u.heal(Math.min(u.maxHealth * 0.025, 10 * aT));
+            didAct = true;
+        }
+        // THERMAL: active Thermal Sink extinguishes burning/melting & repairs scorch damage!
+        if (tT > 0) {
+            var hot = false;
+            try {
+                if (cachedBurnStatus && u.hasEffect && u.hasEffect(cachedBurnStatus)) {
+                    u.unapply(cachedBurnStatus);
+                    hot = true;
+                }
+                if (cachedMeltStatus && u.hasEffect && u.hasEffect(cachedMeltStatus)) {
+                    u.unapply(cachedMeltStatus);
+                    hot = true;
+                }
+            } catch (eTh) {}
+            if (hot) {
+                u.heal(16 * tT);
+                if (typeof u.shield === "number") u.shield = Math.min(u.maxHealth * 0.35, u.shield + 28 * tT);
+                didAct = true;
+            }
+        }
+        // CRYO: active Cryo-Antifreeze purges freezing/wet & boosts personal capacitor shield regen!
+        if (cT > 0) {
+            try {
+                if (cachedFreezeStatus && u.hasEffect && u.hasEffect(cachedFreezeStatus)) u.unapply(cachedFreezeStatus);
+                if (cachedWetStatus && u.hasEffect && u.hasEffect(cachedWetStatus)) u.unapply(cachedWetStatus);
+            } catch (eCr) {}
+            if (typeof u.shield === "number" && u.shield < u.maxHealth * 0.30) {
+                u.shield = Math.min(u.maxHealth * 0.30, u.shield + 18 * cT);
+                didAct = true;
+            }
+        }
+        // FLAK: AA tracking burst against nearby enemy aircraft!
+        if (fT > 0 && (u.type === fRefs.mite || u.type === fRefs.aegis || u.type === fRefs.overseer || u.type === fRefs.prism)) {
+            if (typeof Units !== "undefined" && typeof Units.nearbyEnemies === "function") {
+                var hitAir = false;
+                Units.nearbyEnemies(u.team, u.x - 190, u.y - 190, 380, 380, cons(function(eu) {
+                    if (hitAir || !eu || eu.dead) return;
+                    if (!(eu.isFlying && eu.isFlying())) return;
+                    eu.damage(18 * fT);
+                    if (fRefs.overclock && u.apply) u.apply(fRefs.overclock, 65 + fT * 20);
+                    if (staticArcs.length < 28) {
+                        staticArcs.push({ x1: u.x, y1: u.y, x2: eu.x, y2: eu.y, alpha: 0.85, kind: 0 });
+                    }
+                    hitAir = true;
+                    didAct = true;
+                }));
+            }
+        }
+        // BREACH: shield-shred pulse on heavy siege units!
+        if (bT > 0 && (u.type === fRefs.harvester || u.type === fRefs.reaper || u.type === fRefs.tachyon || u.type === fRefs.colossus)) {
+            if (typeof Units !== "undefined" && typeof Units.nearbyEnemies === "function") {
+                var shred = false;
+                Units.nearbyEnemies(u.team, u.x - 210, u.y - 210, 420, 420, cons(function(eu2) {
+                    if (shred || !eu2 || eu2.dead) return;
+                    if (typeof eu2.shield === "number" && eu2.shield > 10) {
+                        eu2.shield = Math.max(0, eu2.shield - 32 * bT);
+                        shred = true;
+                        didAct = true;
+                    }
+                }));
+            }
+        }
+        if (didAct) getTeamStats(tid).fwActions++;
+    }));
 }
 
 // =============================================================================
@@ -421,6 +586,7 @@ function pickFerroReplacement(enemyBlk, fRefs, stg) {
 }
 
 function updateNanoHijacking(dtSec, teamSwarms, fRefs, isFerroBlockFn, placeFerroBlockFn) {
+    if (!config.assimilateEnabled()) return;
     if (!Groups || !Groups.build) return;
     var activeKeys = {};
 
@@ -442,6 +608,7 @@ function updateNanoHijacking(dtSec, teamSwarms, fRefs, isFerroBlockFn, placeFerr
         if (!sw || sw.nexuses.length === 0 || sw.stage < 2) continue;
         var agents = agentsByTeam[tid] || [];
         var procBonus = 1.0 + Math.min(0.75, (sw.processors ? sw.processors.length : 0) * 0.25);
+        var fwHackMult = getFirmwareBonus(sw.team).hackSpeedMult || 1.0;
 
         // Include up to 8 frontline cables as passive grey-goo subverters
         var cList = sw.cables || [];
@@ -478,7 +645,7 @@ function updateNanoHijacking(dtSec, teamSwarms, fRefs, isFerroBlockFn, placeFerr
                 hackTargets[bid] = ht;
             }
             var hpFactor = 1.0 + (1.0 - Math.max(0.1, tb.health / Math.max(1, tb.maxHealth))) * 0.70;
-            ht.prog += ag.power * procBonus * hpFactor * dtSec;
+            ht.prog += ag.power * procBonus * fwHackMult * hpFactor * dtSec;
             if (hackBeams.length < 24) {
                 hackBeams.push({ x1: ag.x, y1: ag.y, x2: tb.x, y2: tb.y, alpha: 0.95, isUnit: false });
             }
@@ -695,17 +862,17 @@ function updateSpecialOperations(dtSec, teamSwarms, fRefs, findEnemyFn, placeFer
         var hub = sw.nexuses[0];
         if (!hub || hub.dead || !hub.tile) continue;
 
-        // Tactical Network Strike Wave cycle (SYNC -> SURGE -> DEFEND)
+        // Tactical Network Strike Wave cycle (SYNC 8s -> SURGE 26s)
         var stw = strikeStateByTeam[tid];
         if (!stw) {
-            stw = { phase: "SYNC", timer: 10.0 };
+            stw = { phase: "SYNC", timer: 8.0 };
             strikeStateByTeam[tid] = stw;
         }
         stw.timer -= dtSec;
         if (stw.timer <= 0) {
             if (stw.phase === "SYNC") {
                 stw.phase = "SURGE";
-                stw.timer = 24.0;
+                stw.timer = 26.0;
                 // Overclock buff on Surge start
                 if (fRefs.overclock && Groups && Groups.unit) {
                     Groups.unit.each(cons(function(u) {
@@ -716,20 +883,24 @@ function updateSpecialOperations(dtSec, teamSwarms, fRefs, findEnemyFn, placeFer
                 }
             } else {
                 stw.phase = "SYNC";
-                stw.timer = 10.0;
+                stw.timer = 8.0;
             }
         }
 
+        // Priority strike target: Player Ping Strike > LIDAR Designator Lock > nearest enemy objective
+        var prio = getPriorityTargetForTeam(sw.team);
+
         // Charge Orbital Drop Uplinks
-        if (sw.orbitalUplinks && sw.orbitalUplinks.length > 0) {
+        if (config.dropPodsEnabled() && sw.orbitalUplinks && sw.orbitalUplinks.length > 0) {
             var curOrb = (typeof sw.orbitalCd === "number") ? sw.orbitalCd : 18.0;
             sw.orbitalCd = Math.max(0, curOrb - dtSec * (1.0 + (sw.orbitalUplinks.length - 1) * 0.35));
             if (sw.orbitalCd <= 0 && orbitalDrops.length < 4) {
-                var targetObj = findEnemyFn(sw.team, hub.tile.x, hub.tile.y);
+                var targetObj = prio ? { x: prio.tx, y: prio.ty, precise: true } : findEnemyFn(sw.team, hub.tile.x, hub.tile.y);
                 if (targetObj) {
                     var ang = Math.random() * Math.PI * 2;
-                    var dx = Math.cos(ang) * (10 + Math.random() * 8);
-                    var dy = Math.sin(ang) * (10 + Math.random() * 8);
+                    var spread = targetObj.precise ? (2 + Math.random() * 4) : (10 + Math.random() * 8);
+                    var dx = Math.cos(ang) * spread;
+                    var dy = Math.sin(ang) * spread;
                     var tx = Math.max(5, Math.min(Vars.world.width() - 6, Math.round(targetObj.x + dx)));
                     var ty = Math.max(5, Math.min(Vars.world.height() - 6, Math.round(targetObj.y + dy)));
                     var tTile = Vars.world.tile(tx, ty);
@@ -745,6 +916,7 @@ function updateSpecialOperations(dtSec, teamSwarms, fRefs, findEnemyFn, placeFer
                             maxTimer: 4.5,
                             stage: sw.stage
                         });
+                        audioMod.playDropSiren(tx * ts, ty * ts);
                         showAlert("[#ffaa3b]ORBITAL DROP DETECTED: Ferro Strike Pod incoming at (" + tx + ", " + ty + ")![]");
                     }
                 }
@@ -752,14 +924,14 @@ function updateSpecialOperations(dtSec, teamSwarms, fRefs, findEnemyFn, placeFer
         }
 
         // Charge Subspace Phase Breachers
-        if (sw.phaseBreachers && sw.phaseBreachers.length > 0) {
+        if (config.riftsEnabled() && sw.phaseBreachers && sw.phaseBreachers.length > 0) {
             var curRift = (typeof sw.riftCd === "number") ? sw.riftCd : 24.0;
             sw.riftCd = Math.max(0, curRift - dtSec * (1.0 + (sw.phaseBreachers.length - 1) * 0.35));
             if (sw.riftCd <= 0 && phaseRifts.length < 3) {
-                var rObj = findEnemyFn(sw.team, hub.tile.x, hub.tile.y);
+                var rObj = prio ? { x: prio.tx, y: prio.ty, precise: true } : findEnemyFn(sw.team, hub.tile.x, hub.tile.y);
                 if (rObj) {
                     var rAng = Math.random() * Math.PI * 2;
-                    var rDist = 16 + Math.random() * 8;
+                    var rDist = rObj.precise ? (5 + Math.random() * 5) : (16 + Math.random() * 8);
                     var rtx = Math.max(6, Math.min(Vars.world.width() - 7, Math.round(rObj.x + Math.cos(rAng) * rDist)));
                     var rty = Math.max(6, Math.min(Vars.world.height() - 7, Math.round(rObj.y + Math.sin(rAng) * rDist)));
                     var rTile = Vars.world.tile(rtx, rty);
@@ -769,6 +941,8 @@ function updateSpecialOperations(dtSec, teamSwarms, fRefs, findEnemyFn, placeFer
                             team: sw.team,
                             x: rtx * ts,
                             y: rty * ts,
+                            tx: rtx,
+                            ty: rty,
                             stage: sw.stage,
                             state: "WARNING",
                             timer: 6.0,
@@ -777,6 +951,7 @@ function updateSpecialOperations(dtSec, teamSwarms, fRefs, findEnemyFn, placeFer
                             hp: 1100,
                             maxHp: 1100
                         });
+                        audioMod.playOrbitalCharge(rtx * ts, rty * ts);
                         showAlert("[#5ce1ff]SUBSPACE PHASE RIFT opening at (" + rtx + ", " + rty + ") in 6s![]");
                     }
                 }
@@ -793,6 +968,7 @@ function updateSpecialOperations(dtSec, teamSwarms, fRefs, findEnemyFn, placeFer
             var odTid = String(od.team.id);
             getTeamStats(odTid).drops++;
             dropStreaks.push({ x: od.x, y: od.y, alpha: 1.0 });
+            audioMod.playOrbitalStrike(od.x, od.y);
             try {
                 if (typeof Units !== "undefined" && typeof Units.nearbyEnemies === "function") {
                     Units.nearbyEnemies(od.team, od.x - 96, od.y - 96, 192, 192, cons(function(eu) {
@@ -808,10 +984,12 @@ function updateSpecialOperations(dtSec, teamSwarms, fRefs, findEnemyFn, placeFer
                 var odCnt = (od.team.data && od.team.data().unitCount) ? od.team.data().unitCount : 0;
                 if (odCnt < 36) {
                     if (od.stage >= 4) {
-                        if (fRefs.reaper) fRefs.reaper.spawn(od.team, od.x + 10, od.y);
+                        if (fRefs.wraith) fRefs.wraith.spawn(od.team, od.x + 10, od.y);
+                        else if (fRefs.reaper) fRefs.reaper.spawn(od.team, od.x + 10, od.y);
                         if (fRefs.hacker) fRefs.hacker.spawn(od.team, od.x, od.y + 10);
                     } else {
                         if (fRefs.strider) fRefs.strider.spawn(od.team, od.x + 10, od.y);
+                        if (fRefs.volt) fRefs.volt.spawn(od.team, od.x - 10, od.y);
                         if (fRefs.hacker) fRefs.hacker.spawn(od.team, od.x, od.y + 10);
                     }
                 }
@@ -843,6 +1021,7 @@ function updateSpecialOperations(dtSec, teamSwarms, fRefs, findEnemyFn, placeFer
             if (rf.timer <= 0) {
                 rf.state = "OPEN";
                 rf.waveCd = 0.2;
+                audioMod.playArcZap(rf.x, rf.y);
                 getTeamStats(String(rf.team.id)).rifts++;
             }
         } else {
@@ -854,7 +1033,8 @@ function updateSpecialOperations(dtSec, teamSwarms, fRefs, findEnemyFn, placeFer
                     var rfCnt = (rf.team.data && rf.team.data().unitCount) ? rf.team.data().unitCount : 0;
                     if (rfCnt < 38) {
                         if (rf.stage >= 4) {
-                            if (fRefs.reaper) fRefs.reaper.spawn(rf.team, rf.x + 12, rf.y);
+                            if (fRefs.wraith && Math.random() < 0.5) fRefs.wraith.spawn(rf.team, rf.x + 12, rf.y);
+                            else if (fRefs.reaper) fRefs.reaper.spawn(rf.team, rf.x + 12, rf.y);
                             if (fRefs.prism) fRefs.prism.spawn(rf.team, rf.x - 12, rf.y);
                         } else {
                             if (fRefs.strider) fRefs.strider.spawn(rf.team, rf.x + 12, rf.y);
@@ -898,12 +1078,6 @@ function updateSpecialOperations(dtSec, teamSwarms, fRefs, findEnemyFn, placeFer
                 try { es.unit.kill(); } catch (eK) {}
                 escapeSeeds.splice(si, 1);
             }
-        } else {
-            // Gently nudge Seed-Drone toward its escape target
-            var len = Math.sqrt(d2E);
-            try {
-                es.unit.move((dxE / len) * 2.4 * dtSec * 30, (dyE / len) * 2.4 * dtSec * 30);
-            } catch (eMv) {}
         }
     }
 }
@@ -947,16 +1121,21 @@ function bindApexEvents(teamSwarms, isFerroUnitFn, isFerroBlockFn) {
             var procs = (sw && sw.processors) ? sw.processors.length : 0;
             recordFirmwarePressure(u.team, "swarm", 14, procs);
 
+            var fr = cachedFRefs;
+            // FERRO-VOLT EMP DETONATION: capacitor rupture blasts nearby turrets & units!
+            if (fr && fr.volt && u.type === fr.volt) {
+                triggerVoltEmpBurst(u.team, u.x, u.y, fr);
+            }
+
             // PHOENIX CHASSIS RECONSTRUCTION: fallen T3+ Ferro units drop a glowing Holographic Chassis Core!
             var uid = String(u.id);
             if (reconstructedUnitIds[uid]) {
                 delete reconstructedUnitIds[uid];
                 return;
             }
-            var fr = cachedFRefs;
             if (!fr || !sw || sw.nexuses.length === 0) return;
-            var isT3Plus = (u.type === fr.reaper || u.type === fr.prism || u.type === fr.aegis ||
-                u.type === fr.overseer || u.type === fr.colossus);
+            var isT3Plus = (u.type === fr.wraith || u.type === fr.reaper || u.type === fr.prism ||
+                u.type === fr.aegis || u.type === fr.tachyon || u.type === fr.overseer || u.type === fr.colossus);
             if (!isT3Plus) return;
             var isBoss = (u.type === fr.colossus);
             if (isBoss && (bossChassisCdByTeam[tid] || 0) > 0) return;
@@ -1018,9 +1197,13 @@ function bindApexEvents(teamSwarms, isFerroUnitFn, isFerroBlockFn) {
 }
 
 // =============================================================================
-// 8. ORBITING ION KILL-SATS (Powered by ferro-orbital-uplink!)
+// 8. ORBITING ION KILL-SATS (Powered by ferro-orbital-uplink + LIDAR/Ping lock!)
 // =============================================================================
 function findDensestEnemyPoint(team, fallbackX, fallbackY, findEnemyFn) {
+    // Priority 1: Player manual Ping Strike OR LIDAR-painted high-value structure!
+    var prio = getPriorityTargetForTeam(team);
+    if (prio) return { x: prio.x, y: prio.y, found: true };
+
     var bestX = fallbackX;
     var bestY = fallbackY;
     var bestScore = -1;
@@ -1099,7 +1282,7 @@ function updateKillSats(dtSec, teamSwarms, fRefs, findEnemyFn) {
             var dy = tgt.y - sat.y;
             var dist = Math.sqrt(dx * dx + dy * dy);
             if (dist > 8) {
-                var spd = Math.min(dist, 92 * dtSec);
+                var spd = Math.min(dist, 96 * dtSec);
                 sat.x += (dx / dist) * spd;
                 sat.y += (dy / dist) * spd;
             }
@@ -1109,6 +1292,7 @@ function updateKillSats(dtSec, teamSwarms, fRefs, findEnemyFn) {
                 sat.lockX = tgt.x;
                 sat.lockY = tgt.y;
                 sat.sweepAng = Math.random() * Math.PI * 2;
+                audioMod.playOrbitalCharge(sat.x, sat.y);
             }
         } else if (sat.state === "LOCK") {
             sat.x += (sat.lockX - sat.x) * Math.min(1.0, dtSec * 2.5);
@@ -1117,6 +1301,7 @@ function updateKillSats(dtSec, teamSwarms, fRefs, findEnemyFn) {
                 sat.state = "FIRE";
                 sat.timer = 3.2;
                 sat.tickCd = 0;
+                audioMod.playOrbitalStrike(sat.x, sat.y);
                 getTeamStats(sat.tid).satBeams++;
             }
         } else {
@@ -1222,8 +1407,76 @@ function updatePhoenixReconstruction(dtSec, teamSwarms, fRefs) {
 }
 
 // =============================================================================
-// 10. OVERSEER INTERCEPTOR LAUNCH & COLOSSUS SINGULARITY CAPACITOR MATRIX
+// 10. OVERSEER INTERCEPTOR LAUNCH, COLOSSUS MATRIX & NEW UNIT GIMMICKS
+//     (Ferro-Volt EMP Detonation, Ferro-Wraith Phase-Blink, Ferro-Tachyon Arc)
 // =============================================================================
+function triggerVoltEmpBurst(team, wx, wy, fRefs) {
+    if (!team || !fRefs) return;
+    var tid = String(team.id);
+    try {
+        if (typeof Units !== "undefined" && typeof Units.nearbyEnemies === "function") {
+            var zapped = 0;
+            Units.nearbyEnemies(team, wx - 76, wy - 76, 152, 152, cons(function(eu) {
+                if (!eu || eu.dead) return;
+                eu.damage(95);
+                if (fRefs.shocked && eu.apply) eu.apply(fRefs.shocked, 220);
+                if (zapped < 4 && staticArcs.length < 28) {
+                    staticArcs.push({ x1: wx, y1: wy, x2: eu.x, y2: eu.y, alpha: 1.0, kind: 0 });
+                }
+                zapped++;
+            }));
+        }
+        // Disrupt nearby enemy turrets (reload drain + shock chip damage!)
+        if (Vars.world) {
+            var ts = Vars.tilesize || 8;
+            var tx0 = Math.floor(wx / ts);
+            var ty0 = Math.floor(wy / ts);
+            var seenB = {};
+            for (var oy = -6; oy <= 6; oy += 2) {
+                for (var ox = -6; ox <= 6; ox += 2) {
+                    var t = Vars.world.tile(tx0 + ox, ty0 + oy);
+                    if (!t || !t.build || t.build.dead || t.build.team === team) continue;
+                    var bid = String(t.build.id);
+                    if (seenB[bid]) continue;
+                    seenB[bid] = true;
+                    t.build.damage(65);
+                    try {
+                        if (typeof t.build.reloadCounter === "number") {
+                            t.build.reloadCounter = 0;
+                        }
+                    } catch (eRel) {}
+                    if (staticArcs.length < 28) {
+                        staticArcs.push({ x1: wx, y1: wy, x2: t.build.x, y2: t.build.y, alpha: 1.0, kind: 0 });
+                    }
+                }
+            }
+        }
+        if (creepMod && typeof creepMod.scrubCreepRadius === "function") {
+            creepMod.scrubCreepRadius(wx, wy, 84, team, false);
+        }
+        if (blinkFlashes.length < 18) {
+            blinkFlashes.push({ x1: wx, y1: wy, x2: wx, y2: wy, alpha: 1.0, isAmber: false });
+        }
+        audioMod.playArcZap(wx, wy);
+        getTeamStats(tid).voltBursts++;
+    } catch (eVb) {}
+}
+
+function isPassableForWalker(wx, wy) {
+    if (!Vars.world) return false;
+    var ts = Vars.tilesize || 8;
+    var tx = Math.floor(wx / ts);
+    var ty = Math.floor(wy / ts);
+    if (tx < 3 || ty < 3 || tx >= Vars.world.width() - 3 || ty >= Vars.world.height() - 3) return false;
+    var t = Vars.world.tile(tx, ty);
+    if (!t || t.solid()) return false;
+    try {
+        var fl = t.floor ? t.floor() : null;
+        if (fl && typeof fl.isDeep === "function" && fl.isDeep()) return false;
+    } catch (eF) {}
+    return true;
+}
+
 function updateCarrierAndTitanGimmicks(dtSec, teamSwarms, fRefs, isFerroUnitFn) {
     if (!Groups || !Groups.unit) return;
     for (var k in unitAbilityCd) {
@@ -1234,16 +1487,18 @@ function updateCarrierAndTitanGimmicks(dtSec, teamSwarms, fRefs, isFerroUnitFn) 
 
     Groups.unit.each(cons(function(u) {
         if (!u || u.dead || !u.team) return;
-        var isOver = (fRefs.overseer && u.type === fRefs.overseer);
-        var isCol = (fRefs.colossus && u.type === fRefs.colossus);
-        if (!isOver && !isCol) return;
+        var isOver = !!(fRefs.overseer && u.type === fRefs.overseer);
+        var isCol = !!(fRefs.colossus && u.type === fRefs.colossus);
+        var isVolt = !!(fRefs.volt && u.type === fRefs.volt);
+        var isWraith = !!(fRefs.wraith && u.type === fRefs.wraith);
+        var isTach = !!(fRefs.tachyon && u.type === fRefs.tachyon);
+        if (!isOver && !isCol && !isVolt && !isWraith && !isTach) return;
         var tid = String(u.team.id);
         var sw = teamSwarms[tid];
-        if (!sw) return;
         var uid = String(u.id);
 
-        if (isOver) {
-            // Overseer Carrier: repair/shield up to 3 nearby allies + launch Interceptor Mite every 8.5s!
+        if (isOver && sw) {
+            // Overseer Carrier: repair/shield up to 3 nearby allies + single capped Interceptor Mite launch!
             var linked = 0;
             if (typeof Units !== "undefined" && typeof Units.nearby === "function") {
                 Units.nearby(u.team, u.x - 165, u.y - 165, 330, 330, cons(function(ally) {
@@ -1261,13 +1516,18 @@ function updateCarrierAndTitanGimmicks(dtSec, teamSwarms, fRefs, isFerroUnitFn) 
                 if (cnt < 50) {
                     try {
                         var ang = Math.random() * Math.PI * 2;
-                        fRefs.mite.spawn(u.team, u.x + Math.cos(ang) * 18, u.y + Math.sin(ang) * 18);
+                        var sx = u.x + Math.cos(ang) * 18;
+                        var sy = u.y + Math.sin(ang) * 18;
+                        fRefs.mite.spawn(u.team, sx, sy);
                         unitAbilityCd[uid] = 8.5;
+                        if (blinkFlashes.length < 18) {
+                            blinkFlashes.push({ x1: u.x, y1: u.y, x2: sx, y2: sy, alpha: 0.9, isAmber: true });
+                        }
                         getTeamStats(tid).interceptors++;
                     } catch (eInt) {}
                 }
             }
-        } else if (isCol) {
+        } else if (isCol && sw) {
             // Colossus Titan: Singularity Capacitor Tethers to 4 nearby allies + 160px Anti-Swarm EMP Pulse!
             var tLinked = 0;
             if (typeof Units !== "undefined" && typeof Units.nearby === "function") {
@@ -1299,12 +1559,499 @@ function updateCarrierAndTitanGimmicks(dtSec, teamSwarms, fRefs, isFerroUnitFn) 
                     creepMod.scrubCreepRadius(u.x, u.y, 140, u.team, false);
                 }
             }
+        } else if (isVolt && !unitAbilityCd[uid]) {
+            // Ferro-Volt EMP Runner: triggers a proximity EMP discharge when reaching enemy clusters/turrets!
+            var hasCloseEnemy = false;
+            if (typeof Units !== "undefined" && typeof Units.nearbyEnemies === "function") {
+                Units.nearbyEnemies(u.team, u.x - 44, u.y - 44, 88, 88, cons(function(eu) {
+                    if (eu && !eu.dead) hasCloseEnemy = true;
+                }));
+            }
+            if (!hasCloseEnemy && Vars.world) {
+                var vtx = Math.floor(u.x / Vars.tilesize);
+                var vty = Math.floor(u.y / Vars.tilesize);
+                for (var voy = -4; voy <= 4 && !hasCloseEnemy; voy += 2) {
+                    for (var vox = -4; vox <= 4 && !hasCloseEnemy; vox += 2) {
+                        var vt = Vars.world.tile(vtx + vox, vty + voy);
+                        if (vt && vt.build && !vt.build.dead && vt.build.team !== u.team) hasCloseEnemy = true;
+                    }
+                }
+            }
+            if (hasCloseEnemy) {
+                unitAbilityCd[uid] = 4.5;
+                triggerVoltEmpBurst(u.team, u.x, u.y, fRefs);
+            }
+        } else if (isWraith && !unitAbilityCd[uid]) {
+            // Ferro-Wraith Phase-Blink Assassin: blinks past walls onto backline generators/turrets, or blinks out when low HP!
+            var lowHp = (u.health < u.maxHealth * 0.48);
+            var blinkTargetX = 0;
+            var blinkTargetY = 0;
+            var foundBlink = false;
+            if (lowHp) {
+                // Emergency evade blink back toward friendly Nexus or away from closest enemy
+                var retreatAng = Math.random() * Math.PI * 2;
+                if (sw && sw.nexuses && sw.nexuses.length > 0 && sw.nexuses[0]) {
+                    retreatAng = Math.atan2(sw.nexuses[0].y - u.y, sw.nexuses[0].x - u.x);
+                }
+                for (var rStep = 92; rStep >= 56 && !foundBlink; rStep -= 18) {
+                    var rx = u.x + Math.cos(retreatAng) * rStep;
+                    var ry = u.y + Math.sin(retreatAng) * rStep;
+                    if (isPassableForWalker(rx, ry)) {
+                        blinkTargetX = rx;
+                        blinkTargetY = ry;
+                        foundBlink = true;
+                    }
+                }
+            } else if (Vars.world) {
+                // Offensive assassin blink toward a nearby enemy generator/reactor/turret/factory at 84..220px!
+                var wtx = Math.floor(u.x / Vars.tilesize);
+                var wty = Math.floor(u.y / Vars.tilesize);
+                var bestPri = -1;
+                var tgtB = null;
+                for (var woy = -26; woy <= 26; woy += 4) {
+                    for (var wox = -26; wox <= 26; wox += 4) {
+                        var wt = Vars.world.tile(wtx + wox, wty + woy);
+                        if (!wt || !wt.build || wt.build.dead || wt.build.team === u.team) continue;
+                        var bdx = wt.build.x - u.x;
+                        var bdy = wt.build.y - u.y;
+                        var bd2 = bdx * bdx + bdy * bdy;
+                        if (bd2 < 84 * 84 || bd2 > 224 * 224) continue;
+                        var bn = String(wt.build.block.name || "").toLowerCase();
+                        var pri = 1;
+                        if (bn.indexOf("reactor") >= 0 || bn.indexOf("generator") >= 0 || bn.indexOf("overclock") >= 0) pri = 4;
+                        else if ((typeof Turret !== "undefined" && wt.build.block instanceof Turret) || bn.indexOf("turret") >= 0) pri = 3;
+                        else if (bn.indexOf("factory") >= 0 || bn.indexOf("pod") >= 0 || bn.indexOf("printer") >= 0) pri = 2;
+                        if (pri > bestPri) {
+                            bestPri = pri;
+                            tgtB = wt.build;
+                        }
+                    }
+                }
+                if (tgtB) {
+                    var bang = Math.atan2(tgtB.y - u.y, tgtB.x - u.x);
+                    var bDist = Math.min(92, Math.max(58, Math.sqrt((tgtB.x - u.x) * (tgtB.x - u.x) + (tgtB.y - u.y) * (tgtB.y - u.y)) - 44));
+                    var tryOffs = [0, 0.45, -0.45];
+                    for (var bi2 = 0; bi2 < tryOffs.length && !foundBlink; bi2++) {
+                        var bx = u.x + Math.cos(bang + tryOffs[bi2]) * bDist;
+                        var by = u.y + Math.sin(bang + tryOffs[bi2]) * bDist;
+                        if (isPassableForWalker(bx, by)) {
+                            blinkTargetX = bx;
+                            blinkTargetY = by;
+                            foundBlink = true;
+                        }
+                    }
+                }
+            }
+            if (foundBlink) {
+                var oxW = u.x;
+                var oyW = u.y;
+                try {
+                    u.set(blinkTargetX, blinkTargetY);
+                    if (typeof u.shield === "number") u.shield = Math.min(u.maxHealth * 0.45, u.shield + 260);
+                    if (fRefs.overclock && u.apply) u.apply(fRefs.overclock, 90);
+                    unitAbilityCd[uid] = 6.5;
+                    if (blinkFlashes.length < 18) {
+                        blinkFlashes.push({ x1: oxW, y1: oyW, x2: blinkTargetX, y2: blinkTargetY, alpha: 1.0, isAmber: false });
+                    }
+                    audioMod.playArcZap(blinkTargetX, blinkTargetY);
+                    getTeamStats(tid).wraithBlinks++;
+                } catch (eWb) {}
+            }
+        } else if (isTach && !unitAbilityCd[uid]) {
+            // Ferro-Tachyon Siege Rail-Artillery: resonant EMP follow-up arc on high-HP targets within 330px!
+            if (typeof Units !== "undefined" && typeof Units.nearbyEnemies === "function") {
+                var heavyFoe = null;
+                Units.nearbyEnemies(u.team, u.x - 330, u.y - 330, 660, 660, cons(function(eu) {
+                    if (!eu || eu.dead) return;
+                    if (!heavyFoe || eu.maxHealth > heavyFoe.maxHealth) heavyFoe = eu;
+                }));
+                if (heavyFoe) {
+                    unitAbilityCd[uid] = 4.2;
+                    heavyFoe.damage(85);
+                    if (typeof heavyFoe.shield === "number" && heavyFoe.shield > 0) {
+                        heavyFoe.shield = Math.max(0, heavyFoe.shield - 140);
+                    }
+                    if (fRefs.shocked && heavyFoe.apply) heavyFoe.apply(fRefs.shocked, 140);
+                    if (staticArcs.length < 28) {
+                        staticArcs.push({ x1: u.x, y1: u.y, x2: heavyFoe.x, y2: heavyFoe.y, alpha: 1.0, kind: 2 });
+                    }
+                    getTeamStats(tid).tachyonStrikes++;
+                }
+            }
         }
     }));
 }
 
 // =============================================================================
-// 11. COOLANT & GEOTHERMAL TERRAIN SYNERGY (Machine Biome Counterpart!)
+// 11. EW JAMMER SPIRES (Turret Reload Jamming + Slow Missile Scrambler!)
+// =============================================================================
+function getJammerBulletCons() {
+    if (cachedJammerBulletCons) return cachedJammerBulletCons;
+    cachedJammerBulletCons = cons(function(bul) {
+        if (curJamLeft <= 0 || !bul || !bul.type || bul.team === curJamTeam) return;
+        if (bul.type.absorbable === false) return;
+        var dx = bul.x - curJamX;
+        var dy = bul.y - curJamY;
+        if (dx * dx + dy * dy > 136 * 136) return;
+        // Scramble missiles, artillery & homing projectiles (leaves fast rail/laser shots intact for fair counterplay!)
+        var spd = (bul.type.speed || 0);
+        var isMissile = !!(bul.type.homingPower && bul.type.homingPower > 0.01) || (spd > 0.5 && spd <= 6.2);
+        if (!isMissile) return;
+        try {
+            if (typeof bul.absorb === "function") bul.absorb();
+            else bul.remove();
+            curJamLeft--;
+            if (jammerArcs.length < 24) {
+                jammerArcs.push({ x1: curJamX, y1: curJamY, x2: bul.x, y2: bul.y, alpha: 0.95 });
+            }
+            if (curJamTid) getTeamStats(curJamTid).jammedShots++;
+        } catch (eJb) {}
+    });
+    return cachedJammerBulletCons;
+}
+
+var cachedJammerTurretCons = null;
+var curJamTTeam = null;
+var curJamTX = 0;
+var curJamTY = 0;
+var curJamTTid = "";
+var curJamTDt = 0.42;
+var curJamTLeft = 0;
+
+function getJammerTurretCons() {
+    if (cachedJammerTurretCons) return cachedJammerTurretCons;
+    cachedJammerTurretCons = cons(function(tb) {
+        if (curJamTLeft <= 0 || !tb || tb.dead || !tb.block || !tb.team || tb.team === curJamTTeam) return;
+        if (typeof Team !== "undefined" && tb.team === Team.derelict) return;
+        var dx = tb.x - curJamTX;
+        var dy = tb.y - curJamTY;
+        if (dx * dx + dy * dy > 152 * 152) return;
+        var isTur = false;
+        try {
+            if (typeof BlockFlag !== "undefined" && tb.block.flags && tb.block.flags.contains(BlockFlag.turret)) isTur = true;
+        } catch (eTf) {}
+        if (!isTur && typeof tb.reloadCounter === "number") isTur = true;
+        if (!isTur) return;
+        try {
+            if (typeof tb.reloadCounter === "number") {
+                tb.reloadCounter = Math.max(0, tb.reloadCounter - 24 * curJamTDt);
+            }
+            if (jammerArcs.length < 24) {
+                jammerArcs.push({ x1: curJamTX, y1: curJamTY, x2: tb.x, y2: tb.y, alpha: 0.90 });
+            }
+            curJamTLeft--;
+            if (curJamTTid) getTeamStats(curJamTTid).jammedTurrets++;
+        } catch (eJt) {}
+    });
+    return cachedJammerTurretCons;
+}
+
+function updateJammerSpires(dtSec, teamSwarms, doBulletScramble) {
+    if (!Vars.world) return;
+    var bCons = doBulletScramble ? getJammerBulletCons() : null;
+    var tCons = getJammerTurretCons();
+    var hasAllB = (typeof Vars.indexer !== "undefined" && Vars.indexer && typeof Vars.indexer.allBuildings === "function");
+
+    for (var tid in teamSwarms) {
+        if (!Object.prototype.hasOwnProperty.call(teamSwarms, tid)) continue;
+        var sw = teamSwarms[tid];
+        if (!sw || !sw.jammers || sw.jammers.length === 0) continue;
+
+        for (var i = 0; i < sw.jammers.length; i++) {
+            var jb = sw.jammers[i];
+            if (!jb || jb.dead || !jb.tile) continue;
+
+            // 1. Slow/disrupt up to 5 enemy turrets within 152px (~19 tiles) regardless of turret footprint!
+            curJamTTeam = sw.team;
+            curJamTX = jb.x;
+            curJamTY = jb.y;
+            curJamTTid = tid;
+            curJamTDt = dtSec;
+            curJamTLeft = 5;
+            try {
+                if (hasAllB) {
+                    Vars.indexer.allBuildings(jb.x, jb.y, 152, tCons);
+                } else if (Groups && Groups.build) {
+                    Groups.build.each(tCons);
+                }
+            } catch (eJt2) {}
+            curJamTTeam = null;
+
+            // 2. Scramble up to 2 slow missiles/artillery shells per sweep within 136px!
+            if (doBulletScramble && bCons && Groups && Groups.bullet && typeof Groups.bullet.intersect === "function") {
+                curJamTeam = sw.team;
+                curJamX = jb.x;
+                curJamY = jb.y;
+                curJamTid = tid;
+                curJamLeft = 2;
+                try {
+                    Groups.bullet.intersect(jb.x - 136, jb.y - 136, 272, 272, bCons);
+                } catch (eBi) {}
+                curJamTeam = null;
+            }
+        }
+    }
+}
+
+// =============================================================================
+// 12. LIDAR TARGET DESIGNATORS & PLAYER MANUAL PING STRIKE BEACONS
+// =============================================================================
+function setManualStrikeTarget(team, wx, wy) {
+    if (!team || !Vars.world) return false;
+    var ts = Vars.tilesize || 8;
+    var tx = Math.max(3, Math.min(Vars.world.width() - 4, Math.floor(wx / ts)));
+    var ty = Math.max(3, Math.min(Vars.world.height() - 4, Math.floor(wy / ts)));
+    var tid = String(team.id);
+    manualStrikeByTeam[tid] = {
+        x: tx * ts,
+        y: ty * ts,
+        tx: tx,
+        ty: ty,
+        timer: 35.0,
+        maxTimer: 35.0
+    };
+    audioMod.playOrbitalCharge(tx * ts, ty * ts);
+    return true;
+}
+
+function getManualStrikeTarget(team) {
+    if (!team) return null;
+    var m = manualStrikeByTeam[String(team.id)];
+    return (m && m.timer > 0) ? m : null;
+}
+
+function getLidarLock(team) {
+    if (!team) return null;
+    var lk = lidarLocksByTeam[String(team.id)];
+    if (lk && lk.build && !lk.build.dead) return lk;
+    return null;
+}
+
+function getPriorityTargetForTeam(team) {
+    if (!team) return null;
+    var man = getManualStrikeTarget(team);
+    if (man) return { x: man.x, y: man.y, tx: man.tx, ty: man.ty, kind: "PING" };
+    var lk = getLidarLock(team);
+    if (lk) return { x: lk.x, y: lk.y, tx: lk.tx, ty: lk.ty, kind: "LIDAR" };
+    return null;
+}
+
+function updateLidarDesignators(dtSec, teamSwarms) {
+    // Decay manual Ping Strike beacons
+    for (var mTid in manualStrikeByTeam) {
+        if (!Object.prototype.hasOwnProperty.call(manualStrikeByTeam, mTid)) continue;
+        manualStrikeByTeam[mTid].timer -= dtSec;
+        if (manualStrikeByTeam[mTid].timer <= 0) delete manualStrikeByTeam[mTid];
+    }
+
+    if (!Groups || !Groups.build) return;
+
+    for (var tid in teamSwarms) {
+        if (!Object.prototype.hasOwnProperty.call(teamSwarms, tid)) continue;
+        var sw = teamSwarms[tid];
+        if (!sw || !sw.lidarSpires || sw.lidarSpires.length === 0) {
+            delete lidarLocksByTeam[tid];
+            continue;
+        }
+        var spire = sw.lidarSpires[0];
+        if (!spire || spire.dead) {
+            delete lidarLocksByTeam[tid];
+            continue;
+        }
+        var cur = lidarLocksByTeam[tid];
+        if (!cur || !cur.build || cur.build.dead || cur.build.team === sw.team) {
+            // Paint highest-value enemy structure across the battlefield!
+            var bestB = null;
+            var bestScore = -999999;
+            Groups.build.each(cons(function(eb) {
+                if (!eb || eb.dead || !eb.tile || !eb.team || eb.team === sw.team) return;
+                if (typeof Team !== "undefined" && eb.team === Team.derelict) return;
+                var bn = String(eb.block.name || "").toLowerCase();
+                var val = 0;
+                if (bn.indexOf("cardius") >= 0 || bn.indexOf("ferro-nexus") >= 0) val = 95;
+                else if (bn.indexOf("reactor") >= 0 || bn.indexOf("overclock") >= 0 || bn.indexOf("uplink") >= 0 || bn.indexOf("breacher") >= 0) val = 85;
+                else if (bn.indexOf("pod") >= 0 || bn.indexOf("foundry") >= 0 || bn.indexOf("factory") >= 0 || bn.indexOf("hangar") >= 0) val = 68;
+                else if ((typeof BlockFlag !== "undefined" && eb.block.flags && eb.block.flags.contains(BlockFlag.turret)) || bn.indexOf("turret") >= 0 || bn.indexOf("ion") >= 0) val = 55;
+                else if ((eb.block.size || 1) >= 3) val = 45;
+                else return;
+                var distTiles = (Math.abs(eb.tile.x - spire.tile.x) + Math.abs(eb.tile.y - spire.tile.y));
+                var sc = val - distTiles * 0.22;
+                if (sc > bestScore) {
+                    bestScore = sc;
+                    bestB = eb;
+                }
+            }));
+            if (bestB && bestB.tile) {
+                lidarLocksByTeam[tid] = {
+                    build: bestB,
+                    x: bestB.x,
+                    y: bestB.y,
+                    tx: bestB.tile.x,
+                    ty: bestB.tile.y,
+                    spireX: spire.x,
+                    spireY: spire.y
+                };
+                getTeamStats(tid).lidarLocks++;
+            } else {
+                delete lidarLocksByTeam[tid];
+            }
+        } else {
+            cur.spireX = spire.x;
+            cur.spireY = spire.y;
+            cur.x = cur.build.x;
+            cur.y = cur.build.y;
+            // Subtle LIDAR laser resonance damage on painted non-core structures!
+            try {
+                var isCore = false;
+                if (cur.build.block && cur.build.block.flags && typeof BlockFlag !== "undefined") {
+                    isCore = cur.build.block.flags.contains(BlockFlag.core);
+                }
+                if (!isCore) cur.build.damage(20 * dtSec);
+            } catch (eLd) {}
+        }
+    }
+}
+
+// =============================================================================
+// 13. COUNTERPLAY API (Orbital Sterilization Beacon + Quarantine Containment)
+//     & URGENT HUD BANNER + STRIKE PHASE ACCESSOR
+// =============================================================================
+function scrubNanoMeshRadius(wx, wy, radiusPx, cleanerTeam) {
+    var removed = 0;
+    if (meshKeys.length === 0) return 0;
+    var r2 = radiusPx * radiusPx;
+    for (var i = meshKeys.length - 1; i >= 0; i--) {
+        var ent = meshByKey[meshKeys[i]];
+        if (!ent) continue;
+        if (cleanerTeam && ent.team === cleanerTeam) continue;
+        var dx = ent.wx - wx;
+        var dy = ent.wy - wy;
+        if (dx * dx + dy * dy <= r2) {
+            removeMeshEnt(ent);
+            removed++;
+        }
+    }
+    return removed;
+}
+
+function cleanseFerroSabotageUnit(u, amount) {
+    if (!u) return false;
+    var uid = String(u.id);
+    var ov = unitOverrides[uid];
+    if (!ov) return false;
+    ov.prog -= (amount || 0.45);
+    if (ov.prog <= 0) delete unitOverrides[uid];
+    return true;
+}
+
+function disruptFerroAt(wx, wy, radiusPx, cleanerTeam, power) {
+    var pwr = power || 1.0;
+    var r2 = radiusPx * radiusPx;
+    var summary = { mesh: 0, cores: 0, rifts: 0, worms: 0, hacks: 0 };
+
+    summary.mesh = scrubNanoMeshRadius(wx, wy, radiusPx, cleanerTeam);
+
+    // Damage or vaporize Phoenix Chassis Reconstruction Cores!
+    for (var ci = chassisCores.length - 1; ci >= 0; ci--) {
+        var cc = chassisCores[ci];
+        if (cleanerTeam && cc.team === cleanerTeam) continue;
+        var cdx = cc.x - wx;
+        var cdy = cc.y - wy;
+        if (cdx * cdx + cdy * cdy <= r2) {
+            cc.hp -= 420 * pwr;
+            if (cc.hp <= 0) {
+                chassisCores.splice(ci, 1);
+                summary.cores++;
+            }
+        }
+    }
+
+    // Destabilize active Subspace Phase Rifts!
+    for (var ri = phaseRifts.length - 1; ri >= 0; ri--) {
+        var rf = phaseRifts[ri];
+        if (cleanerTeam && rf.team === cleanerTeam) continue;
+        var rdx = rf.x - wx;
+        var rdy = rf.y - wy;
+        if (rdx * rdx + rdy * rdy <= r2) {
+            rf.hp -= 650 * pwr;
+            if (rf.hp <= 0) {
+                phaseRifts.splice(ri, 1);
+                summary.rifts++;
+            }
+        }
+    }
+
+    // Purge Nano-Worm viruses on friendly structures inside containment radius!
+    for (var wk in wormTargets) {
+        if (!Object.prototype.hasOwnProperty.call(wormTargets, wk)) continue;
+        var wt = wormTargets[wk];
+        if (!wt || !wt.build || wt.build.dead) continue;
+        if (cleanerTeam && wt.team === cleanerTeam) continue;
+        var wdx = wt.build.x - wx;
+        var wdy = wt.build.y - wy;
+        if (wdx * wdx + wdy * wdy <= r2) {
+            delete wormTargets[wk];
+            summary.worms++;
+        }
+    }
+
+    // Interrupt active Building Nano-Hijacks!
+    for (var hk in hackTargets) {
+        if (!Object.prototype.hasOwnProperty.call(hackTargets, hk)) continue;
+        var ht = hackTargets[hk];
+        if (!ht) continue;
+        if (cleanerTeam && ht.team === cleanerTeam) continue;
+        var hdx = ht.x - wx;
+        var hdy = ht.y - wy;
+        if (hdx * hdx + hdy * hdy <= r2) {
+            ht.prog -= 0.65 * pwr;
+            if (ht.prog <= 0) {
+                delete hackTargets[hk];
+                summary.hacks++;
+            }
+        }
+    }
+    return summary;
+}
+
+function getUrgentApexBanner(excludeTeam) {
+    // 1. Active hostile Subspace Phase Rift
+    for (var ri = 0; ri < phaseRifts.length; ri++) {
+        var rf = phaseRifts[ri];
+        if (excludeTeam && rf.team === excludeTeam) continue;
+        var rtx = Math.round(rf.x / (Vars.tilesize || 8));
+        var rty = Math.round(rf.y / (Vars.tilesize || 8));
+        var rState = (rf.state === "WARNING") ? ("OPENING in " + Math.ceil(rf.timer) + "s") : ("OPEN (" + rf.wavesLeft + " waves)");
+        return "[#5ce1ff]FERRO SUBSPACE RIFT — " + rState + "[]\n[white]Coordinates (" + rtx + ", " + rty + ")  |  Anchor HP: " + Math.max(0, Math.round(rf.hp)) + "/" + rf.maxHp;
+    }
+    // 2. Incoming hostile Orbital Drop-Pod Strike
+    for (var oi = 0; oi < orbitalDrops.length; oi++) {
+        var od = orbitalDrops[oi];
+        if (excludeTeam && od.team === excludeTeam) continue;
+        return "[#ffaa3b]INCOMING FERRO ORBITAL DROP-POD (" + Math.ceil(od.timer) + "s)[]\n[white]Impact Zone: (" + od.tx + ", " + od.ty + ") — Brace for EMP Strike Squad!";
+    }
+    // 3. Fleeing hostile Cloud-Seed Escape Drones
+    var seeds = 0;
+    for (var si = 0; si < escapeSeeds.length; si++) {
+        var es = escapeSeeds[si];
+        if (!es || !es.unit || es.unit.dead) continue;
+        if (excludeTeam && es.team === excludeTeam) continue;
+        seeds++;
+    }
+    if (seeds > 0) {
+        return "[#5ce1ff]CLOUD-SEED PROTOCOL ACTIVE — INTERCEPT SEED-DRONES![]\n[white]Active Escape Seed-Drones: " + seeds + " — Destroy before Nexus reconstruction!";
+    }
+    return null;
+}
+
+function getStrikePhase(team) {
+    if (!team) return "SURGE";
+    var st = strikeStateByTeam[String(team.id)];
+    return st ? st.phase : "SURGE";
+}
+
+// =============================================================================
+// 14. COOLANT & GEOTHERMAL TERRAIN SYNERGY (Machine Biome Counterpart!)
 // =============================================================================
 function updateTerrainSynergy(teamSwarms) {
     if (!Vars.world) return;
@@ -1357,9 +2104,38 @@ function updateFerroApex(dt, teamSwarms, fRefs, isFerroBlockFn, isFerroUnitFn, f
         staticArcs[ai].alpha -= dt * 2.6;
         if (staticArcs[ai].alpha <= 0) staticArcs.splice(ai, 1);
     }
+    for (var fli = blinkFlashes.length - 1; fli >= 0; fli--) {
+        blinkFlashes[fli].alpha -= dt * 2.4;
+        if (blinkFlashes[fli].alpha <= 0) blinkFlashes.splice(fli, 1);
+    }
+    for (var ji = jammerArcs.length - 1; ji >= 0; ji--) {
+        jammerArcs[ji].alpha -= dt * 2.8;
+        if (jammerArcs[ji].alpha <= 0) jammerArcs.splice(ji, 1);
+    }
 
     if (Vars.net && Vars.net.client()) return;
     bindApexEvents(teamSwarms, isFerroUnitFn, isFerroBlockFn);
+
+    // Smooth 60 FPS flight steering for active Emergency Escape Seed-Drones (zero teleport jitter!)
+    if (escapeSeeds.length > 0) {
+        if (!seedSteerVec) seedSteerVec = new Vec2();
+        for (var esi = 0; esi < escapeSeeds.length; esi++) {
+            var es = escapeSeeds[esi];
+            if (!es || !es.unit || es.unit.dead) continue;
+            var sdx = es.gx - es.unit.x;
+            var sdy = es.gy - es.unit.y;
+            var sd2 = sdx * sdx + sdy * sdy;
+            if (sd2 > 16 * 16) {
+                try {
+                    var sSpd = (es.unit.type && es.unit.type.speed) ? es.unit.type.speed : 2.6;
+                    seedSteerVec.set(sdx, sdy).setLength(sSpd);
+                    if (typeof es.unit.movePref === "function") es.unit.movePref(seedSteerVec);
+                    else if (typeof es.unit.moveAt === "function") es.unit.moveAt(seedSteerVec);
+                    if (typeof es.unit.lookAt === "function") es.unit.lookAt(es.gx, es.gy);
+                } catch (eSeedMv) {}
+            }
+        }
+    }
 
     // Passive Quantum Processor firmware compilation (boosted +25% by Cryo-Cooled terrain!)
     for (var tid in teamSwarms) {
@@ -1384,6 +2160,12 @@ function updateFerroApex(dt, teamSwarms, fRefs, isFerroBlockFn, isFerroUnitFn, f
         updateNanoMesh(teamSwarms, fRefs, isFerroBlockFn, isFerroUnitFn);
     }
 
+    firmwareAccum += dt;
+    if (firmwareAccum >= 0.90) {
+        firmwareAccum = 0;
+        updateFirmwareCombatEffects(teamSwarms, fRefs, isFerroUnitFn);
+    }
+
     hackAccum += dt;
     if (hackAccum >= 0.45) {
         var hDt = hackAccum;
@@ -1391,6 +2173,25 @@ function updateFerroApex(dt, teamSwarms, fRefs, isFerroBlockFn, isFerroUnitFn, f
         updateNanoHijacking(hDt, teamSwarms, fRefs, isFerroBlockFn, placeFerroBlockFn);
         updateUnitCyberHijacking(hDt, teamSwarms, fRefs, isFerroUnitFn);
         updatePhoenixReconstruction(hDt, teamSwarms, fRefs);
+    }
+
+    jammerTickAccum += dt;
+    jammerBulletAccum += dt;
+    if (jammerTickAccum >= 0.42 || jammerBulletAccum >= 0.14) {
+        var doBul = (jammerBulletAccum >= 0.14);
+        var jDt = (jammerTickAccum >= 0.42) ? jammerTickAccum : 0;
+        if (jDt > 0) jammerTickAccum = 0;
+        if (doBul) jammerBulletAccum = 0;
+        if (jDt > 0 || doBul) {
+            updateJammerSpires(jDt > 0 ? jDt : 0.14, teamSwarms, doBul);
+        }
+    }
+
+    lidarAccum += dt;
+    if (lidarAccum >= 0.60) {
+        var lDt = lidarAccum;
+        lidarAccum = 0;
+        updateLidarDesignators(lDt, teamSwarms);
     }
 
     specialAccum += dt;
@@ -1402,7 +2203,7 @@ function updateFerroApex(dt, teamSwarms, fRefs, isFerroBlockFn, isFerroUnitFn, f
     }
 
     carrierAccum += dt;
-    if (carrierAccum >= 1.5) {
+    if (carrierAccum >= 0.85) {
         var cDt = carrierAccum;
         carrierAccum = 0;
         updateCarrierAndTitanGimmicks(cDt, teamSwarms, fRefs, isFerroUnitFn);
@@ -1426,11 +2227,15 @@ function drawFerroApexEffects(teamSwarms) {
     for (var uk0 in unitOverrides) { if (Object.prototype.hasOwnProperty.call(unitOverrides, uk0)) { hasOv = true; break; } }
     var hasWorms = false;
     for (var wk0 in wormTargets) { if (Object.prototype.hasOwnProperty.call(wormTargets, wk0)) { hasWorms = true; break; } }
+    var hasLidar = false;
+    for (var lk0 in lidarLocksByTeam) { if (Object.prototype.hasOwnProperty.call(lidarLocksByTeam, lk0)) { hasLidar = true; break; } }
+    var hasMan = false;
+    for (var mk0 in manualStrikeByTeam) { if (Object.prototype.hasOwnProperty.call(manualStrikeByTeam, mk0)) { hasMan = true; break; } }
 
-    if (meshKeys.length === 0 && !hasHacks && !hasOv && !hasWorms &&
+    if (meshKeys.length === 0 && !hasHacks && !hasOv && !hasWorms && !hasLidar && !hasMan &&
         hackBeams.length === 0 && orbitalDrops.length === 0 && dropStreaks.length === 0 &&
-        phaseRifts.length === 0 && escapeSeeds.length === 0 &&
-        killSats.length === 0 && chassisCores.length === 0 && staticArcs.length === 0) return;
+        phaseRifts.length === 0 && escapeSeeds.length === 0 && blinkFlashes.length === 0 &&
+        jammerArcs.length === 0 && killSats.length === 0 && chassisCores.length === 0 && staticArcs.length === 0) return;
 
     try {
         var cam = Core.camera;
@@ -1469,7 +2274,7 @@ function drawFerroApexEffects(teamSwarms) {
             }
         }
 
-        // 2. HIGH-VISIBILITY CYBER-WARFARE, KILL-SAT, PHOENIX & CAPACITOR VFX
+        // 2. HIGH-VISIBILITY CYBER-WARFARE, KILL-SAT, PHOENIX, JAMMER, LIDAR & BLINK VFX
         Draw.z(Layer.effect);
 
         // 2a. Nano-Hijacking & Cyber-Override Beams
@@ -1600,7 +2405,6 @@ function drawFerroApexEffects(teamSwarms) {
                 Lines.line(sat.x, sat.y + 260, sat.x, sat.y);
                 Lines.poly(sat.x, sat.y, 4, 14, (tNow * 4.0) % 360);
             } else {
-                // FIRE: Blazing cyan-white Orbital Ion Beam (+ twin Solar Lance in S4!)
                 var bW = (sat.stage >= 4) ? 14 : 10;
                 Draw.color(COL.cyn2);
                 Draw.alpha(0.45 + pulse * 0.25);
@@ -1652,6 +2456,70 @@ function drawFerroApexEffects(teamSwarms) {
             Lines.line(mx, my, ar.x2, ar.y2);
         }
 
+        // 2k. Ferro-Wraith Phase-Blink & Volt EMP Flash Streaks!
+        for (var fli = 0; fli < blinkFlashes.length; fli++) {
+            var bf = blinkFlashes[fli];
+            Draw.color(bf.isAmber ? COL.amb2 : COL.cyn2);
+            Draw.alpha(bf.alpha * 0.80);
+            Lines.stroke(2.6 * bf.alpha);
+            Lines.line(bf.x1, bf.y1, bf.x2, bf.y2);
+            Draw.color(bf.isAmber ? COL.amb3 : COL.cyn3);
+            Draw.alpha(bf.alpha);
+            Lines.stroke(1.4 * bf.alpha);
+            Lines.poly(bf.x2, bf.y2, 6, 8 + (1.0 - bf.alpha) * 28, (tNow * 3.0) % 360);
+        }
+
+        // 2l. EW Jammer Spire Disruption Arcs!
+        for (var ji = 0; ji < jammerArcs.length; ji++) {
+            var ja = jammerArcs[ji];
+            Draw.color(COL.cyn2);
+            Draw.alpha(ja.alpha * 0.72);
+            Lines.stroke(1.6 * ja.alpha);
+            Lines.line(ja.x1, ja.y1, ja.x2, ja.y2);
+            Draw.color(COL.cyn3);
+            Draw.alpha(ja.alpha * 0.85);
+            Lines.poly(ja.x2, ja.y2, 4, 7 + (1.0 - ja.alpha) * 6, (tNow * 4.5) % 360);
+        }
+
+        // 2m. LIDAR Target Designator Lock Beams & Painted Diamond Reticle!
+        for (var lTid in lidarLocksByTeam) {
+            if (!Object.prototype.hasOwnProperty.call(lidarLocksByTeam, lTid)) continue;
+            var lk = lidarLocksByTeam[lTid];
+            if (!lk || !lk.build || lk.build.dead) continue;
+            if (Math.abs(lk.x - camX) <= hw + 120 && Math.abs(lk.y - camY) <= hh + 120) {
+                Draw.color(COL.amb2);
+                Draw.alpha(0.32 + pulse * 0.25);
+                Lines.stroke(1.2);
+                Lines.line(lk.spireX, lk.spireY, lk.x, lk.y);
+                Draw.color(COL.amb2);
+                Draw.alpha(0.85);
+                Lines.stroke(1.8);
+                Lines.poly(lk.x, lk.y, 4, 15 + pulse * 3, 45);
+                Draw.color(COL.cyn3);
+                Draw.alpha(0.90);
+                Lines.stroke(1.2);
+                Lines.poly(lk.x, lk.y, 4, 9, (tNow * 2.4) % 360);
+            }
+        }
+
+        // 2n. Player Manual Ping Strike Target Beacon!
+        for (var mTid in manualStrikeByTeam) {
+            if (!Object.prototype.hasOwnProperty.call(manualStrikeByTeam, mTid)) continue;
+            var ms = manualStrikeByTeam[mTid];
+            if (!ms || ms.timer <= 0) continue;
+            if (Math.abs(ms.x - camX) > hw || Math.abs(ms.y - camY) > hh) continue;
+            Draw.color(COL.cyn3);
+            Draw.alpha(0.85);
+            Lines.stroke(2.0);
+            Lines.circle(ms.x, ms.y, 18 + pulse * 4);
+            Lines.line(ms.x - 24, ms.y, ms.x + 24, ms.y);
+            Lines.line(ms.x, ms.y - 24, ms.x, ms.y + 24);
+            Draw.color(COL.amb2);
+            Draw.alpha(0.90);
+            Lines.stroke(2.2);
+            Lines.arc(ms.x, ms.y, 24, Math.max(0.05, ms.timer / Math.max(1, ms.maxTimer)));
+        }
+
         Lines.stroke(1);
         Draw.reset();
     } catch (eDraw) {}
@@ -1680,6 +2548,7 @@ function getApexSummary(team) {
     return {
         meshTiles: meshCnt,
         firmwareTiers: fw ? fw.totalTiers : 0,
+        fwTag: buildFirmwareTag(fw),
         bHacks: st.bHacks,
         uHacks: st.uHacks,
         drops: st.drops,
@@ -1690,12 +2559,21 @@ function getApexSummary(team) {
         phoenixRevives: st.phoenixRevives,
         staticArcs: st.staticArcs,
         interceptors: st.interceptors,
+        voltBursts: st.voltBursts,
+        wraithBlinks: st.wraithBlinks,
+        tachyonStrikes: st.tachyonStrikes,
+        jammedTurrets: st.jammedTurrets,
+        jammedShots: st.jammedShots,
+        lidarLocks: st.lidarLocks,
+        fwActions: st.fwActions,
+        hasLidarLock: !!getLidarLock(team),
+        hasManualPing: !!getManualStrikeTarget(team),
         activeSats: satCnt,
         activeChassis: chCnt,
         activeRifts: phaseRifts.length,
         activeDrops: orbitalDrops.length,
         synergy: syn.label,
-        wavePhase: swWave ? swWave.phase : "SYNC"
+        wavePhase: swWave ? swWave.phase : "SURGE"
     };
 }
 
@@ -1742,6 +2620,10 @@ function resetWorld() {
     reconstructedUnitIds = {};
     bossChassisCdByTeam = {};
     staticArcs = [];
+    blinkFlashes = [];
+    jammerArcs = [];
+    lidarLocksByTeam = {};
+    manualStrikeByTeam = {};
     terrainSynergyByTeam = {};
     unitAbilityCd = {};
     statsByTeam = {};
@@ -1751,6 +2633,11 @@ function resetWorld() {
     specialAccum = 0;
     carrierAccum = 0;
     terrainAccum = 0;
+    firmwareAccum = 0;
+    jammerTickAccum = 0;
+    jammerBulletAccum = 0;
+    lidarAccum = 0;
+    curJamTeam = null;
 }
 
 module.exports = {
@@ -1761,6 +2648,16 @@ module.exports = {
     getFirmwareBonus: getFirmwareBonus,
     getTerrainSynergy: getTerrainSynergy,
     triggerEscapeSeedDrones: triggerEscapeSeedDrones,
+    triggerVoltEmpBurst: triggerVoltEmpBurst,
+    setManualStrikeTarget: setManualStrikeTarget,
+    getManualStrikeTarget: getManualStrikeTarget,
+    getPriorityTargetForTeam: getPriorityTargetForTeam,
+    getLidarLock: getLidarLock,
+    scrubNanoMeshRadius: scrubNanoMeshRadius,
+    cleanseFerroSabotageUnit: cleanseFerroSabotageUnit,
+    disruptFerroAt: disruptFerroAt,
+    getUrgentApexBanner: getUrgentApexBanner,
+    getStrikePhase: getStrikePhase,
     getApexSummary: getApexSummary,
     exportApexPersist: exportApexPersist,
     importApexPersist: importApexPersist,

@@ -23,6 +23,7 @@ var KEYS = {
     RIFTS: "neoplasm-apex-rifts",
     NANITES: "neoplasm-apex-nanites",
     RALLY: "neoplasm-apex-rally",
+    FERRO_SWARM: "neoplasm-apex-ferro-swarm",
     INTERVAL: "neoplasm-apex-interval"
 };
 
@@ -48,6 +49,7 @@ var DEFAULTS = {
     RIFTS: true,
     NANITES: true,
     RALLY: true,
+    FERRO_SWARM: true,
     INTERVAL: 65
 };
 
@@ -143,6 +145,10 @@ function rallyEnabled() {
     return Core.settings.getBool(KEYS.RALLY, DEFAULTS.RALLY);
 }
 
+function ferroSwarmEnabled() {
+    return Core.settings.getBool(KEYS.FERRO_SWARM, DEFAULTS.FERRO_SWARM);
+}
+
 function getGrowthIntervalSec() {
     return clampInt(Core.settings.getInt(KEYS.INTERVAL, DEFAULTS.INTERVAL), 30, 180, DEFAULTS.INTERVAL);
 }
@@ -171,5 +177,6 @@ module.exports = {
     riftsEnabled: riftsEnabled,
     nanitesEnabled: nanitesEnabled,
     rallyEnabled: rallyEnabled,
+    ferroSwarmEnabled: ferroSwarmEnabled,
     getGrowthIntervalSec: getGrowthIntervalSec
 };

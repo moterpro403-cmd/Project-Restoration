@@ -54,8 +54,10 @@ public class ClassicMod extends Mod {
             for (String flyName : new String[]{
                     "restored-mind-ferro-mite",
                     "restored-mind-ferro-drone",
+                    "restored-mind-ferro-constructor",
                     "restored-mind-ferro-harvester",
                     "restored-mind-ferro-hacker",
+                    "restored-mind-ferro-disassembler",
                     "restored-mind-ferro-prism",
                     "restored-mind-ferro-aegis",
                     "restored-mind-ferro-overseer"
@@ -66,8 +68,11 @@ public class ClassicMod extends Mod {
                 ut.controller = unit -> RUnitTypes.useFerroAI(unit) ? new NeoplasmFlyingAI() : new CommandAI();
             }
             for (String legName : new String[]{
+                    "restored-mind-ferro-volt",
                     "restored-mind-ferro-strider",
+                    "restored-mind-ferro-wraith",
                     "restored-mind-ferro-reaper",
+                    "restored-mind-ferro-tachyon",
                     "restored-mind-ferro-colossus"
             }) {
                 UnitType ut = content.unit(legName);
@@ -86,16 +91,23 @@ public class ClassicMod extends Mod {
                     "restored-mind-ferro-singularity-bay",
                     "restored-mind-ferro-smelter",
                     "restored-mind-ferro-processor",
+                    "restored-mind-ferro-matter-forge",
+                    "restored-mind-ferro-blueprint-lab",
                     "restored-mind-ferro-air-hangar",
                     "restored-mind-ferro-siege-works",
                     "restored-mind-ferro-orbital-uplink",
-                    "restored-mind-ferro-phase-breacher"
+                    "restored-mind-ferro-phase-breacher",
+                    "restored-mind-ferro-lidar-spire"
             }) {
                 Block fb = content.block(facName);
                 if (fb != null) fb.flags = EnumSet.of(BlockFlag.factory);
             }
+            Block fJammer = content.block("restored-mind-ferro-jammer");
+            if (fJammer != null) fJammer.flags = EnumSet.of(BlockFlag.turret);
             Block fOver = content.block("restored-mind-ferro-overclock-core");
             if (fOver != null) fOver.flags = EnumSet.of(BlockFlag.reactor);
+            Block fDyson = content.block("restored-mind-ferro-dyson-relay");
+            if (fDyson != null) fDyson.flags = EnumSet.of(BlockFlag.reactor);
             Block fVault = content.block("restored-mind-ferro-matter-vault");
             if (fVault != null) fVault.flags = EnumSet.of(BlockFlag.storage);
             Block fExt = content.block("restored-mind-ferro-extractor");

@@ -50,13 +50,6 @@ abilities: [
     max: 1600
     cooldown: 320
   }
-  {
-    type: UnitSpawnAbility
-    unit: ferro-mite
-    spawnTime: 480
-    spawnX: 0
-    spawnY: -10
-  }
 ]
 weapons: [
   {

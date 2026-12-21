@@ -160,6 +160,7 @@ function appendApexSettings(t) {
     t.checkPref(config.KEYS.RIFTS, config.DEFAULTS.RIFTS);
     t.checkPref(config.KEYS.NANITES, config.DEFAULTS.NANITES);
     t.checkPref(config.KEYS.RALLY, config.DEFAULTS.RALLY);
+    t.checkPref(config.KEYS.FERRO_SWARM, config.DEFAULTS.FERRO_SWARM);
     t.checkPref(config.KEYS.DROP_PODS, config.DEFAULTS.DROP_PODS);
     t.checkPref(config.KEYS.LOGISTICS, config.DEFAULTS.LOGISTICS);
     t.sliderPref(config.KEYS.INTERVAL, config.DEFAULTS.INTERVAL, 30, 180, 10, makeIntervalProcessor());

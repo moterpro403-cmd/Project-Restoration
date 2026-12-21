@@ -120,31 +120,32 @@ public class NeoplasmHugAI extends NeoplasmAIController {
             stuckCheckY = unit.y;
 
             int role = getUnitRole();
-            boolean isCrawler = !unit.type.omniMovement && unit.type.crushDamage > 0f;
+            boolean isVoltRunner = unit.type != null && "restored-mind-ferro-volt".equals(unit.type.name);
+            boolean isCrawler = (!unit.type.omniMovement && unit.type.crushDamage > 0f) || isVoltRunner;
             boolean isTank = !unit.type.omniMovement && !unit.type.faceTarget;
 
             if (isCrawler) {
-                // Crawlers (Worm, Mule) drive directly forward to train fixed maws and connect crush damage!
+                // Crawlers (Worm, Mule) & Ferro-Volt EMP runners drive directly into contact range!
                 float tgtHit = target instanceof Sized s ? s.hitSize() : 1f;
-                float contactDist = (unit.hitSize + tgtHit) * 0.45f;
+                float contactDist = isVoltRunner ? Math.max(18f, (unit.hitSize + tgtHit) * 0.65f) : (unit.hitSize + tgtHit) * 0.45f;
                 if (!unit.within(target, contactDist)) {
                     unit.movePref(vec.set(target).sub(unit).limit(unit.speed()));
                 }
             } else if (isTank) {
                 // Rotating-turret tanks hold steady standoff without awkward sideways strafe.
-                if (unit.within(target, effRange * 0.42f)) {
+                if (unit.within(target, effRange * 0.40f)) {
                     float backX = unit.x + (unit.x - target.getX());
                     float backY = unit.y + (unit.y - target.getY());
                     moveTowardGroundSafe(backX, backY, 0.85f, true);
-                } else if (!unit.within(target, effRange * 0.74f)) {
+                } else if (!unit.within(target, effRange * 0.76f)) {
                     moveTowardGroundSafe(target.getX(), target.getY(), 1.0f, true);
                 }
             } else if (role == ROLE_ARTILLERY) {
-                // Artillery & Snipers hold [0.62..0.84 * range], backing away if rushed and strafing safely!
-                if (unit.within(target, effRange * 0.56f)) {
+                // Artillery & Snipers hold [0.54..0.84 * range], backing away if rushed and strafing smoothly!
+                if (unit.within(target, effRange * 0.54f)) {
                     float kiteX = unit.x + (unit.x - target.getX());
                     float kiteY = unit.y + (unit.y - target.getY());
-                    moveTowardGroundSafe(kiteX, kiteY, 0.95f, true);
+                    moveTowardGroundSafe(kiteX, kiteY, 0.92f, true);
                 } else if (!unit.within(target, effRange * 0.84f)) {
                     moveTowardGroundSafe(target.getX(), target.getY(), 1.0f, true);
                 } else {
@@ -209,25 +210,32 @@ public class NeoplasmHugAI extends NeoplasmAIController {
         if (target == null) return;
         Tile cur = unit.tileOn();
         int sign = ensureStrafeSign();
+        if (strafeFlipCd > 0f) strafeFlipCd = Math.max(0f, strafeFlipCd - arc.util.Time.delta);
+
         float toTgt = unit.angleTo(target);
         float a1 = toTgt + 90f * sign;
         float x1 = unit.x + Angles.trnsx(a1, 18f);
         float y1 = unit.y + Angles.trnsy(a1, 18f);
+        boolean pass1 = isGroundPointPassable(x1, y1, cur);
         float curThr = avoidThreat && NeoplasmSettings.globalDeathAvoidance ? sampleGroundThreatAt(unit.x, unit.y) : 0f;
+        boolean safe1 = !avoidThreat || !NeoplasmSettings.globalDeathAvoidance || sampleGroundThreatAt(x1, y1) <= curThr + 0.65f;
 
-        if (isGroundPointPassable(x1, y1, cur)
-                && (!avoidThreat || !NeoplasmSettings.globalDeathAvoidance || sampleGroundThreatAt(x1, y1) <= curThr + 0.5f)) {
-            unit.movePref(vec.trns(a1, unit.speed() * 0.90f));
+        if (pass1 && (safe1 || strafeFlipCd > 0f)) {
+            unit.movePref(vec.trns(a1, unit.speed() * 0.84f));
             return;
         }
 
-        // Flip strafe direction when blocked by walls/cliffs or higher threat
-        strafeSign = -sign;
-        float a2 = toTgt + 90f * strafeSign;
-        float x2 = unit.x + Angles.trnsx(a2, 18f);
-        float y2 = unit.y + Angles.trnsy(a2, 18f);
-        if (isGroundPointPassable(x2, y2, cur)) {
-            unit.movePref(vec.trns(a2, unit.speed() * 0.90f));
+        // Flip strafe direction with cooldown hysteresis so walkers never jitter left-right at wall/threat edges!
+        if (!pass1 || strafeFlipCd <= 0f) {
+            int altSign = -sign;
+            float a2 = toTgt + 90f * altSign;
+            float x2 = unit.x + Angles.trnsx(a2, 18f);
+            float y2 = unit.y + Angles.trnsy(a2, 18f);
+            if (isGroundPointPassable(x2, y2, cur)) {
+                strafeSign = altSign;
+                strafeFlipCd = 105f; // ~1.75s commitment before allowing another reversal
+                unit.movePref(vec.trns(a2, unit.speed() * 0.84f));
+            }
         }
     }
 

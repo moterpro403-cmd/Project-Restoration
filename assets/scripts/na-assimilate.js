@@ -849,6 +849,7 @@ function updateInfectorHunterSteering(snap) {
         if (!u || u.dead || u.type !== infType) continue;
         if (!colonyMod.useColonyAI(u)) continue;
 
+        var bestEnt = null;
         var bestX = -1;
         var bestY = -1;
         var bestScore = -999999;
@@ -865,6 +866,7 @@ function updateInfectorHunterSteering(snap) {
             var sc = 240 + infBonus - d * 0.7;
             if (sc > bestScore) {
                 bestScore = sc;
+                bestEnt = ib;
                 bestX = ib.x;
                 bestY = ib.y;
             }
@@ -883,6 +885,7 @@ function updateInfectorHunterSteering(snap) {
             var sc2 = 190 + infBonus2 - d2 * 0.75;
             if (sc2 > bestScore) {
                 bestScore = sc2;
+                bestEnt = tb;
                 bestX = tb.x;
                 bestY = tb.y;
             }
@@ -905,11 +908,22 @@ function updateInfectorHunterSteering(snap) {
             var sc3 = uBonus + dmgBonus - d3 * 0.72;
             if (sc3 > bestScore) {
                 bestScore = sc3;
+                bestEnt = targetU;
                 bestX = targetU.x;
                 bestY = targetU.y;
             }
         }
 
+        if (bestEnt) {
+            try {
+                // Feed the chosen target into native 60 FPS NeoplasmFlyingAI so flight stays silky-smooth!
+                var ctrl = (typeof u.controller === "function") ? u.controller() : null;
+                if (ctrl && typeof ctrl.target !== "undefined") {
+                    ctrl.target = bestEnt;
+                    continue;
+                }
+            } catch (eCtrl) {}
+        }
         if (bestX >= 0) {
             var tdx = bestX - u.x;
             var tdy = bestY - u.y;

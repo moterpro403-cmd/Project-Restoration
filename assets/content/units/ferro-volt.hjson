@@ -1,0 +1,62 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: legs
+health: 240
+armor: 2
+speed: 1.85
+rotateSpeed: 5.8
+hitSize: 9
+outlineColor: "252731"
+legCount: 4
+legLength: 9
+legBaseOffset: 2
+legExtension: -1.5
+legMoveSpace: 1.25
+hovering: true
+allowLegStep: true
+faceTarget: true
+targetFlags: [
+  turret
+  generator
+  battery
+  factory
+]
+immunities: [
+  shocked
+  electrified
+  bio-rot
+]
+parts: [
+  {
+    type: ShapePart
+    y: 3
+    progress: warmup
+    circle: true
+    radius: 0.9
+    radiusTo: 2.3
+    color: "5ce1ff"
+    colorTo: "ccf8ff"
+    layer: 110
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 3.5
+    y: 4
+    mirror: true
+    reload: 18
+    shootSound: shootArc
+    bullet: {
+      type: LightningBulletType
+      damage: 18
+      lightningLength: 10
+      lightningColor: "5ce1ff"
+      status: shocked
+      statusDuration: 110
+    }
+  }
+]

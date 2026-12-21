@@ -245,6 +245,9 @@ public class RUnitTypes {
             armor = 3f;
             hitSize = 9f;
             speed = 1.95f;
+            accel = 0.10f;
+            drag = 0.045f;
+            rotateSpeed = 4.2f;
 
             abilities.add(new LiquidExplodeAbility() {{
                 liquid = Liquids.neoplasm;
@@ -290,6 +293,8 @@ public class RUnitTypes {
             flying = true;
             rotateSpeed = 2.8f;
             speed = 1.48f;
+            accel = 0.09f;
+            drag = 0.045f;
 
             abilities.add(new LiquidExplodeAbility() {{
                 liquid = Liquids.neoplasm;

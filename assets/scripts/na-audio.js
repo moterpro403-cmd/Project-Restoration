@@ -19,6 +19,7 @@ var lastPylonTime = -9999;
 var lastOrbChargeTime = -9999;
 var lastOrbStrikeTime = -9999;
 var lastStageCueTime = -9999;
+var lastArcZapTime = -9999;
 
 function loadSoundSafe(name) {
     try {
@@ -68,6 +69,8 @@ function initAudio() {
     bindBlockSound("restored-mind-thermal-lance", sHeliosFire);
     bindBlockSound("restored-mind-arc-sterilizer", sArcZap);
     bindBlockSound("restored-mind-cryo-mortar", sCryoLaunch);
+    bindBlockSound("restored-mind-ferro-tesla-pylon", sArcZap);
+    bindBlockSound("restored-mind-ferro-ion-cannon", sOrbitalStrike);
 
     bindUnitWeaponSound("restored-mind-sterilizer-drone", 0, sArcZap);
     bindUnitWeaponSound("restored-mind-cleanser-tank", 0, sHeliosFire);
@@ -76,6 +79,8 @@ function initAudio() {
     bindUnitWeaponSound("restored-mind-aegis-sovereign", 0, sHeliosFire);
     bindUnitWeaponSound("restored-mind-aegis-sovereign", 1, sCryoLaunch);
     bindUnitWeaponSound("restored-mind-aegis-sovereign", 2, sArcZap);
+    bindUnitWeaponSound("restored-mind-ferro-volt", 0, sArcZap);
+    bindUnitWeaponSound("restored-mind-ferro-hacker", 0, sArcZap);
 }
 
 function playSoundGlobal(snd, vol, pitch) {
@@ -125,6 +130,13 @@ function playPylonPulse(x, y) {
     playSoundAt(sPylonPulse, x, y, 0.55, jitterPitch(1.02, 0.05));
 }
 
+function playArcZap(x, y) {
+    if (!sArcZap) return;
+    if (Time.time - lastArcZapTime < 45) return;
+    lastArcZapTime = Time.time;
+    playSoundAt(sArcZap, x, y, 0.60, jitterPitch(1.04, 0.06));
+}
+
 function playOrbitalCharge(x, y) {
     if (!sOrbitalCharge) return;
     if (Time.time - lastOrbChargeTime < 120) return;
@@ -155,6 +167,7 @@ function resetWorld() {
     lastOrbChargeTime = -9999;
     lastOrbStrikeTime = -9999;
     lastStageCueTime = -9999;
+    lastArcZapTime = -9999;
 }
 
 module.exports = {
@@ -162,6 +175,7 @@ module.exports = {
     playDropSiren: playDropSiren,
     playBossRoar: playBossRoar,
     playPylonPulse: playPylonPulse,
+    playArcZap: playArcZap,
     playOrbitalCharge: playOrbitalCharge,
     playOrbitalStrike: playOrbitalStrike,
     playStageUp: playStageUp,

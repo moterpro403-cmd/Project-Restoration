@@ -328,16 +328,18 @@ function isClusterSafeForScavenger(u, cl, snap) {
     return true;
 }
 
+var scavAngById = {};
+
 function steerScavenger(u, tx, ty, speedMult) {
     var dx = tx - u.x;
     var dy = ty - u.y;
     var d2 = dx * dx + dy * dy;
-    if (d2 < 4) return;
+    if (d2 < 9) return;
     var dist = Math.sqrt(d2);
     var baseAng = Math.atan2(dy, dx);
     var bestAng = baseAng;
 
-    if (colonyMod.isDeathAvoidanceEnabled() && dist > 40) {
+    if (colonyMod.isDeathAvoidanceEnabled() && dist > 44) {
         var p1 = Math.min(48, dist * 0.50);
         var p2 = Math.min(104, dist * 0.85);
         var worldW = Vars.world.width();
@@ -369,8 +371,23 @@ function steerScavenger(u, tx, ty, speedMult) {
         }
     }
 
+    // Smooth angular heading filter so scavengers bank in natural curves instead of snapping rays
+    var uid = String(u.id);
+    var prevAng = scavAngById[uid];
+    if (typeof prevAng === "number") {
+        var diff = bestAng - prevAng;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        var maxStep = 0.11 * Math.max(0.5, Time.delta);
+        if (diff > maxStep) diff = maxStep;
+        else if (diff < -maxStep) diff = -maxStep;
+        bestAng = prevAng + diff;
+    }
+    scavAngById[uid] = bestAng;
+
+    var arriveScale = (dist < 36) ? Math.max(0.22, dist / 36.0) : 1.0;
     var spd = (u.type && u.type.speed) ? u.type.speed : 2.6;
-    var v = ensureVec().set(Math.cos(bestAng), Math.sin(bestAng)).setLength(spd * speedMult);
+    var v = ensureVec().set(Math.cos(bestAng), Math.sin(bestAng)).setLength(spd * speedMult * arriveScale);
     try {
         if (typeof u.movePref === "function") u.movePref(v);
         else if (typeof u.moveAt === "function") u.moveAt(v);
@@ -722,6 +739,7 @@ function consumeClusterForLarva(wx, wy, pickupRangePx) {
 function resetWorld() {
     clusters = [];
     carryByDroneId = {};
+    scavAngById = {};
     biomassBankByTeam = {};
     deliveryRings = [];
     spawnAccum = 0;

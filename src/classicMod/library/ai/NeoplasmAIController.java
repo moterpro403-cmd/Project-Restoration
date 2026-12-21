@@ -46,6 +46,11 @@ public class NeoplasmAIController extends AIController {
     protected int flankSign = 0;
     protected float flankCommitTimer = 0f;
     protected int strafeSign = 0;
+    protected float strafeFlipCd = 0f;
+    protected float smoothOrbitSign = 0f;
+    protected float smoothAirAngle = 0f;
+    protected boolean hasSmoothAirAngle = false;
+    protected float smoothAvoidOffset = 0f;
     protected boolean retreating = false;
     protected float stuckCheckX = -1f, stuckCheckY = -1f, stuckSec = 0f, unstickTimer = 0f;
 
@@ -67,6 +72,7 @@ public class NeoplasmAIController extends AIController {
                 || nm.equals("restored-mind-plague-colossus")
                 || nm.equals("restored-mind-ferro-reaper")
                 || nm.equals("restored-mind-ferro-prism")
+                || nm.equals("restored-mind-ferro-tachyon")
                 || nm.equals("restored-mind-infested-tecta")
                 || nm.equals("restored-mind-infested-anthicus")
                 || nm.equals("restored-mind-infested-quell")) {
@@ -76,7 +82,8 @@ public class NeoplasmAIController extends AIController {
                 || nm.equals("restored-mind-neoplasm-leech")
                 || nm.equals("restored-mind-brood-weaver")
                 || nm.equals("restored-mind-spore-scavenger")
-                || nm.equals("restored-mind-ferro-drone")) {
+                || nm.equals("restored-mind-ferro-drone")
+                || nm.equals("restored-mind-ferro-constructor")) {
             cachedRole = ROLE_SUPPORT;
         } else if (nm.equals("restored-mind-spore-infector")
                 || nm.equals("restored-mind-ferro-hacker")) {
@@ -97,8 +104,11 @@ public class NeoplasmAIController extends AIController {
                 || nm.equals("restored-mind-worm")
                 || nm.equals("restored-mind-spore-lurker")
                 || nm.equals("restored-mind-blight-mite")
+                || nm.equals("restored-mind-ferro-volt")
                 || nm.equals("restored-mind-ferro-strider")
+                || nm.equals("restored-mind-ferro-wraith")
                 || nm.equals("restored-mind-ferro-harvester")
+                || nm.equals("restored-mind-ferro-disassembler")
                 || nm.equals("restored-mind-infested-stell")
                 || nm.equals("restored-mind-infested-locus")
                 || nm.equals("restored-mind-infested-precept")
@@ -167,11 +177,12 @@ public class NeoplasmAIController extends AIController {
      * Returns true if this combat unit should stage briefly at the forward colony rally point
      * to form a coordinated pack before surging (auto-releases on Assault/Defend/Adrenal,
      * after timeout, or immediately if any hostile comes within 220px).
+     * Ferro-Swarm units also honor explicit MUSTER (SYNC wave staging) and HOLD (player DEFEND doctrine).
      */
     protected boolean shouldRallyAtFront() {
-        if (!NeoplasmSettings.coordinatedAssaults || isFerroUnit()) return false;
+        if (!NeoplasmSettings.coordinatedAssaults) return false;
         int role = getUnitRole();
-        if (role == ROLE_SPEARHEAD || role == ROLE_SUPPORT
+        if (role == ROLE_SUPPORT
                 || unit.type == RUnitTypes.pallium || unit.type == RUnitTypes.behemoth
                 || unit.type == RUnitTypes.hydroBomber
                 || unit.type == RUnitTypes.blob || unit.type == RUnitTypes.matte) {
@@ -179,6 +190,24 @@ public class NeoplasmAIController extends AIController {
         }
         NeoplasmColonyManager.ColonyState colSt = NeoplasmColonyManager.get(unit.team);
         String rPhase = (colSt != null && colSt.rallyPhase != null) ? colSt.rallyPhase : "";
+
+        if (isFerroUnit()) {
+            // Player DEFEND doctrine ("HOLD"): stay near base/shield rally unless hostiles come within 320px!
+            if ("HOLD".equals(rPhase)) {
+                if (target != null && unit.within(target, 320f)) return false;
+                return NeoplasmColonyManager.getRallyPoint(unit.team, rallyTmp);
+            }
+            // Stage 3+ SYNC wave muster ("MUSTER"): briefly group at forward Warp Gate before SURGE!
+            if ("MUSTER".equals(rPhase) && role != ROLE_SPEARHEAD) {
+                if (target != null && unit.within(target, 240f)) return false;
+                rallyWait += Time.delta;
+                return rallyWait < (60f * 10f) && NeoplasmColonyManager.getRallyPoint(unit.team, rallyTmp);
+            }
+            rallyWait = 0f;
+            return false;
+        }
+
+        if (role == ROLE_SPEARHEAD) return false;
         if ("ASSAULT".equals(rPhase) || "DEFEND".equals(rPhase) || NeoplasmColonyManager.isAssaulting(unit.team)) {
             rallyWait = 0f;
             return false;
@@ -237,10 +266,15 @@ public class NeoplasmAIController extends AIController {
 
         NeoplasmColonyManager.ColonyState state = NeoplasmColonyManager.get(unit.team);
         if (state == null || state.sanctX < 0f || state.sanctY < 0f) return false;
-        if (unit.within(state.sanctX, state.sanctY, 44f)) return true;
+        if (unit.within(state.sanctX, state.sanctY, 44f)) {
+            if (unit.isFlying()) {
+                unit.movePref(vec.setZero());
+            }
+            return true;
+        }
 
         if (unit.isFlying()) {
-            routeAirTo(state.sanctX, state.sanctY);
+            routeAirTo(state.sanctX, state.sanctY, 56f, 1.0f);
         } else if (!moveTowardGroundSafe(state.sanctX, state.sanctY, 1.0f, true)) {
             pathfind(PathfinderCustom.fieldCore);
         }
@@ -263,8 +297,26 @@ public class NeoplasmAIController extends AIController {
     }
 
     /**
+     * Smooth agility-matched aerial heading filter: banks naturally into turns instead of
+     * snapping instantaneously across discrete angles, with subtle cornering throttle control.
+     */
+    protected void steerAirHeading(float desiredAngle, float targetSpeed) {
+        if (!hasSmoothAirAngle) {
+            smoothAirAngle = unit.vel.len2() > 0.04f ? unit.vel.angle() : unit.rotation;
+            hasSmoothAirAngle = true;
+        }
+        float rotSpd = (unit.type != null && unit.type.rotateSpeed > 0f) ? unit.type.rotateSpeed : 3.2f;
+        float maxTurn = Mathf.clamp(rotSpd * 1.45f, 2.2f, 6.8f);
+        smoothAirAngle = Angles.moveToward(smoothAirAngle, desiredAngle, maxTurn * Time.delta);
+
+        float turnErr = Angles.angleDist(smoothAirAngle, desiredAngle);
+        float cornerSlow = 1f - Mathf.clamp((turnErr - 35f) / 145f, 0f, 0.28f);
+        unit.movePref(vec.trns(smoothAirAngle, targetSpeed * cornerSlow));
+    }
+
+    /**
      * Multi-probe threat-aware aerial steering with coarse flank waypoints, 3-depth smooth lookahead,
-     * and sticky flank commitment hysteresis so flyers never ping-pong outside AA lines.
+     * continuous threat deflection easing, and sticky flank commitment hysteresis.
      */
     public void routeAir() {
         if (target == null) return;
@@ -277,14 +329,18 @@ public class NeoplasmAIController extends AIController {
                     && unit.dst(target) > 220f
                     && !unit.within(state.airFlankX, state.airFlankY, 72f)
                     && unit.dst(state.airFlankEnemyX, state.airFlankEnemyY) > 190f) {
-                routeAirTo(state.airFlankX, state.airFlankY);
+                routeAirTo(state.airFlankX, state.airFlankY, 0f, 1.0f);
                 return;
             }
         }
-        routeAirTo(target.getX(), target.getY());
+        routeAirTo(target.getX(), target.getY(), 0f, 1.0f);
     }
 
     public void routeAirTo(float destX, float destY) {
+        routeAirTo(destX, destY, 0f, 1.0f);
+    }
+
+    public void routeAirTo(float destX, float destY, float arriveRad, float speedScale) {
         if (flankSign == 0 && unit != null) {
             flankSign = (unit.id & 1) == 0 ? 1 : -1;
         }
@@ -293,54 +349,62 @@ public class NeoplasmAIController extends AIController {
         float directAngle = unit.angleTo(destX, destY);
         float dist = unit.dst(destX, destY);
 
+        float effSpeedScale = speedScale;
+        if (arriveRad > 0f && dist < arriveRad) {
+            if (dist < 6f) {
+                smoothAvoidOffset = Mathf.lerpDelta(smoothAvoidOffset, 0f, 0.12f);
+                unit.movePref(vec.setZero());
+                return;
+            }
+            effSpeedScale *= Mathf.clamp(dist / arriveRad, 0.14f, 1.0f);
+        }
+
+        float targetAvoid = 0f;
         int role = getUnitRole();
         boolean adrenal = NeoplasmColonyManager.isAdrenalActive(unit.team);
-        // Support flyers always dodge threats; combat flyers reduce avoidance during Adrenal Surge.
-        if (ignore || !NeoplasmSettings.globalDeathAvoidance || dist < 56f) {
-            unit.movePref(vec.trns(directAngle, unit.speed()));
-            return;
-        }
+        if (!ignore && NeoplasmSettings.globalDeathAvoidance && dist >= 56f) {
+            float threatScale;
+            if (role == ROLE_SUPPORT) {
+                threatScale = 1.85f;
+            } else if (role == ROLE_INFECTOR) {
+                threatScale = adrenal ? 0.70f : 1.35f;
+            } else if (role == ROLE_SPEARHEAD) {
+                threatScale = adrenal ? 0.15f : 0.45f;
+            } else {
+                threatScale = adrenal ? 0.55f : 1.10f;
+            }
 
-        float threatScale;
-        if (role == ROLE_SUPPORT) {
-            threatScale = 1.85f;
-        } else if (role == ROLE_INFECTOR) {
-            threatScale = adrenal ? 0.70f : 1.35f;
-        } else if (role == ROLE_SPEARHEAD) {
-            threatScale = adrenal ? 0.15f : 0.45f;
-        } else {
-            threatScale = adrenal ? 0.55f : 1.10f;
-        }
+            float nearProbe = Math.min(52f, dist * 0.42f);
+            float midProbe = Math.min(128f, dist * 0.72f);
+            float farProbe = Math.min(208f, dist * 0.92f);
 
-        float nearProbe = Math.min(52f, dist * 0.42f);
-        float midProbe = Math.min(128f, dist * 0.72f);
-        float farProbe = Math.min(208f, dist * 0.92f);
-
-        float directScore = scoreAirRay(directAngle, nearProbe, midProbe, farProbe, threatScale);
-        float chosenAngle = directAngle;
-
-        if (directScore >= 0.45f) {
-            float bestScore = directScore;
-            float bestOffset = 0f;
-            for (float offset : AIR_FAN_ANGLES) {
-                if (offset == 0f) continue;
-                float candAngle = directAngle + offset;
-                float rayRisk = scoreAirRay(candAngle, nearProbe, midProbe, farProbe, threatScale);
-                float sideSwitchPenalty = (flankCommitTimer > 0f && (offset > 0f ? 1 : -1) != flankSign) ? 6.5f : 0f;
-                float score = rayRisk + Math.abs(offset) * 0.085f + sideSwitchPenalty;
-                if (score < bestScore) {
-                    bestScore = score;
-                    bestOffset = offset;
-                    chosenAngle = candAngle;
+            float directScore = scoreAirRay(directAngle, nearProbe, midProbe, farProbe, threatScale);
+            if (directScore >= 0.45f) {
+                float bestScore = directScore;
+                float bestOffset = 0f;
+                for (float offset : AIR_FAN_ANGLES) {
+                    if (offset == 0f) continue;
+                    float candAngle = directAngle + offset;
+                    float rayRisk = scoreAirRay(candAngle, nearProbe, midProbe, farProbe, threatScale);
+                    float sideSwitchPenalty = (flankCommitTimer > 0f && (offset > 0f ? 1 : -1) != flankSign) ? 7.5f : 0f;
+                    float score = rayRisk + Math.abs(offset) * 0.085f + sideSwitchPenalty;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        bestOffset = offset;
+                    }
                 }
-            }
-            if (bestOffset != 0f && bestScore < directScore - 1.5f) {
-                flankSign = bestOffset > 0f ? 1 : -1;
-                flankCommitTimer = 90f;
+                if (bestOffset != 0f && bestScore < directScore - 1.2f) {
+                    flankSign = bestOffset > 0f ? 1 : -1;
+                    flankCommitTimer = 110f;
+                }
+                // Scale angular deflection gently by threat severity so mild AA creates soft arcs, not snaps
+                float severity = Mathf.clamp((directScore - 0.35f) / 2.2f, 0.20f, 1.0f);
+                targetAvoid = bestOffset * severity;
             }
         }
 
-        unit.movePref(vec.trns(chosenAngle, unit.speed()));
+        smoothAvoidOffset = Mathf.lerpDelta(smoothAvoidOffset, targetAvoid, 0.085f);
+        steerAirHeading(directAngle + smoothAvoidOffset, unit.speed() * effSpeedScale);
     }
 
     private float scoreAirRay(float angleDeg, float nearProbe, float midProbe, float farProbe, float threatScale) {

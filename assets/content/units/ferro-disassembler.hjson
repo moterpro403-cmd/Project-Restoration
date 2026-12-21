@@ -1,0 +1,73 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: flying
+flying: true
+lowAltitude: true
+health: 2400
+armor: 11
+speed: 1.65
+accel: 0.10
+drag: 0.045
+rotateSpeed: 3.8
+hitSize: 18
+outlineColor: "252731"
+engineOffset: 10
+engineSize: 3.2
+engineColor: "ffaa3b"
+immunities: [
+  shocked
+  electrified
+  bio-rot
+  corroded
+  melting
+]
+parts: [
+  {
+    type: HaloPart
+    y: 0
+    progress: warmup
+    shapes: 6
+    tri: true
+    triLength: 3
+    triLengthTo: 6
+    haloRadius: 8
+    haloRadiusTo: 11
+    haloRotateSpeed: -2.2
+    color: "ffaa3b"
+    layer: 110
+  }
+]
+abilities: [
+  {
+    type: ForceFieldAbility
+    radius: 36
+    regen: 1.4
+    max: 450
+    cooldown: 260
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 5.5
+    y: 9
+    mirror: true
+    alternate: false
+    reload: 34
+    shootSound: shootLaser
+    bullet: {
+      type: LaserBulletType
+      damage: 62
+      buildingDamageMultiplier: 1.65
+      length: 135
+      width: 11
+      pierceArmor: true
+      colors: ["d9731e", "ffaa3b", "ccf8ff"]
+      status: melting
+      statusDuration: 120
+    }
+  }
+]

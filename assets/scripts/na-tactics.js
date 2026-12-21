@@ -978,6 +978,12 @@ function scanGenuinelyStuckUnits(snap, dtSec) {
             continue;
         }
 
+        // Flying units cannot get snagged on terrain walls; skip them so JS never fights 60 FPS NeoplasmFlyingAI!
+        if (u.type.flying) {
+            delete rescueDriveById[uid];
+            continue;
+        }
+
         // Never disturb a unit that is actively shooting or legitimately waiting at an open rally point!
         if (isUnitActivelyFighting(u) || isUnitAtActiveRally(u)) {
             tr.x = u.x;
@@ -1436,19 +1442,33 @@ function tickHeartDefenders() {
             dr.ty = tgt.y;
         }
 
-        // Push target directly into unit's AI controller so weapons lock onto the Heart attacker!
+        // Push target directly into unit's AI controller so native 60 FPS AI smoothly flies & locks onto the Heart attacker!
+        var ctrlSet = false;
         try {
             var ctrl = (typeof u.controller === "function") ? u.controller() : null;
             if (ctrl && tgt && typeof ctrl.target !== "undefined") {
                 ctrl.target = tgt;
+                ctrlSet = true;
             }
         } catch (eCtrl) {}
+
+        // For flying units with a live target assigned to NeoplasmFlyingAI, let Java 60 FPS flight handle steering cleanly!
+        if (u.type.flying && tgt && ctrlSet) {
+            continue;
+        }
 
         var uRange = (u.type && u.type.range) ? u.type.range : 140;
         var unm = dr.unm || (dr.unm = String(u.type.name || ""));
 
         if (dr.mode === "garrison" && !tgt) {
-            // Orbit gently 65px around the Cardius Heart watching for raiders
+            // Flying garrison defenders already receive smooth staggered sanctuary orbit from NeoplasmFlyingAI when idle
+            if (u.type.flying) {
+                var distH = Math.sqrt((dr.hx - u.x) * (dr.hx - u.x) + (dr.hy - u.y) * (dr.hy - u.y));
+                if (distH > 130) {
+                    applySafeSteer(u, dr.hx, dr.hy, 0.72);
+                }
+                continue;
+            }
             dr.orbitAng += 0.012;
             var gx = dr.hx + Math.cos(dr.orbitAng) * 68;
             var gy = dr.hy + Math.sin(dr.orbitAng) * 68;
@@ -1477,7 +1497,7 @@ function tickHeartDefenders() {
         }
 
         // Artillery kiters stop closing once comfortably in weapon range
-        var desiredDist = ROLE_ARTILLERY_KITER[unm] ? Math.max(70, uRange * 0.70) : (u.type.flying ? 42 : 24);
+        var desiredDist = ROLE_ARTILLERY_KITER[unm] ? Math.max(70, uRange * 0.70) : (u.type.flying ? 56 : 24);
         if (dist2 > desiredDist * desiredDist) {
             // Lightweight obstacle juke if a ground defender snags on a corner while rushing home
             var mv2 = ((u.x - dr.lastX) * (u.x - dr.lastX)) + ((u.y - dr.lastY) * (u.y - dr.lastY));
@@ -1497,7 +1517,7 @@ function tickHeartDefenders() {
                 var ang = Math.atan2(dy, dx) + dr.jukeSign * 1.1;
                 applySafeSteer(u, u.x + Math.cos(ang) * 48, u.y + Math.sin(ang) * 48, 1.05);
             } else {
-                applySafeSteer(u, goalX, goalY, 1.10);
+                applySafeSteer(u, goalX, goalY, u.type.flying ? 0.85 : 1.10);
             }
         }
     }

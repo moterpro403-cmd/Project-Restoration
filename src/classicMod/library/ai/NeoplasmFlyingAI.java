@@ -37,43 +37,29 @@ public class NeoplasmFlyingAI extends NeoplasmAIController {
         int role = getUnitRole();
         if (target != null && unit.hasWeapons()) {
             if (shouldRallyAtFront()) {
-                if (!unit.within(rallyTmp.x, rallyTmp.y, 56f)) {
-                    routeAirTo(rallyTmp.x, rallyTmp.y);
-                } else {
-                    vec.set(rallyTmp.x, rallyTmp.y).sub(unit).rotate(90f * ensureStrafeSign()).setLength(unit.speed() * 0.55f);
-                    unit.movePref(vec);
-                }
+                orbitPointSmooth(rallyTmp.x, rallyTmp.y, 52f, 0.52f);
                 faceMovement();
             } else if (unit.type.circleTarget) {
-                circleAttack(115f);
+                circleAttack(Math.max(unit.type.circleTargetRadius, 115f));
+                faceMovement();
             } else if (role == ROLE_INFECTOR) {
-                // Hold the parasitic/EMP tether band while strafing on the lower-AA-threat side.
                 boolean isHacker = unit.type != null && "restored-mind-ferro-hacker".equals(unit.type.name);
-                float minD = isHacker ? 64f : 90f;
-                float maxD = isHacker ? 116f : 138f;
-                float dist = unit.dst(target);
-                if (dist < minD) {
-                    float awayX = unit.x + (unit.x - target.getX());
-                    float awayY = unit.y + (unit.y - target.getY());
-                    routeAirTo(awayX, awayY);
-                } else if (dist <= maxD) {
-                    performThreatAwareAirStrafe(0.85f);
-                } else {
-                    routeAir();
-                }
-                unit.lookAt(target);
+                float idealDist = isHacker ? 94f : 114f;
+                engageAirTargetSmooth(target, idealDist, 0.72f);
+                orientAirInCombat(target);
+            } else if (role == ROLE_SPEARHEAD) {
+                float idealDist = Math.max(unit.type.range * 0.76f, 88f);
+                engageAirTargetSmooth(target, idealDist, 0.44f);
+                orientAirInCombat(target);
+            } else if (role == ROLE_ARTILLERY) {
+                float idealDist = Math.max(unit.type.range * 0.78f, 82f);
+                engageAirTargetSmooth(target, idealDist, 0.50f);
+                orientAirInCombat(target);
             } else {
-                float holdDist = Math.max(unit.type.range * 0.72f, 56f);
-                if ((role == ROLE_ARTILLERY || role == ROLE_SPEARHEAD) && unit.within(target, holdDist * 0.52f)) {
-                    float backX = unit.x + (unit.x - target.getX());
-                    float backY = unit.y + (unit.y - target.getY());
-                    routeAirTo(backX, backY);
-                } else if (unit.within(target, holdDist)) {
-                    performThreatAwareAirStrafe(0.80f);
-                } else {
-                    routeAir();
-                }
-                unit.lookAt(target);
+                float idealDist = Math.max(unit.type.range * 0.72f, 64f);
+                float orbitSpd = (unit.maxHealth >= 3000f) ? 0.52f : 0.74f;
+                engageAirTargetSmooth(target, idealDist, orbitSpd);
+                orientAirInCombat(target);
             }
         }
 
@@ -81,16 +67,96 @@ public class NeoplasmFlyingAI extends NeoplasmAIController {
             if (state.rules.waves && unit.team == state.rules.defaultTeam) {
                 var spawner = getClosestSpawner();
                 if (spawner != null) {
-                    moveTo(spawner, state.rules.dropZoneRadius + 130f);
+                    orbitPointSmooth(spawner.worldx(), spawner.worldy(), state.rules.dropZoneRadius + 130f, 0.50f);
+                    faceMovement();
                 }
             } else {
                 NeoplasmColonyManager.ColonyState colSt = NeoplasmColonyManager.get(unit.team);
                 if (colSt != null && colSt.sanctX >= 0f) {
-                    float ang = Time.time * 0.015f + (unit.id % 8);
-                    routeAirTo(colSt.sanctX + Mathf.cos(ang) * 90f, colSt.sanctY + Mathf.sin(ang) * 90f);
+                    float orbitR = 68f + (unit.id % 5) * 16f;
+                    orbitPointSmooth(colSt.sanctX, colSt.sanctY, orbitR, 0.48f);
                     faceMovement();
                 }
             }
+        }
+    }
+
+    /** Naturally points nose along flight velocity while cruising/flanking, and aims smoothly at target once in weapon range. */
+    private void orientAirInCombat(Teamc tgt) {
+        if (tgt != null && !unit.type.circleTarget && unit.type.faceTarget && unit.within(tgt, Math.max(unit.range() * 1.15f, 96f))) {
+            faceTarget();
+        } else {
+            faceMovement();
+        }
+    }
+
+    /**
+     * Continuous radial-spring + tangential orbit engagement: smoothly transitions from long-range
+     * banked approach into a steady orbital standoff with zero 90°/180° threshold snaps.
+     */
+    private void engageAirTargetSmooth(Teamc tgt, float idealDist, float orbitSpeedMult) {
+        strafeFlipCd = Math.max(0f, strafeFlipCd - Time.delta);
+        int sign = ensureStrafeSign();
+        if (smoothOrbitSign == 0f) smoothOrbitSign = sign;
+
+        float dist = unit.dst(tgt);
+        if (dist > idealDist * 1.48f) {
+            routeAir();
+            return;
+        }
+
+        // Smoothly bleed off cruise threat offset once inside active orbital engagement
+        smoothAvoidOffset = Mathf.lerpDelta(smoothAvoidOffset, 0f, 0.08f);
+
+        float toTgt = unit.angleTo(tgt);
+        if (NeoplasmSettings.globalDeathAvoidance && strafeFlipCd <= 0f) {
+            float ang1 = toTgt + 90f * sign;
+            float ang2 = toTgt - 90f * sign;
+            float t1 = sampleAirThreatAt(unit.x + Angles.trnsx(ang1, 44f), unit.y + Angles.trnsy(ang1, 44f));
+            float t2 = sampleAirThreatAt(unit.x + Angles.trnsx(ang2, 44f), unit.y + Angles.trnsy(ang2, 44f));
+            if (t2 + 1.5f < t1) {
+                strafeSign = -sign;
+                strafeFlipCd = 210f; // 3.5s commitment prevents rapid back-and-forth jitter
+            }
+        }
+        smoothOrbitSign = Mathf.lerpDelta(smoothOrbitSign, strafeSign, 0.055f);
+
+        float band = Math.max(36f, idealDist * 0.48f);
+        float radial = Mathf.clamp((dist - idealDist) / band, -0.78f, 1.0f);
+        float tangent = (1.0f - Math.abs(radial) * 0.62f) * orbitSpeedMult;
+
+        float vx = Angles.trnsx(toTgt, radial) + Angles.trnsx(toTgt + 90f, tangent * smoothOrbitSign);
+        float vy = Angles.trnsy(toTgt, radial) + Angles.trnsy(toTgt + 90f, tangent * smoothOrbitSign);
+        float mag = Mathf.len(vx, vy);
+        if (mag > 0.001f) {
+            float desiredAng = Angles.angle(vx, vy);
+            float effMult = Mathf.lerp(orbitSpeedMult, 1.0f, Math.max(0f, radial));
+            steerAirHeading(desiredAng, unit.speed() * Math.min(1.0f, effMult * Mathf.clamp(mag, 0.30f, 1.0f)));
+        }
+    }
+
+    /** Continuous calm circular orbit around a sanctuary, rally point, or spawner with zero overshoot shaking. */
+    private void orbitPointSmooth(float cx, float cy, float radius, float speedMult) {
+        int sign = ensureStrafeSign();
+        if (smoothOrbitSign == 0f) smoothOrbitSign = sign;
+        smoothOrbitSign = Mathf.lerpDelta(smoothOrbitSign, sign, 0.05f);
+
+        float dist = unit.dst(cx, cy);
+        if (dist > radius * 1.65f) {
+            routeAirTo(cx, cy, 0f, Math.min(1.0f, speedMult + 0.30f));
+            return;
+        }
+        smoothAvoidOffset = Mathf.lerpDelta(smoothAvoidOffset, 0f, 0.08f);
+        float toCenter = unit.angleTo(cx, cy);
+        float band = Math.max(32f, radius * 0.55f);
+        float radial = Mathf.clamp((dist - radius) / band, -0.70f, 1.0f);
+        float tangent = 1.0f - Math.abs(radial) * 0.55f;
+
+        float vx = Angles.trnsx(toCenter, radial) + Angles.trnsx(toCenter + 90f, tangent * smoothOrbitSign);
+        float vy = Angles.trnsy(toCenter, radial) + Angles.trnsy(toCenter + 90f, tangent * smoothOrbitSign);
+        if (vx * vx + vy * vy > 0.0001f) {
+            float effMult = Mathf.lerp(speedMult, Math.min(1.0f, speedMult + 0.30f), Math.max(0f, radial));
+            steerAirHeading(Angles.angle(vx, vy), unit.speed() * effMult);
         }
     }
 
@@ -120,7 +186,7 @@ public class NeoplasmFlyingAI extends NeoplasmAIController {
         Unit anchor = bestInjured != null ? bestInjured : bestEscort;
         if (anchor == null) return false;
 
-        // Hover on the safer sanctuary side ~44px behind the ally instead of nose-first into turrets.
+        // Smoothly escort on the safer sanctuary side ~44px behind the ally with damped arrival (zero hover jitter).
         float safeAng;
         NeoplasmColonyManager.ColonyState state = NeoplasmColonyManager.get(unit.team);
         if (state != null && state.sanctX >= 0f && !anchor.within(state.sanctX, state.sanctY, 24f)) {
@@ -131,66 +197,44 @@ public class NeoplasmFlyingAI extends NeoplasmAIController {
         float destX = anchor.x + Angles.trnsx(safeAng, 44f);
         float destY = anchor.y + Angles.trnsy(safeAng, 44f);
 
-        if (!unit.within(destX, destY, 28f)) {
-            routeAirTo(destX, destY);
-        } else {
-            vec.set(anchor).sub(unit).rotate(90f * ensureStrafeSign()).setLength(unit.speed() * 0.55f);
-            unit.movePref(vec);
-        }
-
-        if (target != null && unit.within(target, unit.type.range)) {
-            unit.lookAt(target);
-        } else {
-            faceMovement();
-        }
+        routeAirTo(destX, destY, 44f, 0.92f);
+        orientAirInCombat(target);
         return true;
-    }
-
-    private void performThreatAwareAirStrafe(float speedMult) {
-        if (target == null) return;
-        float baseAng = unit.angleTo(target);
-        int sign = ensureStrafeSign();
-        float ang1 = baseAng + 90f * sign;
-        float ang2 = baseAng - 90f * sign;
-
-        if (NeoplasmSettings.globalDeathAvoidance) {
-            float t1 = sampleAirThreatAt(unit.x + Angles.trnsx(ang1, 36f), unit.y + Angles.trnsy(ang1, 36f));
-            float t2 = sampleAirThreatAt(unit.x + Angles.trnsx(ang2, 36f), unit.y + Angles.trnsy(ang2, 36f));
-            if (t2 + 0.6f < t1) {
-                strafeSign = -sign;
-                ang1 = ang2;
-            }
-        }
-        unit.movePref(vec.trns(ang1, unit.speed() * speedMult));
     }
 
     @Override
     public void circleAttack(float circleLength) {
+        if (target == null) return;
         vec.set(this.target).sub(this.unit);
-        float ang = this.unit.angleTo(this.target);
-        float diff = Angles.angleDist(ang, this.unit.rotation());
-        if (diff > 70f && vec.len() < circleLength) {
-            float exitAng = this.unit.vel().angle();
+        float dist = vec.len();
+        float toTgt = this.unit.angleTo(this.target);
+        float curAng = this.unit.vel().len2() > 0.04f ? this.unit.vel().angle() : this.unit.rotation();
+        float diff = Angles.angleDist(toTgt, curAng);
+        float turnRate = 4.2f * Time.delta;
+
+        if (diff > 70f && dist < circleLength) {
+            float exitAng = curAng;
             float worldW = world.unitWidth();
             float worldH = world.unitHeight();
-            if (unit.x < 48f || unit.y < 48f || unit.x > worldW - 48f || unit.y > worldH - 48f) {
-                exitAng = Angles.moveToward(exitAng, unit.angleTo(worldW * 0.5f, worldH * 0.5f), 8f);
+            if (unit.x < 56f || unit.y < 56f || unit.x > worldW - 56f || unit.y > worldH - 56f) {
+                exitAng = Angles.moveToward(exitAng, unit.angleTo(worldW * 0.5f, worldH * 0.5f), turnRate * 1.3f);
             } else if (NeoplasmSettings.globalDeathAvoidance) {
                 float leftT = sampleAirThreatAt(unit.x + Angles.trnsx(exitAng + 35f, 52f), unit.y + Angles.trnsy(exitAng + 35f, 52f));
                 float rightT = sampleAirThreatAt(unit.x + Angles.trnsx(exitAng - 35f, 52f), unit.y + Angles.trnsy(exitAng - 35f, 52f));
-                if (Math.abs(leftT - rightT) > 0.4f) {
-                    exitAng += (leftT < rightT ? 6f : -6f);
+                if (Math.abs(leftT - rightT) > 0.6f) {
+                    exitAng += (leftT < rightT ? 2.6f : -2.6f) * Time.delta;
                 }
             }
-            vec.setAngle(exitAng);
-            vec.setLength(this.unit.speed());
-            unit.movePref(vec);
-        } else if (vec.len() > circleLength * 1.4f) {
+            smoothAirAngle = exitAng;
+            hasSmoothAirAngle = true;
+            unit.movePref(vec.trns(exitAng, this.unit.speed()));
+        } else if (dist > circleLength * 1.45f) {
             routeAir();
         } else {
-            vec.setAngle(Angles.moveToward(this.unit.vel().angle(), vec.angle(), 6f));
-            vec.setLength(this.unit.speed());
-            unit.movePref(vec);
+            float nextAng = Angles.moveToward(curAng, toTgt, turnRate);
+            smoothAirAngle = nextAng;
+            hasSmoothAirAngle = true;
+            unit.movePref(vec.trns(nextAng, this.unit.speed()));
         }
     }
 
