@@ -1,8 +1,11 @@
-name: Build uploaded Project Restoration source ZIP
+name: Build uploaded Project Restoration v2 source ZIP
 
 on:
   push:
     branches: [compile-uploaded-source]
+    paths:
+      - 'Project-Restoration-GitHub-Source-v2.zip'
+      - '.github/workflows/build-uploaded-source.yml'
   workflow_dispatch:
 
 permissions:
@@ -26,58 +29,26 @@ jobs:
         with:
           packages: platform-tools platforms;android-34 build-tools;34.0.0
 
-      - name: Extract the exact uploaded source ZIP
+      - name: Extract the v2 source ZIP
         run: |
-          test -s Project-Restoration-GitHub-Source.zip
+          test -s Project-Restoration-GitHub-Source-v2.zip
           mkdir -p build-input
-          unzip -q Project-Restoration-GitHub-Source.zip -d build-input
+          unzip -q Project-Restoration-GitHub-Source-v2.zip -d build-input
           test -f build-input/build.gradle
           test -f build-input/mod.hjson
           test -d build-input/src
-          echo "Extracted uploaded ZIP; Java source count:"
-          find build-input/src -type f -name '*.java' | wc -l
+          echo "Java sources: $(find build-input/src -type f -name '*.java' | wc -l)"
+          echo "JavaScript scripts: $(find build-input/assets/scripts -type f -name '*.js' | wc -l)"
 
-      - name: Compile the extracted ZIP, not the repository checkout
+      - name: Prepare Mindustry v160.7 Android build
         run: |
-          # Mindustry v160.7 dependency metadata requires Java 17.
-          # Adjust only the extracted build's compiler target; source files remain untouched.
+          # Mindustry v160.7 artifacts require Java 17 bytecode compatibility.
           sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g' build-input/build.gradle
-          # Mindustry v160.7 exposes UnitType.controller with a wildcard controller type.
-          sed -i 's/Func<Unit, UnitController> original = type.controller;/Func<Unit, ? extends UnitController> original = type.controller;/' build-input/src/classicMod/ClassicMod.java
-          # Repair definite-assignment issues in the decompiled Java source for compilation.
+          # D8 takes classpath and Android platform library arguments as separate values.
           python3 - <<'PY'
           from pathlib import Path
-          p = Path("build-input/src/classicMod/library/blocks/neoplasiaBlocks/CausticCord.java")
-          s = p.read_text()
-          s = s.replace(
-              'Color veinCol;\n                Draw.z',
-              'Color veinCol;\n                Draw.z'
-          )
-          s = s.replace(
-              'int tier = NeoplasmBlock.itemTier(this.current);',
-              'int tier = NeoplasmBlock.itemTier(this.current);\n                veinCol = tier == 3 ? Color.valueOf("8ead44") : (tier == 2 ? Color.valueOf("c370c9") : (tier == 1 ? Color.valueOf("736d66") : Color.valueOf("cd6240")));'
-          )
-          s = s.replace(
-              'float branchChance;\n                if (overSoftCap)',
-              'float branchChance = adrenal ? 0.045f : (this.hopDist <= 14 ? 0.025f : 0.012f);\n                if (overSoftCap)'
-          )
-          s = s.replace(
-              'float f = adrenal ? 0.045f : (branchChance = this.hopDist <= 14 ? 0.025f : 0.012f);',
-              ''
-          )
-          s = s.replace(
-              'int spawnerCap;\n                                                        if (this.tryPlaceDrillHere())',
-              'int spawnerCap = 0;\n                                                        if (this.tryPlaceDrillHere())'
-          )
-          s = s.replace(
-              'int n = stage <= 1 ? Math.min(4, 2 + hearts) : (spawnerCap = 3 + hearts * 3 + NeoplasmSettings.difficulty * 2 + (strain == 1 ? 1 : 0));',
-              'spawnerCap = stage <= 1 ? Math.min(4, 2 + hearts) : 3 + hearts * 3 + NeoplasmSettings.difficulty * 2 + (strain == 1 ? 1 : 0);'
-          )
-          p.write_text(s)
-          # Ensure ProcessBuilder receives a homogeneous String list for the Android D8 command.
           p = Path("build-input/build.gradle")
-          s = p.read_text()
-          lines = s.splitlines()
+          lines = p.read_text().splitlines()
           for i, line in enumerate(lines):
               if line.strip().startswith("def deps = "):
                   lines[i:i+2] = [
@@ -86,38 +57,27 @@ jobs:
                       "        deps += ['--lib', new File(platformRoot, 'android.jar').absolutePath]"
                   ]
                   break
-          s = "\n".join(lines) + "\n"
-          s = s.replace(
-              "def cmd = [d8] + deps + ['--min-api', '14', '--output', outDexJar.absolutePath, desktopJar.absolutePath]",
-              "def cmd = ([d8] + deps + ['--min-api', '14', '--output', outDexJar.absolutePath, desktopJar.absolutePath]).collect { it.toString() }"
-          )
-          p.write_text(s)
-          # Fix a decompiler-generated definite-assignment issue in colony tracking.
-          p = Path("build-input/src/classicMod/library/blocks/neoplasiaBlocks/NeoplasmColonyManager.java")
-          s = p.read_text()
-          s = s.replace(
-              'Team team = Vars.player != null && Vars.player.team() != null ? Vars.player.team() : (playerTeam = Vars.state != null && Vars.state.rules != null ? Vars.state.rules.defaultTeam : null);',
-              'playerTeam = Vars.player != null && Vars.player.team() != null ? Vars.player.team() : (Vars.state != null && Vars.state.rules != null ? Vars.state.rules.defaultTeam : null);'
-          )
-          p.write_text(s)
+          else:
+              raise SystemExit("Could not locate the D8 classpath declaration in build.gradle")
+          p.write_text("\n".join(lines) + "\n")
           PY
+
+      - name: Compile the exact v2 source ZIP
+        run: |
           chmod +x ./gradlew
           ./gradlew -p build-input deploy --no-daemon
 
-      - name: Verify and identify compiled JAR
-        id: output
+      - name: Verify final merged mod JAR
         run: |
           JAR="build-input/build/libs/ProjectRestoration.jar"
-          test -n "$JAR"
           test -s "$JAR"
-          echo "jar=$JAR" >> "$GITHUB_OUTPUT"
-          echo "Compiled uploaded source: $JAR"
           unzip -t "$JAR" | tail -2
+          echo "Final v2 mod JAR: $JAR"
 
-      - name: Upload JAR built from uploaded ZIP
+      - name: Upload v2 playable mod
         uses: actions/upload-artifact@v4
         with:
-          name: ProjectRestoration-UPLOADED-SOURCE
-          path: ${{ steps.output.outputs.jar }}
+          name: ProjectRestoration-v3.1.0-UPLOADED-SOURCE-v2
+          path: build-input/build/libs/ProjectRestoration.jar
           if-no-files-found: error
           retention-days: 14
