@@ -24,6 +24,22 @@ immunities: [
   corroded
   freezing
 ]
+parts: [
+  {
+    type: HaloPart
+    y: 0
+    progress: warmup
+    shapes: 4
+    tri: true
+    triLength: 3
+    triLengthTo: 6.5
+    haloRadius: 7.5
+    haloRadiusTo: 10.5
+    haloRotateSpeed: 1.5
+    color: "5ce1ff"
+    layer: 110
+  }
+]
 abilities: [
   {
     type: ForceFieldAbility

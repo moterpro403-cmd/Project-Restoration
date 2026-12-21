@@ -15,6 +15,39 @@ targetAir: true
 targetGround: true
 shootSound: shootRailgun
 category: turret
+drawer: {
+  type: DrawTurret
+  basePrefix: "restored-mind-ferro-"
+  parts: [
+    {
+      type: ShapePart
+      y: 3
+      progress: warmup
+      circle: true
+      hollow: false
+      radius: 0.8
+      radiusTo: 2.3
+      color: "5ce1ff"
+      colorTo: "ccf8ff"
+      layer: 110
+    }
+    {
+      type: HaloPart
+      y: -1.5
+      progress: warmup
+      sides: 4
+      shapes: 2
+      hollow: true
+      radius: 2.5
+      radiusTo: 4.8
+      stroke: 0
+      strokeTo: 1.4
+      haloRotateSpeed: 1.8
+      color: "ffaa3b"
+      layer: 110
+    }
+  ]
+}
 requirements: [
   beryllium/65
   graphite/45

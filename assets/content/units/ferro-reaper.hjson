@@ -24,6 +24,19 @@ immunities: [
   bio-rot
   corroded
 ]
+parts: [
+  {
+    type: ShapePart
+    y: 8
+    progress: warmup
+    circle: true
+    radius: 0.6
+    radiusTo: 2.2
+    color: "5ce1ff"
+    colorTo: "ccf8ff"
+    layer: 110
+  }
+]
 weapons: [
   {
     name: ""
