@@ -1,0 +1,62 @@
+name: Build uploaded Project Restoration source ZIP
+
+on:
+  push:
+    branches: [compile-uploaded-source]
+    paths:
+      - 'Project-Restoration-GitHub-Source.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and build tools
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+
+      - name: Extract uploaded source
+        run: |
+          test -f Project-Restoration-GitHub-Source.zip
+          mkdir -p build-input
+          unzip -q Project-Restoration-GitHub-Source.zip -d build-input
+          test -f build-input/build.gradle
+          test -f build-input/mod.hjson
+          test -d build-input/src
+
+      - name: Build desktop and Android mod JAR
+        run: gradle -p build-input deploy --no-daemon
+
+      - name: Verify output
+        run: |
+          test -s build-input/build/libs/ProjectRestoration.jar
+          unzip -l build-input/build/libs/ProjectRestoration.jar | head -40
+
+      - name: Upload playable mod JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProjectRestoration-playable-mod
+          path: build-input/build/libs/ProjectRestoration.jar
+          if-no-files-found: error
+          retention-days: 14
