@@ -42,6 +42,8 @@ jobs:
           # Mindustry v160.7 dependency metadata requires Java 17.
           # Adjust only the extracted build's compiler target; source files remain untouched.
           sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g' build-input/build.gradle
+          # Mindustry v160.7 exposes UnitType.controller with a wildcard controller type.
+          sed -i 's/Func<Unit, UnitController> original = type.controller;/Func<Unit, ? extends UnitController> original = type.controller;/' build-input/src/classicMod/ClassicMod.java
           chmod +x ./gradlew
           ./gradlew -p build-input deploy --no-daemon
 
