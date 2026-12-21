@@ -56,6 +56,7 @@ public class NeoplasmAIController extends AIController {
                 || nm.equals("restored-mind-neoplasm-behemoth")
                 || nm.equals("restored-mind-abyssal-leviathan")
                 || nm.equals("restored-mind-rift-sovereign")
+                || nm.equals("restored-mind-ferro-colossus")
                 || nm.equals("restored-mind-infested-conquer")
                 || nm.equals("restored-mind-infested-collaris")
                 || nm.equals("restored-mind-infested-disrupt")) {
@@ -63,6 +64,8 @@ public class NeoplasmAIController extends AIController {
         } else if (nm.equals("restored-mind-viper-siphon")
                 || nm.equals("restored-mind-neoplasm-lancer")
                 || nm.equals("restored-mind-plague-colossus")
+                || nm.equals("restored-mind-ferro-reaper")
+                || nm.equals("restored-mind-ferro-prism")
                 || nm.equals("restored-mind-infested-tecta")
                 || nm.equals("restored-mind-infested-anthicus")
                 || nm.equals("restored-mind-infested-quell")) {
@@ -71,7 +74,8 @@ public class NeoplasmAIController extends AIController {
                 || nm.equals("restored-mind-matte")
                 || nm.equals("restored-mind-neoplasm-leech")
                 || nm.equals("restored-mind-brood-weaver")
-                || nm.equals("restored-mind-spore-scavenger")) {
+                || nm.equals("restored-mind-spore-scavenger")
+                || nm.equals("restored-mind-ferro-drone")) {
             cachedRole = ROLE_SUPPORT;
         } else if (nm.equals("restored-mind-spore-infector")) {
             cachedRole = ROLE_INFECTOR;
@@ -79,6 +83,9 @@ public class NeoplasmAIController extends AIController {
                 || nm.equals("restored-mind-kalyx")
                 || nm.equals("restored-mind-blight-wasp")
                 || nm.equals("restored-mind-spore-matriarch")
+                || nm.equals("restored-mind-ferro-mite")
+                || nm.equals("restored-mind-ferro-aegis")
+                || nm.equals("restored-mind-ferro-overseer")
                 || nm.equals("restored-mind-infested-elude")
                 || nm.equals("restored-mind-infested-avert")
                 || nm.equals("restored-mind-infested-obviate")) {
@@ -88,6 +95,8 @@ public class NeoplasmAIController extends AIController {
                 || nm.equals("restored-mind-worm")
                 || nm.equals("restored-mind-spore-lurker")
                 || nm.equals("restored-mind-blight-mite")
+                || nm.equals("restored-mind-ferro-strider")
+                || nm.equals("restored-mind-ferro-harvester")
                 || nm.equals("restored-mind-infested-stell")
                 || nm.equals("restored-mind-infested-locus")
                 || nm.equals("restored-mind-infested-precept")

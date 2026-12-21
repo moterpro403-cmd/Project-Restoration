@@ -8,8 +8,8 @@ health: 1680
 armor: 8
 hasPower: false
 range: 340
-reload: 78
-rotateSpeed: 3.4
+reload: 64
+rotateSpeed: 3.6
 recoil: 3.6
 targetAir: true
 targetGround: true
@@ -54,8 +54,8 @@ requirements: [
 ]
 shootType: {
   type: BasicBulletType
-  damage: 165
-  splashDamage: 110
+  damage: 185
+  splashDamage: 125
   splashDamageRadius: 46
   speed: 9.5
   lifetime: 38
