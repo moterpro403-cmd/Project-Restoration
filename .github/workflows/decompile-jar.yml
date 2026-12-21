@@ -5,38 +5,64 @@ on:
   push:
     branches:
       - decompile-java-source
+    paths:
+      - 'Project-Restoration (3).jar'
+      - '.github/workflows/decompile-jar.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   decompile:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-
       - name: Download CFR decompiler
         run: curl -L --fail --retry 3 -o cfr.jar https://www.benf.org/other/cfr/cfr-0.152.jar
-
       - name: Verify input JAR
         run: |
           test -f "Project-Restoration (3).jar"
           jar tf "Project-Restoration (3).jar" > /tmp/jar-contents.txt
           echo "JAR entries: $(wc -l < /tmp/jar-contents.txt)"
-
       - name: Decompile JAR into Java source
         run: |
           mkdir -p decompiled-source
           java -jar cfr.jar "Project-Restoration (3).jar" --outputdir decompiled-source --silent true
-          echo "Java files reconstructed: $(find decompiled-source -type f -name '*.java' | wc -l)"
-          test "$(find decompiled-source -type f -name '*.java' | wc -l)" -gt 0
+          JAVA_COUNT=$(find decompiled-source -type f -name '*.java' | wc -l)
+          echo "Java files reconstructed: $JAVA_COUNT"
+          test "$JAVA_COUNT" -gt 0
+      - name: Publish Java files into repository
+        run: |
+          mkdir -p decompiled-java
+          cp -r decompiled-source/. decompiled-java/
+          cat > decompiled-java/README.md <<'EOF'
+          # Project Restoration — Decompiled Java Source
 
+          These Java files were reconstructed from the compiled
+          Project-Restoration (3).jar using CFR 0.152.
+
+          This is decompiled source, not the original author-written source.
+          Comments, formatting, local variable names, and some constructs may
+          differ from the original. The original JAR is kept at the repository
+          root, and the repository's existing assets/resources remain available.
+
+          Re-run the Decompile Project Restoration JAR workflow after
+          replacing the JAR to refresh this folder.
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add decompiled-java
+          if ! git diff --cached --quiet; then
+            git commit -m "Add decompiled Java source"
+            git push origin HEAD
+          else
+            echo "Decompiled source is already up to date."
+          fi
       - name: Package source and original resources
         run: |
           mkdir -p gemini-source-pack/original-resources
@@ -61,11 +87,10 @@ jobs:
           The .java files were reconstructed from compiled bytecode using CFR 0.152.
           This is decompiled source, not the original author-written source: comments,
           formatting, local variable names and some constructs may differ.
-          Original JAR and non-class resources are included for reference.
+          The original JAR and non-class resources are included for reference.
           EOF
           cd gemini-source-pack
           zip -qr ../Project-Restoration-Java-Source.zip .
-
       - name: Upload decompiled source artifact
         uses: actions/upload-artifact@v4
         with:
