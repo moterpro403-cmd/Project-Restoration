@@ -1297,10 +1297,10 @@ function queryManagerTelemetry(team, fallbackHearts, fallbackOrgans) {
     var stage = 0;
 
     if (fallbackHearts > 0) {
-        if (fallbackHearts >= 4 || fallbackOrgans >= 140 || (fallbackHearts >= 3 && fallbackOrgans >= 110)) stage = 4;
-        else if (fallbackHearts >= 3 || fallbackOrgans >= 85) stage = 3;
-        else if (fallbackHearts >= 2 || fallbackOrgans >= 45) stage = 2;
-        else if (fallbackOrgans >= 18) stage = 1;
+        if (fallbackHearts >= 4 || fallbackOrgans >= 380) stage = 4;
+        else if (fallbackHearts >= 3 || fallbackOrgans >= 210) stage = 3;
+        else if (fallbackHearts >= 2 || fallbackOrgans >= 115) stage = 2;
+        else stage = 1;
     }
 
     ensureJavaBridge();
@@ -1318,11 +1318,11 @@ function queryManagerTelemetry(team, fallbackHearts, fallbackOrgans) {
         }
         if (st) {
             if (typeof st.autoExpand === "boolean") autoExpand = st.autoExpand;
-            if (typeof st.stage === "number" && st.stage > stage) stage = st.stage;
-        var secProf = campaignMod.isCampaignPacingActive() ? campaignMod.getSectorProfile() : null;
-        if (secProf && typeof secProf.maxStage === "number" && stage > secProf.maxStage) {
-            stage = secProf.maxStage;
-        }
+            if (typeof st.stage === "number" && fallbackHearts > 0) stage = st.stage;
+            var secProf = campaignMod.isCampaignPacingActive() ? campaignMod.getSectorProfile() : null;
+            if (secProf && typeof secProf.maxStage === "number" && stage > secProf.maxStage) {
+                stage = secProf.maxStage;
+            }
         }
     } catch (e) {
         // Safe fallback to defaults computed above

@@ -39,7 +39,8 @@ public class WingBlade implements Cloneable {
     public WingBlade clone() {
         try {
             WingBlade clone = (WingBlade) super.clone();
-            // TODO: copy mutable state here, so the clone can't change the internals of the original
+            clone.bladeRotation = 0f;
+            clone.mountType = this.mountType;
             return clone;
         } catch (CloneNotSupportedException e) {
             throw new AssertionError();

@@ -576,10 +576,26 @@ function processTargetInfestation(b, snap, dtSec, seen) {
     }
 
     if (rate > 0 && press.antiPuddles < 2 && press.neoTeam) {
+        var neoCol = (snap.teams && press.neoTeam) ? snap.teams[String(press.neoTeam.id)] : null;
+        var neoStage = neoCol ? (neoCol.stage || 1) : 1;
+        var isIndustry = (entry.kind === "industry" || entry.kind === "power" || entry.kind === "factory" || entry.kind === "reactor");
+        // 4-Stage Assimilation Pacing:
+        // S1: disabled (early game stays cords + basic factories)
+        // S2: turrets only at 0.65x speed (no enemy factory/reactor assimilation yet)
+        // S3: full turret + industry assimilation (1.0x)
+        // S4: Apex overdrive assimilation (1.20x)
+        if (neoStage < 2 || (neoStage < 3 && isIndustry)) {
+            if (st) {
+                st.prog = Math.max(0, st.prog - 0.18 * dtSec);
+                if (st.prog <= 0.01) delete infestById[bid];
+            }
+            return;
+        }
+        var stageMult = (neoStage >= 4) ? 1.20 : (neoStage >= 3 ? 1.0 : 0.65);
         var dmgMult = hpFrac < 0.50 ? 1.45 : 1.0;
         var infMult = press.nearbyInfectors > 0 ? 1.65 : 1.0;
         var fortMult = evoMod.getAssimilateMult(press.neoTeam);
-        var gain = rate * entry.resist * dmgMult * infMult * fortMult * 0.78 * dtSec;
+        var gain = rate * entry.resist * dmgMult * infMult * fortMult * stageMult * 0.78 * dtSec;
         if (!st) {
             st = {
                 prog: 0,

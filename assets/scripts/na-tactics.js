@@ -1552,6 +1552,9 @@ function updateTactics() {
         sanitizeJavaRallyPoints(snap);
     }
 
+    var hasBioUnits = !!(snap.bioUnits && snap.bioUnits.length > 0);
+    if (!hasBioUnits) return;
+
     if (flankAccum >= 3.0) {
         flankAccum = 0;
         updateAirFlankWaypoints(snap);

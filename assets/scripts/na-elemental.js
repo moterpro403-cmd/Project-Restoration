@@ -110,6 +110,8 @@ function processBioUnits(snap, waterFuel) {
     var refs = colonyMod.refs;
     var frenzy = refs.frenzyStatus;
     var sterile = refs.sterileStatus;
+    var antigenPurged = refs.antigenPurgedStatus;
+    var naniteDissolve = refs.naniteDissolutionStatus;
 
     for (var i = 0; i < units.length; i++) {
         var u = units[i];
@@ -119,6 +121,10 @@ function processBioUnits(snap, waterFuel) {
         var pud = getPuddleSafe(tile);
         var pLiq = (pud && pud.amount > 1.0) ? pud.liquid : null;
         var fLiq = (tile && tile.floor && tile.floor()) ? tile.floor().liquidDrop : null;
+
+        var isPurged = hasStatusSafe(u, antigenPurged);
+        var isNanite = hasStatusSafe(u, naniteDissolve);
+        var purgeAmp = isPurged ? 1.25 : 1.0;
 
         var isFrozen = hasStatusSafe(u, elCache.freezing) ||
             isLiq(pLiq, elCache.cryofluid) || isLiq(pLiq, elCache.nitrogen) || isLiq(fLiq, elCache.cryofluid);
@@ -130,10 +136,10 @@ function processBioUnits(snap, waterFuel) {
         // 1. Thermal / Cyanogen Sterilization Counter (feeds Thermal Evolution & obeys Ablative Heat-Scale!)
         if (isSterile) {
             evoMod.recordPressure(u.team, "thermal", 1.85);
-            var tRes = evoMod.getThermalResist(u.team);
+            var tRes = isPurged ? 0 : evoMod.getThermalResist(u.team);
             var tVuln = evoMod.getThermalVulnerability(u.team);
-            var tEffMult = Math.max(0.42, (1.0 - tRes) * tVuln);
-            if (tRes < 0.50 && frenzy && u.unapply) {
+            var tEffMult = Math.max(0.42, (1.0 - tRes) * tVuln) * purgeAmp;
+            if ((tRes < 0.50 || isPurged) && frenzy && u.unapply) {
                 try { u.unapply(frenzy); } catch (eUn1) {}
             }
             if (isLiq(pLiq, elCache.cyanogen) && sterile) {
@@ -148,10 +154,10 @@ function processBioUnits(snap, waterFuel) {
         // 2. Cryofluid / Nitrogen Freeze Counter (feeds Cryo Evolution + obeys Thermal<->Cryo trade-off!)
         if (isFrozen) {
             evoMod.recordPressure(u.team, "cryo", 1.85);
-            var cRes = evoMod.getCryoResist(u.team);
+            var cRes = isPurged ? 0 : evoMod.getCryoResist(u.team);
             var cVuln = evoMod.getCryoVulnerability(u.team);
-            var cEffMult = Math.max(0.42, (1.0 - cRes) * cVuln);
-            if (cRes < 0.50 && frenzy && u.unapply) {
+            var cEffMult = Math.max(0.42, (1.0 - cRes) * cVuln) * purgeAmp;
+            if ((cRes < 0.50 || isPurged) && frenzy && u.unapply) {
                 try { u.unapply(frenzy); } catch (eUn2) {}
             }
             if (elCache.freezing && (isLiq(pLiq, elCache.cryofluid) || isLiq(pLiq, elCache.nitrogen) || isLiq(fLiq, elCache.cryofluid))) {
@@ -161,8 +167,8 @@ function processBioUnits(snap, waterFuel) {
             continue;
         }
 
-        // 3. Water Fuels Neoplasm (Vanilla Erekir reaction)
-        if (waterFuel) {
+        // 3. Water Fuels Neoplasm (Vanilla Erekir reaction — suppressed by Antigen Purged or Nanite Dissolution!)
+        if (waterFuel && !isPurged && !isNanite) {
             var isWet = hasStatusSafe(u, elCache.wet) || isLiq(pLiq, elCache.water) || isLiq(fLiq, elCache.water);
             if (isWet) {
                 var healAmt = Math.min(45, (u.maxHealth || 200) * 0.035);

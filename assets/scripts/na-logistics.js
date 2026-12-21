@@ -1099,7 +1099,7 @@ function tryPlaceBioUnloaderBridge(comp, team) {
 
 function tryBuildTeamLogistics(col) {
     var refs = colonyMod.refs;
-    if (!col || !col.autoExpand || col.hearts <= 0 || col.stage < 2) return false;
+    if (!col || !col.autoExpand || col.hearts <= 0 || col.stage < 3) return false;
     if (!refs.payloadDriverBlock) return false;
 
     var team = col.team;
@@ -2377,12 +2377,24 @@ function updateLogistics() {
 
     if (snap.teamList.length === 0) return;
 
+    var hasStage3 = false;
+    for (var stIdx = 0; stIdx < snap.teamList.length; stIdx++) {
+        if (snap.teamList[stIdx] && snap.teamList[stIdx].stage >= 3) {
+            hasStage3 = true;
+            break;
+        }
+    }
+    var hasDrivers = !!(snap.allPayloadDrivers && snap.allPayloadDrivers.length > 0);
+    var hasCats = !!(snap.allPayloadCatapults && snap.allPayloadCatapults.length > 0);
+
     if (siphonAccum >= 0.55) {
         siphonAccum = 0;
         rrCursor = (rrCursor + 1) % 97;
         updateBioLoaders(snap);
         updateBioUnloaders(snap);
     }
+
+    if (!hasStage3 && !hasDrivers && !hasCats) return;
 
     if (linkAccum >= 3.2) {
         linkAccum = 0;
@@ -2397,7 +2409,7 @@ function updateLogistics() {
         buildAccum = 0;
         for (var j = 0; j < snap.teamList.length; j++) {
             var col2 = snap.teamList[j];
-            if (col2 && col2.hearts > 0 && col2.autoExpand) {
+            if (col2 && col2.hearts > 0 && col2.stage >= 3 && col2.autoExpand) {
                 tryBuildTeamLogistics(col2);
             }
         }
@@ -2415,7 +2427,7 @@ function updateLogistics() {
         catBuildAccum = 0;
         for (var c2 = 0; c2 < snap.teamList.length; c2++) {
             var colC2 = snap.teamList[c2];
-            if (colC2 && colC2.hearts > 0 && colC2.autoExpand) {
+            if (colC2 && colC2.hearts > 0 && colC2.stage >= 3 && colC2.autoExpand) {
                 tryBuildTeamPayloadNetwork(colC2);
             }
         }

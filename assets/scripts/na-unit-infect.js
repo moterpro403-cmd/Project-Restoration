@@ -688,25 +688,33 @@ function updateUnitInfectionPass(snap, dtSec) {
 
         if (bestNeoTeam && rawGain > 0) {
             var colObj = snap.teams ? snap.teams[String(bestNeoTeam.id)] : null;
-            var adrenalMult = (colObj && colObj.adrenal) ? 1.25 : 1.0;
+            var infStage = colObj ? (colObj.stage || 1) : 1;
+            // 4-Stage Unit Infestation Pacing:
+            // S1: disabled; S2: T1-T2 at 0.75x; S3: T1-T4 at 1.0x; S4: all tiers (incl. T5) at 1.20x
+            var maxInfTier = (infStage >= 4) ? 5 : (infStage === 3 ? 4 : (infStage === 2 ? 2 : 0));
+            if (spec.tier > maxInfTier) {
+                rawGain = 0;
+            } else {
+                var stageInfMult = (infStage >= 4) ? 1.20 : (infStage === 3 ? 1.0 : 0.75);
+                var adrenalMult = (colObj && colObj.adrenal) ? 1.25 : 1.0;
 
-            // Damaged hulls infect up to 1.85x faster (no hard HP lock — full HP is simply tougher!)
-            var hpVuln = 1.0 + Math.max(0, 1.0 - hpFrac) * 0.85;
+                // Damaged hulls infect up to 1.85x faster (no hard HP lock — full HP is simply tougher!)
+                var hpVuln = 1.0 + Math.max(0, 1.0 - hpFrac) * 0.85;
 
-            // Friendly Quarantine Pylon / Cryo-Dome slows infection by 60%
-            var containMult = isNearFriendlyContainment(u, snap) ? 0.40 : 1.0;
+                // Friendly Quarantine Pylon / Cryo-Dome slows infection by 60%
+                var containMult = isNearFriendlyContainment(u, snap) ? 0.40 : 1.0;
 
-            // Active shields slow infection by 35% (never hard-blocks!)
-            var shieldMult = (shieldAmt > 25) ? 0.65 : 1.0;
+                // Active shields slow infection by 35% (never hard-blocks!)
+                var shieldMult = (shieldAmt > 25) ? 0.65 : 1.0;
 
-            // Slight grace for human-piloted unit
-            var playerMult = 1.0;
-            try { if (typeof u.isPlayer === "function" && u.isPlayer()) playerMult = 0.75; } catch (ePm) {}
+                // Slight grace for human-piloted unit
+                var playerMult = 1.0;
+                try { if (typeof u.isPlayer === "function" && u.isPlayer()) playerMult = 0.75; } catch (ePm) {}
 
-            var evoInfMult = evoMod.getAssimilateMult(bestNeoTeam);
-            var netGain = (rawGain * spec.resist * hpVuln * adrenalMult * evoInfMult * containMult * shieldMult * playerMult * speedScale) * dtSec;
+                var evoInfMult = evoMod.getAssimilateMult(bestNeoTeam);
+                var netGain = (rawGain * spec.resist * hpVuln * adrenalMult * evoInfMult * stageInfMult * containMult * shieldMult * playerMult * speedScale) * dtSec;
 
-            if (!st && netGain > 0) {
+                if (!st && netGain > 0) {
                 st = {
                     unit: u,
                     uName: uName,
@@ -719,13 +727,14 @@ function updateUnitInfectionPass(snap, dtSec) {
                 };
                 unitInfestById[uid] = st;
             }
-            if (st) {
-                st.unit = u;
-                st.uName = uName;
-                st.team = bestNeoTeam;
-                st.teamId = String(bestNeoTeam.id);
-                st.tethers = tethers;
-                st.prog = Math.max(0, st.prog + netGain);
+                if (st) {
+                    st.unit = u;
+                    st.uName = uName;
+                    st.team = bestNeoTeam;
+                    st.teamId = String(bestNeoTeam.id);
+                    st.tethers = tethers;
+                    st.prog = Math.max(0, st.prog + netGain);
+                }
             }
         } else if (st) {
             // Self-purge when pressure is removed (faster inside Quarantine Pylons/Cryo-Domes!)

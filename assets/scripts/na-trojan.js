@@ -597,7 +597,7 @@ function scanForConduitInfections(snap, dtSec) {
 
     for (var ti = 0; ti < snap.teamList.length; ti++) {
         var col = snap.teamList[ti];
-        if (!col || col.hearts <= 0 || col.stage < 2 || !col.team) continue;
+        if (!col || col.hearts <= 0 || col.stage < 3 || !col.team) continue;
         var neoTeam = col.team;
         var neoTid = String(neoTeam.id);
         if ((conduitCdByTeam[neoTid] || 0) > 0) continue;

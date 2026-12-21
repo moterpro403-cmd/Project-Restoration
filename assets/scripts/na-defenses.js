@@ -6,13 +6,14 @@
 // Strictly ES5 / Rhino / Android 14+ safe.
 
 var colonyMod = require("na-colony");
+var evoMod = require("na-evolution");
 
 var SHIELD_RADIUS = 112;   // 14 tiles
 var SHIELD_MAX = 1050;
-var SHIELD_REGEN = 18;     // HP/s (25.2 HP/s during Adrenal Surge)
+var SHIELD_REGEN = 18;     // HP/s (scales with Stage 3/4, Fortress trait & Adrenal Surge)
 var SHIELD_COOLDOWN = 14;  // seconds when shattered
 
-var shieldStates = {};     // buildId -> { hp, brokenTimer, hitAlpha, x, y, team }
+var shieldStates = {};     // buildId -> { hp, maxHp, brokenTimer, hitAlpha, x, y, team, stage }
 var shieldFlashes = [];    // { x, y, radius, alpha, thermal }
 var activeGlandStates = []; // reused scratch array (zero per-frame wrapper object churn)
 var tickAccum = 0;
@@ -37,6 +38,27 @@ function ensureThermalBreakRefs() {
     try { stBurning = Vars.content.statusEffect("burning"); } catch (e2) {}
     try { stMelting = Vars.content.statusEffect("melting"); } catch (e3) {}
     try { stFreezing = Vars.content.statusEffect("freezing"); } catch (e4) {}
+}
+
+function triggerShatterBioPulse(gx, gy, team) {
+    try {
+        var popFx = colonyMod.getAdrenalEffect();
+        if (popFx) popFx.at(gx, gy, Pal.neoplasm1);
+        if (shieldFlashes.length < 24) {
+            shieldFlashes.push({ x: gx, y: gy, radius: 22, alpha: 1.0, thermal: false });
+        }
+        var rotSt = colonyMod.refs && colonyMod.refs.rotStatus;
+        if (rotSt && typeof Units !== "undefined" && typeof Units.nearbyEnemies === "function") {
+            Units.nearbyEnemies(team, gx - SHIELD_RADIUS, gy - SHIELD_RADIUS, SHIELD_RADIUS * 2, SHIELD_RADIUS * 2, cons(function(eu) {
+                if (!eu || eu.dead) return;
+                var dx = eu.x - gx;
+                var dy = eu.y - gy;
+                if (dx * dx + dy * dy <= SHIELD_RADIUS * SHIELD_RADIUS && eu.apply) {
+                    eu.apply(rotSt, 150);
+                }
+            }));
+        }
+    } catch (ePulse) {}
 }
 
 function getShieldBulletCons() {
@@ -85,11 +107,29 @@ function getShieldBulletCons() {
         if (st2.hp <= 0) {
             st2.hp = 0;
             st2.brokenTimer = SHIELD_COOLDOWN;
-            var popFx = colonyMod.getAdrenalEffect();
-            if (popFx) popFx.at(curShieldGx, curShieldGy, Pal.neoplasm1);
+            triggerShatterBioPulse(curShieldGx, curShieldGy, curShieldTeam);
         }
     });
     return cachedShieldBulletCons;
+}
+
+function computeGlandMaxHp(col) {
+    var stg = col ? (col.stage || 1) : 1;
+    var base = (stg >= 4) ? 1500 : (stg >= 3 ? 1150 : SHIELD_MAX);
+    var fortT = (col && col.team) ? evoMod.getTraitTier(col.team, "fortress") : 0;
+    return Math.round(base * (1.0 + fortT * 0.15));
+}
+
+function computeGlandRegen(col, gb) {
+    var stg = col ? (col.stage || 1) : 1;
+    var regen = (stg >= 4) ? 28 : (stg >= 3 ? 21 : SHIELD_REGEN);
+    if (col && col.adrenal) regen *= 1.4;
+    try {
+        if (gb && typeof gb.elementalSlowTimer === "number" && gb.elementalSlowTimer > 0) {
+            regen *= 0.5;
+        }
+    } catch (eSlow) {}
+    return regen;
 }
 
 function updateDefenses() {
@@ -116,6 +156,7 @@ function updateDefenses() {
 
     for (var ti = 0; ti < snap.teamList.length; ti++) {
         var col = snap.teamList[ti];
+        var teamMaxHp = computeGlandMaxHp(col);
         for (var ci = 0; ci < col.components.length; ci++) {
             var glands = col.components[ci].aegisGlands;
             if (!glands || glands.length === 0) continue;
@@ -128,15 +169,19 @@ function updateDefenses() {
                 var st = shieldStates[bid];
                 if (!st) {
                     st = {
-                        hp: SHIELD_MAX * 0.7,
+                        hp: teamMaxHp * 0.7,
+                        maxHp: teamMaxHp,
                         brokenTimer: 0,
                         hitAlpha: 0,
                         x: gb.x,
                         y: gb.y,
-                        team: gb.team
+                        team: gb.team,
+                        stage: col.stage || 1
                     };
                     shieldStates[bid] = st;
                 } else {
+                    st.maxHp = teamMaxHp;
+                    st.stage = col.stage || 1;
                     st.x = gb.x;
                     st.y = gb.y;
                     st.team = gb.team;
@@ -148,12 +193,14 @@ function updateDefenses() {
                     st.brokenTimer -= dtSec;
                     if (st.brokenTimer <= 0) {
                         st.brokenTimer = 0;
-                        st.hp = SHIELD_MAX * 0.45;
+                        st.hp = st.maxHp * 0.45;
                     }
                 } else {
-                    var regenRate = col.adrenal ? (SHIELD_REGEN * 1.4) : SHIELD_REGEN;
-                    if (st.hp < SHIELD_MAX) {
-                        st.hp = Math.min(SHIELD_MAX, st.hp + regenRate * dtSec);
+                    var regenRate = computeGlandRegen(col, gb);
+                    if (st.hp < st.maxHp) {
+                        st.hp = Math.min(st.maxHp, st.hp + regenRate * dtSec);
+                    } else if (st.hp > st.maxHp) {
+                        st.hp = st.maxHp;
                     }
                     activeGlandStates.push(st);
                 }
@@ -229,15 +276,15 @@ function drawDefenseEffects() {
             if (!st || st.brokenTimer > 0 || st.hp <= 0) continue;
             if (Math.abs(st.x - camX) > halfW || Math.abs(st.y - camY) > halfH) continue;
 
-            var frac = Math.max(0.15, st.hp / SHIELD_MAX);
+            var frac = Math.max(0.15, st.hp / (st.maxHp || SHIELD_MAX));
 
-            Draw.color(Pal.neoplasm1);
+            Draw.color(st.stage >= 4 ? Pal.neoplasm2 : Pal.neoplasm1);
             Draw.alpha(0.08 + st.hitAlpha * 0.14);
             Fill.poly(st.x, st.y, 6, rad, 30);
 
             Draw.color(st.hitAlpha > 0.25 ? Pal.neoplasm2 : Pal.neoplasm1);
             Draw.alpha(0.32 + frac * 0.32 + st.hitAlpha * 0.28);
-            Lines.stroke(1.6 + st.hitAlpha * 1.4);
+            Lines.stroke((st.stage >= 4 ? 2.1 : 1.6) + st.hitAlpha * 1.4);
             Lines.poly(st.x, st.y, 6, rad, 30);
         }
 

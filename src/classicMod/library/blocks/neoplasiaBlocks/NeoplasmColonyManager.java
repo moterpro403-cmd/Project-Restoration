@@ -376,11 +376,12 @@ public class NeoplasmColonyManager {
                 }
             }
 
-            // Organic colony maturation stages 1 -> 4 (smooth early -> mid -> late progression)
+            // Organic colony maturation stages 1 -> 4 (distinct early-game cord & factory phase before mid/late arsenal)
             int newStage = 1;
-            if ((hearts >= 2 && totalOrgans >= 65) || (drills >= 2 && spawners >= 2 && totalOrgans >= 75)) newStage = 2;
-            if ((hearts >= 2 && crafters >= 1 && spawners >= 5 && drills >= 5 && totalOrgans >= 180)
-                    || (hearts >= 3 && spawners >= 6 && totalOrgans >= 200)) newStage = 3;
+            if ((drills >= 2 && spawners >= 3 && crafters >= 1 && totalOrgans >= 100)
+                    || (hearts >= 2 && drills >= 2 && spawners >= 3 && totalOrgans >= 115)) newStage = 2;
+            if ((hearts >= 2 && crafters >= 2 && spawners >= 6 && drills >= 5 && totalOrgans >= 200)
+                    || (hearts >= 3 && drills >= 4 && spawners >= 6 && totalOrgans >= 220)) newStage = 3;
             if ((hearts >= 3 && crafters >= 2 && spawners >= 9 && drills >= 8 && totalOrgans >= 340)
                     || (hearts >= 4 && spawners >= 10 && totalOrgans >= 400)) newStage = 4;
             stage = Math.max(stage, newStage);
@@ -388,11 +389,15 @@ public class NeoplasmColonyManager {
 
             if (stage > lastAnnouncedStage && hearts > 0) {
                 lastAnnouncedStage = stage;
-                NeoplasmOverlay.notifyEvent(
-                        team,
-                        bundleText("alert.neoplasm-stage", "Neoplasm Colony evolved to Stage {0}!", stage),
-                        true
-                );
+                String stageMsg;
+                if (stage == 2) {
+                    stageMsg = "Neoplasm Colony entered Stage 2 (Skirmish & Light Industry) — T2 broods, bio-pumps & frontline defenses unlocked!";
+                } else if (stage == 3) {
+                    stageMsg = "Neoplasm Colony entered Stage 3 (Siege & Subterranean Warfare) — Bio-Aegis shields, artillery, rifts & drop-pods unlocked!";
+                } else {
+                    stageMsg = "Neoplasm Colony reached Stage 4 (Apex Overdrive) — T5 Apex Bosses & overcharged shields unleashed!";
+                }
+                NeoplasmOverlay.notifyEvent(team, stageMsg, true);
             }
 
             int adapt = getAdaptationMode(team);

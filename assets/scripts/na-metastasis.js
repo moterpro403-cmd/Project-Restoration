@@ -297,8 +297,12 @@ function triggerLastBreathMetastasis(team, heartX, heartY, col) {
     }
 
     var stage = col ? (col.stage | 0) : 2;
+    if (stage <= 1) {
+        // Stage 1 fledgling colonies do not metastasize — rewards decisive early-game pushes!
+        return;
+    }
     var isCamp = campaignMod.isCampaignPacingActive();
-    var vesicleCount = isCamp ? (stage >= 3 ? 2 : 1) : (stage >= 3 ? 3 : 2);
+    var vesicleCount = (stage === 2) ? 1 : (isCamp ? (stage >= 3 ? 2 : 1) : (stage >= 4 ? 3 : 2));
 
     // 1. Eject shielded Escape Vesicles racing toward the farthest open steam vent(s)!
     var vesicles = [];
@@ -312,8 +316,8 @@ function triggerLastBreathMetastasis(team, heartX, heartY, col) {
         if (ev) vesicles.push(ev);
     }
 
-    // 2. Select a surviving Synapse / Bio-Aegis / Nerve Beacon / Drop Husk / Infested Reactor to metamorphose!
-    var metaNode = findBestMetamorphosisNode(col, team);
+    // 2. Stage 3+: Select a surviving Synapse / Bio-Aegis / Nerve Beacon / Drop Husk / Infested Reactor to metamorphose!
+    var metaNode = (stage >= 3) ? findBestMetamorphosisNode(col, team) : null;
 
     if (vesicles.length === 0 && !metaNode) {
         // Nothing left to metastasize from — do not consume a cycle; hive is genuinely eradicated!
