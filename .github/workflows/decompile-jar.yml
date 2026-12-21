@@ -3,8 +3,8 @@ name: Decompile Project Restoration JAR
 on:
   workflow_dispatch:
   push:
-    paths:
-      - 'input/Project-Restoration.jar'
+    branches:
+      - decompile-java-source
 
 permissions:
   contents: read
@@ -14,44 +14,60 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+
       - name: Download CFR decompiler
+        run: curl -L --fail --retry 3 -o cfr.jar https://www.benf.org/other/cfr/cfr-0.152.jar
+
+      - name: Verify input JAR
         run: |
-          curl -L --fail --retry 3 -o cfr.jar https://www.benf.org/other/cfr/cfr-0.152.jar
+          test -f "Project-Restoration (3).jar"
+          jar tf "Project-Restoration (3).jar" > /tmp/jar-contents.txt
+          echo "JAR entries: $(wc -l < /tmp/jar-contents.txt)"
+
       - name: Decompile JAR into Java source
         run: |
           mkdir -p decompiled-source
-          java -jar cfr.jar input/Project-Restoration.jar --outputdir decompiled-source --silent true
-          cp input/Project-Restoration.jar decompiled-source/../Project-Restoration-original.jar
+          java -jar cfr.jar "Project-Restoration (3).jar" --outputdir decompiled-source --silent true
+          echo "Java files reconstructed: $(find decompiled-source -type f -name '*.java' | wc -l)"
+          test "$(find decompiled-source -type f -name '*.java' | wc -l)" -gt 0
+
       - name: Package source and original resources
         run: |
-          mkdir -p gemini-source-pack
-          cp -r decompiled-source/. gemini-source-pack/
           mkdir -p gemini-source-pack/original-resources
+          cp -r decompiled-source/. gemini-source-pack/
+          cp "Project-Restoration (3).jar" gemini-source-pack/Project-Restoration-original.jar
           python - <<'PY'
-          import zipfile, os
-          jar='input/Project-Restoration.jar'
-          out='gemini-source-pack/original-resources'
+          import zipfile
+          jar = "Project-Restoration (3).jar"
+          out = "gemini-source-pack/original-resources/"
           with zipfile.ZipFile(jar) as z:
-              for n in z.namelist():
-                  if not n.endswith('.class') and not n.endswith('/'):
-                      z.extract(n, out)
+              for info in z.infolist():
+                  name = info.filename
+                  if info.is_dir() or name.endswith(".class"):
+                      continue
+                  if name.startswith("/") or ".." in name.split("/"):
+                      continue
+                  z.extract(info, out)
           PY
-          cp input/Project-Restoration.jar gemini-source-pack/
           cat > gemini-source-pack/README.txt <<'EOF'
-          Project Restoration - Decompiled Source
-          
-          Java files were reconstructed from compiled bytecode using CFR.
-          Decompiled code may differ from the original author-written source
-          (comments, formatting, local variable names, and some constructs).
+          Project Restoration - Decompiled Java Source
+
+          The .java files were reconstructed from compiled bytecode using CFR 0.152.
+          This is decompiled source, not the original author-written source: comments,
+          formatting, local variable names and some constructs may differ.
           Original JAR and non-class resources are included for reference.
           EOF
-          cd gemini-source-pack && zip -qr ../Project-Restoration-Java-Source.zip .
-      - uses: actions/upload-artifact@v4
+          cd gemini-source-pack
+          zip -qr ../Project-Restoration-Java-Source.zip .
+
+      - name: Upload decompiled source artifact
+        uses: actions/upload-artifact@v4
         with:
           name: Project-Restoration-Java-Source
           path: Project-Restoration-Java-Source.zip
