@@ -39,6 +39,9 @@ jobs:
 
       - name: Compile the extracted ZIP, not the repository checkout
         run: |
+          # Mindustry v160.7 dependency metadata requires Java 17.
+          # Adjust only the extracted build's compiler target; source files remain untouched.
+          sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g' build-input/build.gradle
           chmod +x ./gradlew
           ./gradlew -p build-input deploy --no-daemon
 
