@@ -21,40 +21,36 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform and build tools
-        run: |
-          yes | sdkmanager --licenses
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.5'
-
-      - name: Extract uploaded source
+      - name: Extract the exact uploaded source ZIP
         run: |
           test -s Project-Restoration-GitHub-Source.zip
           mkdir -p build-input
           unzip -q Project-Restoration-GitHub-Source.zip -d build-input
+          find build-input -maxdepth 3 -type f | head -80
+          test -f build-input/gradlew
           test -f build-input/build.gradle
-          test -f build-input/mod.hjson
           test -d build-input/src
 
-      - name: Build desktop and Android mod JAR
-        run: gradle -p build-input deploy --no-daemon
-
-      - name: Verify output
+      - name: Compile the extracted ZIP, not the repository checkout
         run: |
-          test -s build-input/build/libs/ProjectRestoration.jar
-          unzip -l build-input/build/libs/ProjectRestoration.jar | head -40
+          chmod +x build-input/gradlew
+          cd build-input
+          ./gradlew deploy --no-daemon
 
-      - name: Upload playable mod JAR
+      - name: Verify and identify compiled JAR
+        id: output
+        run: |
+          JAR="$(find build-input/build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*sources*' | head -1)"
+          test -n "$JAR"
+          test -s "$JAR"
+          echo "jar=$JAR" >> "$GITHUB_OUTPUT"
+          echo "Compiled uploaded source: $JAR"
+          unzip -t "$JAR" | tail -2
+
+      - name: Upload JAR built from uploaded ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: ProjectRestoration-playable-mod
-          path: build-input/build/libs/ProjectRestoration.jar
+          name: ProjectRestoration-UPLOADED-SOURCE
+          path: ${{ steps.output.outputs.jar }}
           if-no-files-found: error
           retention-days: 14
