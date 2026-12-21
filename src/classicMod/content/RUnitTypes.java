@@ -42,6 +42,12 @@ public class RUnitTypes {
                 || classicMod.library.blocks.neoplasiaBlocks.NeoplasmColonyManager.isNeoplasmTeam(u.team);
     }
 
+    public static boolean useFerroAI(Unit u) {
+        if (u == null || u.team == null) return true;
+        return useColonyAI(u)
+                || classicMod.library.blocks.neoplasiaBlocks.NeoplasmColonyManager.isFerroTeam(u.team);
+    }
+
     public static void load() {
         // Apex heavy aerial superorganism (Stage 3-4)
         pallium = new NeoplasmUnitType("pallium") {{

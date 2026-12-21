@@ -3,10 +3,13 @@ package classicMod;
 import arc.Events;
 import arc.struct.EnumSet;
 import classicMod.content.*;
+import classicMod.library.ai.NeoplasmFlyingAI;
 import classicMod.library.ai.NeoplasmHugAI;
 import classicMod.library.ai.PathfinderExtended;
 import classicMod.library.blocks.neoplasiaBlocks.NeoplasmColonyManager;
 import classicMod.library.blocks.neoplasiaBlocks.NeoplasmOverlay;
+import mindustry.ai.Pathfinder;
+import mindustry.ai.types.CommandAI;
 import mindustry.content.UnitTypes;
 import mindustry.game.EventType;
 import mindustry.mod.Mod;
@@ -40,13 +43,39 @@ public class ClassicMod extends Mod {
         PathfinderExtended.preloadAddons();
         PathfinderExtended.addonFieldTypes();
 
-        // Equip vanilla Neoplasm crawlers (Renale / Latum) with threat-aware Neoplasm AI when AI-controlled,
+        // Equip vanilla Neoplasm crawlers (Renale / Latum) & all 10 Ferro-Swarm units with native Java combat AI,
         // and register Ferro-Swarm HQ/factory/drill BlockFlags with properly typed Java EnumSets.
         Events.on(EventType.ContentInitEvent.class, event -> {
             for (UnitType type : new UnitType[]{UnitTypes.renale, UnitTypes.latum}) {
                 if (type == null || type.controller == null) continue;
                 var original = type.controller;
                 type.controller = unit -> RUnitTypes.useColonyAI(unit) ? new NeoplasmHugAI() : original.get(unit);
+            }
+            for (String flyName : new String[]{
+                    "restored-mind-ferro-mite",
+                    "restored-mind-ferro-drone",
+                    "restored-mind-ferro-harvester",
+                    "restored-mind-ferro-hacker",
+                    "restored-mind-ferro-prism",
+                    "restored-mind-ferro-aegis",
+                    "restored-mind-ferro-overseer"
+            }) {
+                UnitType ut = content.unit(flyName);
+                if (ut == null) continue;
+                ut.aiController = NeoplasmFlyingAI::new;
+                ut.controller = unit -> RUnitTypes.useFerroAI(unit) ? new NeoplasmFlyingAI() : new CommandAI();
+            }
+            for (String legName : new String[]{
+                    "restored-mind-ferro-strider",
+                    "restored-mind-ferro-reaper",
+                    "restored-mind-ferro-colossus"
+            }) {
+                UnitType ut = content.unit(legName);
+                if (ut == null) continue;
+                ut.flowfieldPathType = Pathfinder.costLegs;
+                ut.allowLegStep = true;
+                ut.aiController = NeoplasmHugAI::new;
+                ut.controller = unit -> RUnitTypes.useFerroAI(unit) ? new NeoplasmHugAI() : new CommandAI();
             }
             Block fNexus = content.block("restored-mind-ferro-nexus");
             if (fNexus != null) fNexus.flags = EnumSet.of(BlockFlag.core);

@@ -1,4 +1,4 @@
-// Project Restoration - Ferro-Swarm Apex Systems Engine (v2.11.0)
+// Project Restoration - Ferro-Swarm Apex Systems Engine (v2.11.1)
 // Machine counterparts to every Biological Neoplasm Apex system — 100% unique industrial grey-goo mechanics:
 // 1. Nano-Mesh Circuit Floor ("Ferro-Grid"): cyan hex circuit tiles buffing Ferro (+repair/overclock) & EM-dragging foes
 // 2. 6-Axis Autonomous Firmware Adaptation: ARMOR, THERMAL, CRYO, FLAK, BREACH, SWARM (compiled by ferro-processor!)
@@ -623,6 +623,15 @@ function updateUnitCyberHijacking(dtSec, teamSwarms, fRefs, isFerroUnitFn) {
                 } else {
                     // Mechanical / Erekir / Serpulo unit -> direct Cyber-Hijack to Ferro-Swarm allegiance!
                     prey.team = hk.team;
+                    try {
+                        if (prey.type && prey.type.aiController && typeof prey.controller === "function") {
+                            var curCtrl = prey.controller();
+                            if (!curCtrl || (typeof CommandAI !== "undefined" && curCtrl instanceof CommandAI)) {
+                                var newAi = prey.type.aiController.get();
+                                if (newAi) prey.controller(newAi);
+                            }
+                        }
+                    } catch (eHijAi) {}
                     if (typeof prey.shield === "number") prey.shield = Math.max(prey.shield, 260);
                     if (fRefs.overclock && prey.apply) prey.apply(fRefs.overclock, 200);
                     hijackedCountByTeam[tid] = hCnt + 1;

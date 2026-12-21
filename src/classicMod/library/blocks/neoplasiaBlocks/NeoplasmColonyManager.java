@@ -644,6 +644,21 @@ public class NeoplasmColonyManager {
         return state != null && state.totalOrgans > 0;
     }
 
+    /** Returns true immediately when {@code team} owns any live Ferro-Nexus (zero scan delay, works on player defaultTeam). */
+    public static boolean isFerroTeam(Team team) {
+        if (team == null || Vars.indexer == null) return false;
+        arc.struct.Seq<Building> cores = Vars.indexer.getFlagged(team, mindustry.world.meta.BlockFlag.core);
+        if (cores == null) return false;
+        for (int i = 0; i < cores.size; i++) {
+            Building b = cores.get(i);
+            if (b != null && !b.dead && b.block != null
+                    && "restored-mind-ferro-nexus".equals(b.block.name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Called by Hearts during update(); self-throttled per team so multiple Hearts don't double-tick. */
     public static void tickColony(Team team, CausticHeart.HeartBuilding caller) {
         ColonyState state = get(team);

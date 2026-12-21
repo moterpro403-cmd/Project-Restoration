@@ -1,4 +1,4 @@
-// Project Restoration - Autonomous Ferro-Swarm (Machine Neoplasm) Engine (v2.11.0)
+// Project Restoration - Autonomous Ferro-Swarm (Machine Neoplasm) Engine (v2.11.1)
 // Copies and adapts biological Neoplasm's A* highway pathfinding, anti-2x2 artery discipline,
 // severed-trunk self-healing, death-avoidance routing, and heartbeat packet propagation into
 // an industrial grey-goo self-replicating machine swarm with unique signature mechanics & 60 FPS animations!
@@ -144,6 +144,28 @@ function hasActiveSwarmForTeam(team) {
     return !!(sw && sw.nexuses && sw.nexuses.length > 0);
 }
 
+function ensureFerroUnitAI(u) {
+    if (!u || u.dead || !u.team || !u.type) return;
+    if (!isFerroUnitType(u.type)) return;
+    try {
+        if (typeof u.isPlayer === "function" && u.isPlayer()) return;
+        var ctrl = (typeof u.controller === "function") ? u.controller() : null;
+        if (!ctrl) return;
+        if (typeof CommandAI !== "undefined" && ctrl instanceof CommandAI) {
+            // Respect explicit player RTS orders, otherwise switch idle units into autonomous Swarm AI!
+            if (typeof ctrl.hasCommand === "function" && ctrl.hasCommand()) return;
+            if (typeof u.resetController === "function") {
+                u.resetController();
+                ctrl = u.controller();
+            }
+            if (ctrl instanceof CommandAI) {
+                var isFly = !!(u.type.flying);
+                u.controller(createFerroAI(isFly));
+            }
+        }
+    } catch (eFixAi) {}
+}
+
 function bindFerroUnitAI(unitType, isFlying, isLegs) {
     if (!unitType) return;
     try {
@@ -151,15 +173,19 @@ function bindFerroUnitAI(unitType, isFlying, isLegs) {
             unitType.flowfieldPathType = Pathfinder.costLegs;
             unitType.allowLegStep = true;
         }
-        unitType.aiController = prov(function() {
-            return createFerroAI(isFlying);
-        });
-        unitType.controller = func(function(u) {
-            if (colonyMod.useColonyAI(u) || (u && hasActiveSwarmForTeam(u.team))) {
+        // Native Java ClassicMod.java binds unitType.aiController & unitType.controller during ContentInitEvent.
+        // Only install JS fallback if somehow unbound!
+        if (!unitType.controller) {
+            unitType.aiController = prov(function() {
                 return createFerroAI(isFlying);
-            }
-            return new CommandAI();
-        });
+            });
+            unitType.controller = func(function(u) {
+                if (colonyMod.useColonyAI(u) || (u && hasActiveSwarmForTeam(u.team))) {
+                    return createFerroAI(isFlying);
+                }
+                return new CommandAI();
+            });
+        }
     } catch (eBind) {}
 }
 
@@ -312,7 +338,11 @@ function isTileWalkableForCable(tx, ty, team) {
     if (!tile) return false;
     try {
         if (tile.solid()) return false;
-        if (tile.floor && tile.floor() && typeof tile.floor().isDeep === "function" && tile.floor().isDeep()) return false;
+        var fl = tile.floor ? tile.floor() : null;
+        if (fl) {
+            if (typeof fl.isDeep === "function" && fl.isDeep()) return false;
+            if (fl.placeableOn === false) return false;
+        }
         if (tile.build && !tile.build.dead) {
             return (tile.build.team === team && tile.build.block === fRefs.cable);
         }
@@ -329,7 +359,11 @@ function isTileEmptyForCable(tx, ty) {
     if (!tile) return false;
     try {
         if (tile.solid()) return false;
-        if (tile.floor && tile.floor() && typeof tile.floor().isDeep === "function" && tile.floor().isDeep()) return false;
+        var fl = tile.floor ? tile.floor() : null;
+        if (fl) {
+            if (typeof fl.isDeep === "function" && fl.isDeep()) return false;
+            if (fl.placeableOn === false) return false;
+        }
         if (tile.build && !tile.build.dead) return false;
     } catch (e) {
         return false;
@@ -376,7 +410,11 @@ function canPlaceFootprint(size, cx, cy, team) {
             if (!t) return false;
             try {
                 if (t.solid()) return false;
-                if (t.floor && t.floor() && typeof t.floor().isDeep === "function" && t.floor().isDeep()) return false;
+                var fl = t.floor ? t.floor() : null;
+                if (fl) {
+                    if (typeof fl.isDeep === "function" && fl.isDeep()) return false;
+                    if (fl.placeableOn === false) return false;
+                }
                 if (t.build && !t.build.dead) {
                     if (!(t.build.team === team && t.build.block === fRefs.cable)) return false;
                 }
@@ -446,6 +484,10 @@ function placeFerroBlock(blk, team, tx, ty, parentTx, parentTy) {
     try {
         if (colonyMod.setTileNet(t, blk, team, 0)) {
             spawnBuildAnim(tx, ty, parentTx, parentTy, blk.size || 1);
+            if (blk === fRefs.cable && t.build && !t.build.dead) {
+                var swP = teamSwarms[String(team.id)];
+                if (swP && swP.cables) swP.cables.push(t.build);
+            }
             return true;
         }
     } catch (e) {}
@@ -648,6 +690,18 @@ function bindEvents() {
             addSalvageNode(b.x, b.y, val);
         }));
     } catch (eB) {}
+    try {
+        Events.on(EventType.BlockBuildEndEvent, cons(function(ev) {
+            if ((Vars.net && Vars.net.client()) || !ev || ev.breaking || !ev.tile || !ev.tile.build) return;
+            if (!fRefs.ready) ensureRefs();
+            if (ev.tile.build.block === fRefs.nexus) {
+                scanAccum = 0;
+                scanSwarms();
+                stepAccum = Math.max(stepAccum, 0.55);
+                planAccum = Math.max(planAccum, 2.55);
+            }
+        }));
+    } catch (eBe) {}
 }
 
 // =============================================================================
@@ -946,19 +1000,19 @@ function scanSwarms() {
             colonyMod.setRallyPhase(sw2.team, "ASSAULT", 0, 0);
         }
 
-        // 4-Stage Escalation aligned with Biological Neoplasm's real match tempo (~48s / ~115s / ~195s),
-        // accelerated gently by combat Salvage without skipping entire stages!
+        // 4-Stage Escalation aligned with Biological Neoplasm's real match tempo (~45s / ~105s / ~185s),
+        // with node-count progression fallback so ore-sparse/sandbox maps NEVER soft-lock in Stage 1!
         var unitFacCount = sw2.printers.length + sw2.airHangars.length + sw2.siegeWorks.length;
         var apexFacCount = sw2.foundries.length + sw2.orbitalUplinks.length + sw2.phaseBreachers.length;
         var effTime = (sw2.elapsed || 0) + Math.min(18, (sw2.salvage || 0) * 0.06);
         var newStage = 1;
-        if (sw2.extractors.length >= 2 && unitFacCount >= 1 && sw2.totalNodes >= 24 && effTime >= 48) {
+        if ((sw2.extractors.length >= 2 || sw2.totalNodes >= 26) && unitFacCount >= 1 && sw2.totalNodes >= 20 && effTime >= 45) {
             newStage = 2;
         }
-        if (sw2.extractors.length >= 3 && unitFacCount >= 3 && sw2.totalNodes >= 75 && effTime >= 115) {
+        if ((sw2.extractors.length >= 3 || sw2.totalNodes >= 62) && unitFacCount >= 2 && sw2.totalNodes >= 56 && effTime >= 105) {
             newStage = 3;
         }
-        if (apexFacCount >= 2 && sw2.totalNodes >= 130 && effTime >= 195) {
+        if ((apexFacCount >= 2 || (apexFacCount >= 1 && sw2.totalNodes >= 120)) && sw2.totalNodes >= 105 && effTime >= 185) {
             newStage = 4;
         }
         if (newStage > sw2.stage) sw2.stage = newStage;
@@ -979,6 +1033,16 @@ function scanSwarms() {
             }
         }
     }
+
+    // Upgrade any idle CommandAI Ferro units belonging to active Ferro-Nexus teams (e.g. player-built Nexus!)
+    if (Groups && Groups.unit) {
+        Groups.unit.each(cons(function(u) {
+            if (!u || u.dead || !u.team || !isFerroUnitType(u.type)) return;
+            if (hasActiveSwarmForTeam(u.team)) {
+                ensureFerroUnitAI(u);
+            }
+        }));
+    }
 }
 
 // =============================================================================
@@ -989,7 +1053,7 @@ function findNearestEnemyObjective(team, fromX, fromY) {
     var bestD = 999999;
     try {
         var snap = colonyMod.getSnapshot();
-        // Check biological Neoplasm Hearts as rival targets!
+        // 1. Check biological Neoplasm Hearts as rival targets!
         if (snap && snap.teamList) {
             for (var i = 0; i < snap.teamList.length; i++) {
                 var col = snap.teamList[i];
@@ -1005,6 +1069,7 @@ function findNearestEnemyObjective(team, fromX, fromY) {
         }
     } catch (eC) {}
     try {
+        // 2. Check enemy Cores (including rival Ferro-Nexuses / Vanilla CoreBlocks)
         if (Vars.state && Vars.state.teams && Vars.state.teams.present) {
             var pres = Vars.state.teams.present;
             for (var t = 0; t < pres.size; t++) {
@@ -1019,6 +1084,62 @@ function findNearestEnemyObjective(team, fromX, fromY) {
             }
         }
     } catch (eT) {}
+    if (best) return best;
+
+    // 3. Fallback for coreless Sandbox / Survival / skirmish maps: nearest enemy building!
+    try {
+        if (Groups && Groups.build) {
+            var bestBScore = 999999;
+            Groups.build.each(cons(function(eb) {
+                if (!eb || eb.dead || !eb.tile || !eb.team) return;
+                if (eb.team === team || (typeof Team !== "undefined" && eb.team === Team.derelict)) return;
+                var db = Math.abs(eb.tile.x - fromX) + Math.abs(eb.tile.y - fromY);
+                var bonus = (eb.block && (eb.block.size || 1) >= 2) ? 10 : 0;
+                if (db - bonus < bestBScore) {
+                    bestBScore = db - bonus;
+                    best = { x: eb.tile.x, y: eb.tile.y };
+                }
+            }));
+        }
+    } catch (eEb) {}
+    if (best) return best;
+
+    // 4. Fallback: nearest live enemy unit!
+    try {
+        if (Groups && Groups.unit) {
+            var ts = Vars.tilesize || 8;
+            Groups.unit.each(cons(function(eu) {
+                if (!eu || eu.dead || !eu.team) return;
+                if (eu.team === team || (typeof Team !== "undefined" && eu.team === Team.derelict)) return;
+                var ux = Math.floor(eu.x / ts);
+                var uy = Math.floor(eu.y / ts);
+                var du = Math.abs(ux - fromX) + Math.abs(uy - fromY);
+                if (du < bestD) {
+                    bestD = du;
+                    best = { x: ux, y: uy };
+                }
+            }));
+        }
+    } catch (eEu) {}
+    if (best) return best;
+
+    // 5. Survival waves fallback: push defenses toward nearest wave spawner!
+    try {
+        if (Vars.state && Vars.state.rules && Vars.state.rules.waves && team === Vars.state.rules.defaultTeam && Vars.spawner) {
+            var spList = Vars.spawner.getSpawns();
+            if (spList) {
+                for (var si = 0; si < spList.size; si++) {
+                    var st = spList.get(si);
+                    if (!st) continue;
+                    var ds = Math.abs(st.x - fromX) + Math.abs(st.y - fromY);
+                    if (ds < bestD) {
+                        bestD = ds;
+                        best = { x: st.x, y: st.y };
+                    }
+                }
+            }
+        }
+    } catch (eSpw) {}
     return best;
 }
 
@@ -1041,7 +1162,7 @@ function getBestAnchorNear(sw, goalX, goalY) {
         }
     }
     // Check existing connected cables
-    var stride = Math.max(1, Math.floor(sw.cables.length / 45));
+    var stride = Math.max(1, Math.floor(sw.cables.length / 55));
     for (var c = 0; c < sw.cables.length; c += stride) {
         var cb = sw.cables[c];
         if (!cb || cb.dead || !cb.tile) continue;
@@ -1111,41 +1232,61 @@ function tryHealSeveredCable(sw) {
 
 function findSmartOrganSpot(sw, blk, zonePref, minSpaceList, minSpaceDist) {
     var size = blk.size || 2;
+    var off = -Math.floor((size - 1) / 2);
     var hub = sw.nexuses[0];
     if (!hub || !hub.tile) return null;
     var threat = findNearestEnemyObjective(sw.team, hub.tile.x, hub.tile.y);
 
     var candidates = [];
     var pool = sw.cables.length > 0 ? sw.cables : sw.nexuses;
-    var stride = Math.max(1, Math.floor(pool.length / 28));
+    var stride = Math.max(1, Math.floor(pool.length / 48));
+    var tangentShifts = [0, 1, -1];
     for (var i = 0; i < pool.length; i += stride) {
         var b = pool[i];
         if (!b || b.dead || !b.tile) continue;
-        var bHalf = (b.block && b.block.size > 1) ? Math.floor(b.block.size / 2) : 0;
-        var step = bHalf + Math.ceil(size / 2) + 1;
-        for (var d = 0; d < 4; d++) {
-            var cx = b.tile.x + DIRS4[d].dx * step;
-            var cy = b.tile.y + DIRS4[d].dy * step;
-            if (!canPlaceFootprint(size, cx, cy, sw.team)) continue;
-            if (!hasAdjacentOwnFerroForFootprint(size, cx, cy, sw.team)) continue;
-            if (minDistToList(cx, cy, sw.nexuses) < size + 2) continue;
-            if (minSpaceList && minSpaceDist > 0 && minDistToList(cx, cy, minSpaceList) < minSpaceDist) continue;
+        var bSize = (b.block && b.block.size) ? b.block.size : 1;
+        var bOff = -Math.floor((bSize - 1) / 2);
+        var bMinX = b.tile.x + bOff;
+        var bMaxX = bMinX + bSize - 1;
+        var bMinY = b.tile.y + bOff;
+        var bMaxY = bMinY + bSize - 1;
 
-            var score = 0;
-            var dHub = Math.abs(cx - hub.tile.x) + Math.abs(cy - hub.tile.y);
-            if (zonePref === "frontline" && threat) {
-                var dThreat = Math.abs(cx - threat.x) + Math.abs(cy - threat.y);
-                score = -dThreat + Math.min(20, dHub * 0.4);
-            } else {
-                // Backline industrial hub: close to Nexus & Extractors, away from threat
-                score = -dHub * 1.2;
-                if (threat) {
-                    var dTh2 = Math.abs(cx - threat.x) + Math.abs(cy - threat.y);
-                    score += Math.min(24, dTh2 * 0.35);
+        // Exact flush-touching centers along all 4 sides for 1x1, 2x2, 3x3 & 4x4 footprints!
+        var baseSpots = [
+            { x: bMaxX + 1 - off, y: b.tile.y, tx: 0, ty: 1 },
+            { x: bMinX - off - size, y: b.tile.y, tx: 0, ty: 1 },
+            { x: b.tile.x, y: bMaxY + 1 - off, tx: 1, ty: 0 },
+            { x: b.tile.x, y: bMinY - off - size, tx: 1, ty: 0 }
+        ];
+
+        for (var d = 0; d < 4; d++) {
+            var bs = baseSpots[d];
+            for (var tsIdx = 0; tsIdx < tangentShifts.length; tsIdx++) {
+                var sh = tangentShifts[tsIdx];
+                var cx = bs.x + bs.tx * sh;
+                var cy = bs.y + bs.ty * sh;
+                if (!canPlaceFootprint(size, cx, cy, sw.team)) continue;
+                if (!hasAdjacentOwnFerroForFootprint(size, cx, cy, sw.team)) continue;
+                if (minDistToList(cx, cy, sw.nexuses) < size + 1) continue;
+                if (minSpaceList && minSpaceDist > 0 && minDistToList(cx, cy, minSpaceList) < minSpaceDist) continue;
+
+                var score = 0;
+                var dHub = Math.abs(cx - hub.tile.x) + Math.abs(cy - hub.tile.y);
+                if (zonePref === "frontline" && threat) {
+                    var dThreat = Math.abs(cx - threat.x) + Math.abs(cy - threat.y);
+                    score = -dThreat + Math.min(20, dHub * 0.4);
+                } else {
+                    // Backline industrial hub: close to Nexus & Extractors, away from threat
+                    score = -dHub * 1.1;
+                    if (threat) {
+                        var dTh2 = Math.abs(cx - threat.x) + Math.abs(cy - threat.y);
+                        score += Math.min(24, dTh2 * 0.35);
+                    }
                 }
+                score -= getDangerAt(String(sw.team.id), cx, cy) * 5;
+                candidates.push({ x: cx, y: cy, px: b.tile.x, py: b.tile.y, score: score });
+                break; // Found a valid placement on this side of cable b
             }
-            score -= getDangerAt(String(sw.team.id), cx, cy) * 5;
-            candidates.push({ x: cx, y: cy, px: b.tile.x, py: b.tile.y, score: score });
         }
     }
     if (candidates.length === 0) return null;
@@ -1194,6 +1335,114 @@ function hasActiveGoalNear(sw, gx, gy, minDist) {
     return false;
 }
 
+function getMaxCablesForSwarm(sw) {
+    if (!sw) return 180;
+    var stg = sw.stage || 1;
+    var nxCount = sw.nexuses ? sw.nexuses.length : 1;
+    return Math.min(650, 110 + stg * 100 + nxCount * 65);
+}
+
+function countNewCableTilesInPath(path, team) {
+    if (!path || path.length === 0) return 0;
+    var n = 0;
+    for (var i = 0; i < path.length; i++) {
+        if (!isOwnCableAt(path[i].x, path[i].y, team) && isTileEmptyForCable(path[i].x, path[i].y)) {
+            n++;
+        }
+    }
+    return n;
+}
+
+function findNearestWalkableNear(gx, gy, team, maxR) {
+    if (isTileEmptyForCable(gx, gy)) return { x: gx, y: gy };
+    var rad = maxR || 4;
+    for (var r = 1; r <= rad; r++) {
+        for (var dy = -r; dy <= r; dy++) {
+            for (var dx = -r; dx <= r; dx++) {
+                if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+                var tx = gx + dx;
+                var ty = gy + dy;
+                if (isTileEmptyForCable(tx, ty)) return { x: tx, y: ty };
+            }
+        }
+    }
+    return null;
+}
+
+function collectOpenFrontierCables(sw) {
+    var frontier = [];
+    if (!sw || !sw.cables) return frontier;
+    var stride = Math.max(1, Math.floor(sw.cables.length / 80));
+    for (var i = 0; i < sw.cables.length; i += stride) {
+        var cb = sw.cables[i];
+        if (!cb || cb.dead || !cb.tile) continue;
+        var cx = cb.tile.x;
+        var cy = cb.tile.y;
+        var openDirs = 0;
+        for (var d = 0; d < 4; d++) {
+            var nx = cx + DIRS4[d].dx;
+            var ny = cy + DIRS4[d].dy;
+            if (isTileEmptyForCable(nx, ny) && !wouldForm2x2Cable(nx, ny, sw.team)) {
+                openDirs++;
+            }
+        }
+        if (openDirs > 0) {
+            var dNx = minDistToList(cx, cy, sw.nexuses);
+            frontier.push({ x: cx, y: cy, dNx: dNx, openDirs: openDirs });
+        }
+    }
+    return frontier;
+}
+
+function sproutFrontierCable(sw) {
+    if (!sw || sw.nexuses.length === 0) return false;
+    var tid = String(sw.team.id);
+    var hub = sw.nexuses[0];
+    var enemy = (hub && hub.tile) ? findNearestEnemyObjective(sw.team, hub.tile.x, hub.tile.y) : null;
+    var frontier = collectOpenFrontierCables(sw);
+    if (frontier.length === 0) return false;
+
+    // Sort outer tips first so spreading relentlessly pushes outward across the map!
+    frontier.sort(function(a, b) { return b.dNx - a.dNx; });
+    var pickPool = Math.min(frontier.length, 10);
+    var startIdx = Math.floor(Math.random() * pickPool);
+
+    for (var tries = 0; tries < pickPool; tries++) {
+        var tip = frontier[(startIdx + tries) % pickPool];
+        var bestDir = -1;
+        var bestScore = -999999;
+        for (var d = 0; d < 4; d++) {
+            var nx = tip.x + DIRS4[d].dx;
+            var ny = tip.y + DIRS4[d].dy;
+            if (!isTileEmptyForCable(nx, ny)) continue;
+            if (wouldForm2x2Cable(nx, ny, sw.team)) continue;
+            // Straight-line continuation bonus (cable directly behind tip -> crisp PCB traces!)
+            var bx = tip.x - DIRS4[d].dx;
+            var by = tip.y - DIRS4[d].dy;
+            var straightBonus = isOwnFerroAt(bx, by, sw.team) ? 6.0 : 0.0;
+            var outward = minDistToList(nx, ny, sw.nexuses) - tip.dNx;
+            var sc = straightBonus + outward * 3.5 - getDangerAt(tid, nx, ny) * 4.0 + Math.random() * 1.5;
+            if (enemy) {
+                var prevD = Math.abs(enemy.x - tip.x) + Math.abs(enemy.y - tip.y);
+                var nextD = Math.abs(enemy.x - nx) + Math.abs(enemy.y - ny);
+                sc += (prevD - nextD) * 4.0;
+            }
+            if (sc > bestScore) {
+                bestScore = sc;
+                bestDir = d;
+            }
+        }
+        if (bestDir >= 0) {
+            var gx = tip.x + DIRS4[bestDir].dx;
+            var gy = tip.y + DIRS4[bestDir].dy;
+            if (placeFerroBlock(fRefs.cable, sw.team, gx, gy, tip.x, tip.y)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 function planSingleBus(sw, forceKind) {
     var nxCount = sw.nexuses.length;
     var hub = sw.nexuses[Math.floor(Math.random() * nxCount)] || sw.nexuses[0];
@@ -1205,12 +1454,18 @@ function planSingleBus(sw, forceKind) {
 
     // Priority 1: Clean A* Nano-Cable highway directly to the nearest unclaimed ore vein!
     if ((!forceKind || forceKind === "ore") && sw.extractors.length < maxExtractors) {
-        var ore = findUnclaimedOreCluster(sw, hub.tile.x, hub.tile.y, 28 + stg * 10);
+        var ore = findUnclaimedOreCluster(sw, hub.tile.x, hub.tile.y, 30 + stg * 12);
         if (ore && !hasActiveGoalNear(sw, ore.x, ore.y, 5)) {
+            // If an existing cable already touches this ore vein, cap it immediately with an Extractor!
+            if (canPlaceFootprint(2, ore.x, ore.y, sw.team) && hasAdjacentOwnFerroForFootprint(2, ore.x, ore.y, sw.team)) {
+                if (placeFerroBlock(fRefs.extractor, sw.team, ore.x, ore.y, hub.tile.x, hub.tile.y)) {
+                    return true;
+                }
+            }
             var anc = getBestAnchorNear(sw, ore.x, ore.y);
             if (anc) {
                 var path = findAStarCablePath(anc.x, anc.y, ore.x, ore.y, sw.team, 380);
-                if (path && path.length > 0) {
+                if (path && countNewCableTilesInPath(path, sw.team) >= 1) {
                     sw.activePlans.push({
                         kind: "ore",
                         path: path,
@@ -1227,7 +1482,7 @@ function planSingleBus(sw, forceKind) {
         }
     }
 
-    // Priority 2: Disciplined frontline bus (plus flank lane when multiple buses run in parallel!)
+    // Priority 2: Disciplined frontline bus (with automatic multi-angle flanking around cliffs/walls!)
     if ((!forceKind || forceKind === "frontline") && (stg >= 2 || sw.extractors.length >= 1 || sw.cables.length >= 4)) {
         var enemy = findNearestEnemyObjective(sw.team, hub.tile.x, hub.tile.y);
         if (enemy) {
@@ -1236,20 +1491,24 @@ function planSingleBus(sw, forceKind) {
                 var dx = enemy.x - fAnc.x;
                 var dy = enemy.y - fAnc.y;
                 var dist = Math.sqrt(dx * dx + dy * dy);
-                if (dist > 11) {
+                if (dist > 10) {
                     var baseAng = Math.atan2(dy, dx);
                     var hasFront = false;
                     for (var pi = 0; pi < sw.activePlans.length; pi++) {
                         if (sw.activePlans[pi] && sw.activePlans[pi].kind === "frontline") { hasFront = true; break; }
                     }
-                    // If one mainline frontline bus is active, fan a second flanking lane ±28 degrees!
-                    var laneAng = hasFront ? (baseAng + (Math.random() < 0.5 ? 0.48 : -0.48)) : baseAng;
-                    var pushTiles = Math.min(18, Math.max(8, dist * 0.52));
-                    var gx = Math.max(4, Math.min(Vars.world.width() - 5, Math.round(fAnc.x + Math.cos(laneAng) * pushTiles)));
-                    var gy = Math.max(4, Math.min(Vars.world.height() - 5, Math.round(fAnc.y + Math.sin(laneAng) * pushTiles)));
-                    if (!hasActiveGoalNear(sw, gx, gy, 5)) {
-                        var fPath = findAStarCablePath(fAnc.x, fAnc.y, gx, gy, sw.team, 340);
-                        if (fPath && fPath.length >= 2) {
+                    var fanOffsets = hasFront
+                        ? [0.48, -0.48, 0.96, -0.96, 0]
+                        : [0, 0.48, -0.48, 0.96, -0.96];
+                    var pushTiles = Math.min(20, Math.max(8, dist * 0.52));
+                    for (var fi = 0; fi < fanOffsets.length; fi++) {
+                        var laneAng = baseAng + fanOffsets[fi];
+                        var rawGx = Math.max(4, Math.min(Vars.world.width() - 5, Math.round(fAnc.x + Math.cos(laneAng) * pushTiles)));
+                        var rawGy = Math.max(4, Math.min(Vars.world.height() - 5, Math.round(fAnc.y + Math.sin(laneAng) * pushTiles)));
+                        var openGoal = findNearestWalkableNear(rawGx, rawGy, sw.team, 4);
+                        if (!openGoal || hasActiveGoalNear(sw, openGoal.x, openGoal.y, 5)) continue;
+                        var fPath = findAStarCablePath(fAnc.x, fAnc.y, openGoal.x, openGoal.y, sw.team, 340);
+                        if (fPath && countNewCableTilesInPath(fPath, sw.team) >= 2) {
                             var capTur = (sw.turrets.length < 1 + stg * 2 + nxCount) ? fRefs.railTurret
                                 : ((sw.teslaPylons.length < 1 + stg + nxCount) ? fRefs.teslaPylon : null);
                             sw.activePlans.push({
@@ -1258,8 +1517,8 @@ function planSingleBus(sw, forceKind) {
                                 stepIdx: 0,
                                 startX: fAnc.px,
                                 startY: fAnc.py,
-                                goalX: gx,
-                                goalY: gy,
+                                goalX: openGoal.x,
+                                goalY: openGoal.y,
                                 capBlock: capTur
                             });
                             return true;
@@ -1270,27 +1529,73 @@ function planSingleBus(sw, forceKind) {
         }
     }
 
-    // Priority 3: Multi-directional industrial branch from Nexus perimeter for fast factory space!
+    // Priority 3: True Outward Frontier Expansion (extends outer cable tips 10..20 tiles deeper into unclaimed map space!)
+    var frontier = collectOpenFrontierCables(sw);
+    if (frontier.length > 0) {
+        frontier.sort(function(a, b) { return b.dNx - a.dNx; });
+        var w = Vars.world.width();
+        var h = Vars.world.height();
+        var maxTries = Math.min(8, frontier.length);
+        for (var tr = 0; tr < maxTries; tr++) {
+            var pickOuter = (tr < 5 && Math.random() < 0.70);
+            var tipIdx = pickOuter
+                ? Math.floor(Math.random() * Math.min(frontier.length, 10))
+                : Math.floor(Math.random() * frontier.length);
+            var tip = frontier[tipIdx];
+            if (!tip) continue;
+
+            // Compute outward vector away from hub (or random quadrant if right next to hub)
+            var odx = tip.x - hub.tile.x;
+            var ody = tip.y - hub.tile.y;
+            var outAng = (odx === 0 && ody === 0) ? (Math.random() * Math.PI * 2) : Math.atan2(ody, odx);
+            var tryAngs = [outAng, outAng + 0.72, outAng - 0.72, Math.random() * Math.PI * 2];
+
+            for (var ai = 0; ai < tryAngs.length; ai++) {
+                var reach = 10 + Math.floor(Math.random() * 11);
+                var rawX = Math.max(4, Math.min(w - 5, Math.round(tip.x + Math.cos(tryAngs[ai]) * reach)));
+                var rawY = Math.max(4, Math.min(h - 5, Math.round(tip.y + Math.sin(tryAngs[ai]) * reach)));
+                var goal2 = findNearestWalkableNear(rawX, rawY, sw.team, 4);
+                if (!goal2 || hasActiveGoalNear(sw, goal2.x, goal2.y, 5)) continue;
+                var bPath = findAStarCablePath(tip.x, tip.y, goal2.x, goal2.y, sw.team, 240);
+                if (bPath && countNewCableTilesInPath(bPath, sw.team) >= 2) {
+                    sw.activePlans.push({
+                        kind: "frontier",
+                        path: bPath,
+                        stepIdx: 0,
+                        startX: tip.x,
+                        startY: tip.y,
+                        goalX: goal2.x,
+                        goalY: goal2.y,
+                        capBlock: null
+                    });
+                    return true;
+                }
+            }
+        }
+    }
+
+    // Priority 4 (Bootstrap): Initial cardinal rays straight out of Nexus perimeter!
     var startDir = Math.floor(Math.random() * 4);
     for (var d = 0; d < 4; d++) {
         var dirIdx = (startDir + d) % 4;
         var bx = hub.tile.x + DIRS4[dirIdx].dx * 2;
         var by = hub.tile.y + DIRS4[dirIdx].dy * 2;
-        var reach = 9 + Math.floor(Math.random() * 6);
-        var gx2 = Math.max(4, Math.min(Vars.world.width() - 5, hub.tile.x + DIRS4[dirIdx].dx * reach));
-        var gy2 = Math.max(4, Math.min(Vars.world.height() - 5, hub.tile.y + DIRS4[dirIdx].dy * reach));
-        if (hasActiveGoalNear(sw, gx2, gy2, 5)) continue;
+        var reach0 = 9 + Math.floor(Math.random() * 7);
+        var gx2 = Math.max(4, Math.min(Vars.world.width() - 5, hub.tile.x + DIRS4[dirIdx].dx * reach0));
+        var gy2 = Math.max(4, Math.min(Vars.world.height() - 5, hub.tile.y + DIRS4[dirIdx].dy * reach0));
+        var openB = findNearestWalkableNear(gx2, gy2, sw.team, 3);
+        if (!openB || hasActiveGoalNear(sw, openB.x, openB.y, 5)) continue;
         if (!isTileWalkableForCable(bx, by, sw.team)) continue;
-        var bPath = findAStarCablePath(bx, by, gx2, gy2, sw.team, 180);
-        if (bPath && bPath.length >= 2) {
+        var bPath0 = findAStarCablePath(bx, by, openB.x, openB.y, sw.team, 180);
+        if (bPath0 && countNewCableTilesInPath(bPath0, sw.team) >= 2) {
             sw.activePlans.push({
                 kind: "branch",
-                path: bPath,
+                path: bPath0,
                 stepIdx: 0,
                 startX: hub.tile.x,
                 startY: hub.tile.y,
-                goalX: gx2,
-                goalY: gy2,
+                goalX: openB.x,
+                goalY: openB.y,
                 capBlock: null
             });
             return true;
@@ -1302,9 +1607,8 @@ function planSingleBus(sw, forceKind) {
 function planNextHighway(sw) {
     if (!sw || sw.nexuses.length === 0) return false;
     if (!sw.activePlans) sw.activePlans = [];
-    var nxCount = sw.nexuses.length;
     var stg = sw.stage;
-    var maxCables = 56 + stg * 56 + nxCount * 24;
+    var maxCables = getMaxCablesForSwarm(sw);
     if (sw.cables.length >= maxCables) return false;
 
     // 2 parallel buses in Stage 1-2, 3 parallel buses in Stage 3+!
@@ -1326,6 +1630,7 @@ function advanceActiveHighway(sw) {
     if (!sw || sw.nexuses.length === 0) return false;
     if (!sw.activePlans) sw.activePlans = [];
     var totalGrown = 0;
+    var maxCables = getMaxCablesForSwarm(sw);
 
     // Heal up to 2 severed cables per pulse
     if (tryHealSeveredCable(sw)) totalGrown++;
@@ -1352,8 +1657,6 @@ function advanceActiveHighway(sw) {
             }
         }
     }
-
-    if (sw.activePlans.length === 0) return totalGrown > 0;
 
     // Step ALL active parallel buses simultaneously (1 tile/bus in S1-S3, 2 tiles/bus in S4)!
     var stepsPerBus = (sw.stage >= 4) ? 2 : 1;
@@ -1419,6 +1722,17 @@ function advanceActiveHighway(sw) {
             sw.activePlans.splice(pi, 1);
         }
     }
+
+    // Frontier Fallback: if no bus placed a cable this pulse, sprout straight outward so spreading NEVER stalls!
+    if (totalGrown === 0 && sw.cables.length < maxCables) {
+        var extra = (sw.stage >= 3) ? 2 : 1;
+        for (var ex = 0; ex < extra; ex++) {
+            if (sproutFrontierCable(sw)) totalGrown++;
+        }
+    }
+    if (sw.activePlans.length === 0 && sw.cables.length < maxCables) {
+        planNextHighway(sw);
+    }
     return totalGrown > 0;
 }
 
@@ -1443,7 +1757,7 @@ function macroExpandOneOrgan(sw) {
     var maxWarpGates = (stg >= 2) ? 2 : 0;
     var maxWalls = Math.min(10, 2 + stg * 2);
     var maxMines = Math.min(10, 2 + stg * 2);
-    var maxNexuses = (stg >= 2) ? Math.min(4, stg) : 1;
+    var maxNexuses = (stg >= 2) ? Math.min(5, 1 + stg) : 1;
 
     // 1. Stage 1+: Core Industry — Modular Printers, Plasma Arc Smelter, Nano-Matter Silo!
     if (sw.printers.length < maxPrinters && (sw.extractors.length >= 1 || sw.cables.length >= 4)) {
@@ -1516,9 +1830,9 @@ function macroExpandOneOrgan(sw) {
         }
     }
 
-    // 5. Stage 2+: Outpost Ferro-Nexus Expansion (grid-linked or Remote Outpost Drop across distinct sectors!)
+    // 5. Stage 2+: Outpost Ferro-Nexus Expansion (leapfrogs from any active Nexus across distinct sectors!)
     if (stg >= 2 && sw.nexuses.length < maxNexuses && sw.remoteExpandCd <= 0) {
-        var hub0 = sw.nexuses[0];
+        var hub0 = sw.nexuses[Math.floor(Math.random() * sw.nexuses.length)] || sw.nexuses[0];
         if (hub0 && hub0.tile) {
             var nSpot = null;
             if (Math.random() < 0.55 || sw.cables.length < 20) {
@@ -1530,7 +1844,7 @@ function macroExpandOneOrgan(sw) {
             }
             if (nSpot && placeFerroBlock(fRefs.nexus, sw.team, nSpot.x, nSpot.y, nSpot.px, nSpot.py)) {
                 if (sw.salvage >= 50) sw.salvage -= 50;
-                sw.remoteExpandCd = (stg >= 3) ? 24.0 : 30.0;
+                sw.remoteExpandCd = (stg >= 3) ? 18.0 : 22.0;
                 showFerroAlert("[#5ce1ff]Ferro-Swarm deployed an Outpost Nexus at (" + nSpot.x + ", " + nSpot.y + ")![]");
                 return true;
             }
@@ -1645,11 +1959,14 @@ function spawnFerroUnit(sw, ut, x, y, fwSpawnShield) {
     if (!sw || !ut) return null;
     try {
         var u = ut.spawn(sw.team, x, y);
-        if (u && typeof u.shield === "number") {
-            var alloy = (sw.smelters ? sw.smelters.length : 0) * 45 + (fwSpawnShield || 0);
-            if (alloy > 0) {
-                var maxShield = Math.max(50, (u.maxHealth || 300) * 0.25);
-                u.shield = Math.max(u.shield, Math.min(maxShield, alloy));
+        if (u) {
+            ensureFerroUnitAI(u);
+            if (typeof u.shield === "number") {
+                var alloy = (sw.smelters ? sw.smelters.length : 0) * 45 + (fwSpawnShield || 0);
+                if (alloy > 0) {
+                    var maxShield = Math.max(50, (u.maxHealth || 300) * 0.25);
+                    u.shield = Math.max(u.shield, Math.min(maxShield, alloy));
+                }
             }
         }
         return u;
