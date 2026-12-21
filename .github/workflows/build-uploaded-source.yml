@@ -51,7 +51,11 @@ jobs:
           s = p.read_text()
           s = s.replace(
               'Color veinCol;\n                Draw.z',
-              'Color veinCol = tier == 3 ? Color.valueOf("8ead44") : (tier == 2 ? Color.valueOf("c370c9") : (tier == 1 ? Color.valueOf("736d66") : Color.valueOf("cd6240")));\n                Draw.z'
+              'Color veinCol;\n                Draw.z'
+          )
+          s = s.replace(
+              'int tier = NeoplasmBlock.itemTier(this.current);',
+              'int tier = NeoplasmBlock.itemTier(this.current);\n                veinCol = tier == 3 ? Color.valueOf("8ead44") : (tier == 2 ? Color.valueOf("c370c9") : (tier == 1 ? Color.valueOf("736d66") : Color.valueOf("cd6240")));'
           )
           s = s.replace(
               'float branchChance;\n                if (overSoftCap)',
