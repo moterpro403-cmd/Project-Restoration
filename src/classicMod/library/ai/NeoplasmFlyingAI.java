@@ -47,13 +47,16 @@ public class NeoplasmFlyingAI extends NeoplasmAIController {
             } else if (unit.type.circleTarget) {
                 circleAttack(115f);
             } else if (role == ROLE_INFECTOR) {
-                // Hold the 90..138px parasitic tether band while strafing on the lower-AA-threat side.
+                // Hold the parasitic/EMP tether band while strafing on the lower-AA-threat side.
+                boolean isHacker = unit.type != null && "restored-mind-ferro-hacker".equals(unit.type.name);
+                float minD = isHacker ? 64f : 90f;
+                float maxD = isHacker ? 116f : 138f;
                 float dist = unit.dst(target);
-                if (dist < 90f) {
+                if (dist < minD) {
                     float awayX = unit.x + (unit.x - target.getX());
                     float awayY = unit.y + (unit.y - target.getY());
                     routeAirTo(awayX, awayY);
-                } else if (dist <= 138f) {
+                } else if (dist <= maxD) {
                     performThreatAwareAirStrafe(0.85f);
                 } else {
                     routeAir();
@@ -76,7 +79,10 @@ public class NeoplasmFlyingAI extends NeoplasmAIController {
 
         if (target == null) {
             if (state.rules.waves && unit.team == state.rules.defaultTeam) {
-                moveTo(getClosestSpawner(), state.rules.dropZoneRadius + 130f);
+                var spawner = getClosestSpawner();
+                if (spawner != null) {
+                    moveTo(spawner, state.rules.dropZoneRadius + 130f);
+                }
             } else {
                 NeoplasmColonyManager.ColonyState colSt = NeoplasmColonyManager.get(unit.team);
                 if (colSt != null && colSt.sanctX >= 0f) {
@@ -195,14 +201,14 @@ public class NeoplasmFlyingAI extends NeoplasmAIController {
             Teamc near = target(x, y, range, air, ground);
             if (near != null) return near;
         }
-        return result != null ? result : Units.closestTarget(unit.team, x, y, 600f,
+        return result != null ? result : Units.closestTarget(unit.team, x, y, fullMapRange(),
                 u -> u.isValid() && u.checkTarget(air, ground),
                 t -> ground && t.isValid());
     }
 
     @Override
     public Teamc findMainTarget(float x, float y, float range, boolean air, boolean ground) {
-        // Spore Infectors actively seek high-value Erekir units within 360px to trigger parasitic hijacking.
+        // Spore Infectors & Ferro-Hackers actively seek nearby enemy units to hijack.
         if (getUnitRole() == ROLE_INFECTOR) {
             Teamc preyUnit = Units.closestTarget(unit.team, x, y, 360f,
                     u -> u.isValid() && u.checkTarget(air, ground),
@@ -210,22 +216,45 @@ public class NeoplasmFlyingAI extends NeoplasmAIController {
             if (preyUnit != null) return preyUnit;
         }
 
+        // Engage immediate threats within weapon range before flying across the map.
+        Teamc immediate = target(x, y, Math.max(range, 160f), air, ground);
+        if (immediate != null) return immediate;
+
         var core = targetFlag(x, y, BlockFlag.core, true);
 
         if (core != null && Mathf.within(x, y, core.getX(), core.getY(), range)) {
             return core;
         }
 
-        for (var flag : unit.type.targetFlags) {
-            if (flag == null) {
-                Teamc result = target(x, y, range, air, ground);
-                if (result != null) return result;
-            } else if (ground) {
-                Teamc result = targetFlag(x, y, flag, true);
-                if (result != null) return result;
+        if (unit.type != null && unit.type.targetFlags != null) {
+            for (var flag : unit.type.targetFlags) {
+                if (flag == null) {
+                    Teamc result = target(x, y, range, air, ground);
+                    if (result != null) return result;
+                } else if (ground) {
+                    Teamc result = targetFlag(x, y, flag, true);
+                    if (result != null) return result;
+                }
             }
         }
 
-        return core;
+        // Engage nearby combat threats (e.g. wave enemies or defending armies) within 360px.
+        Teamc midThreat = Units.closestTarget(unit.team, x, y, Math.max(range * 1.6f, 360f),
+                u -> u.isValid() && u.checkTarget(air, ground),
+                t -> ground && t.isValid());
+        if (midThreat != null) return midThreat;
+
+        if (core != null) return core;
+
+        // Full-map fallback for Survival wave maps, Sandbox, or coreless enemy forces!
+        if (ground) {
+            for (BlockFlag f : new BlockFlag[]{BlockFlag.turret, BlockFlag.factory, BlockFlag.reactor, BlockFlag.generator}) {
+                Teamc fb = targetFlag(x, y, f, true);
+                if (fb != null) return fb;
+            }
+        }
+        return Units.closestTarget(unit.team, x, y, fullMapRange(),
+                u -> u.isValid() && u.checkTarget(air, ground),
+                t -> ground && t.isValid());
     }
 }

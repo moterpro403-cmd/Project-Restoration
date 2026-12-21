@@ -36,6 +36,7 @@ public class NeoplasmAIController extends AIController {
 
     private static final float[] AIR_FAN_ANGLES = {0f, 28f, -28f, 56f, -56f, 88f, -88f, 120f, -120f};
     private static final float[] GROUND_FAN_ANGLES = {0f, 35f, -35f, 70f, -70f};
+    private static final float[] GROUND_WIDE_FAN_ANGLES = {95f, -95f, 125f, -125f};
     protected static final Vec2 rallyTmp = new Vec2();
 
     public boolean ignore;
@@ -111,6 +112,18 @@ public class NeoplasmAIController extends AIController {
         return cachedRole;
     }
 
+    protected boolean isFerroUnit() {
+        return unit != null && unit.type != null && unit.type.name != null
+                && unit.type.name.startsWith("restored-mind-ferro-");
+    }
+
+    /** Safe full-map search radius that never overflows range*2f or range*range in QuadTree/BlockIndexer. */
+    protected float fullMapRange() {
+        float w = Vars.world != null ? Vars.world.unitWidth() : 2048f;
+        float h = Vars.world != null ? Vars.world.unitHeight() : 2048f;
+        return Math.max(1600f, (w + h) * 1.5f);
+    }
+
     protected int ensureStrafeSign() {
         if (strafeSign == 0 && unit != null) {
             strafeSign = ((unit.id >> 1) & 1) == 0 ? 1 : -1;
@@ -156,7 +169,7 @@ public class NeoplasmAIController extends AIController {
      * after timeout, or immediately if any hostile comes within 220px).
      */
     protected boolean shouldRallyAtFront() {
-        if (!NeoplasmSettings.coordinatedAssaults) return false;
+        if (!NeoplasmSettings.coordinatedAssaults || isFerroUnit()) return false;
         int role = getUnitRole();
         if (role == ROLE_SPEARHEAD || role == ROLE_SUPPORT
                 || unit.type == RUnitTypes.pallium || unit.type == RUnitTypes.behemoth
@@ -387,6 +400,22 @@ public class NeoplasmAIController extends AIController {
             }
         }
 
+        // Wide obstacle detour fan when blocked straight ahead by walls/cliffs
+        if (!found) {
+            int prefSign = ensureStrafeSign();
+            for (float offset : GROUND_WIDE_FAN_ANGLES) {
+                float candAng = baseAng + offset * prefSign;
+                float cos = Angles.trnsx(candAng, 1f);
+                float sin = Angles.trnsy(candAng, 1f);
+                if (!isGroundPointPassable(unit.x + cos * 12f, unit.y + sin * 12f, curTile)) {
+                    continue;
+                }
+                bestAng = candAng;
+                found = true;
+                break;
+            }
+        }
+
         if (!found) return false;
         unit.movePref(vec.trns(bestAng, unit.speed() * speedScale));
         return true;
@@ -405,11 +434,11 @@ public class NeoplasmAIController extends AIController {
     /**
      * Global + local threat-aware ground pathing using PathfinderCustom (which already bakes
      * global groundThreat costs into the flowfield) with vanilla Pathfinder fallback if stalled.
+     * @return true if a valid flowfield step moved the unit, false when no core/spawner path exists.
      */
-    @Override
-    public void pathfind(int pathTarget) {
+    protected boolean tryPathfind(int pathTarget) {
         Tile tile = this.unit.tileOn();
-        if (tile == null) return;
+        if (tile == null) return false;
 
         int costType = this.unit.type.flowfieldPathType;
         Tile bestTile = null;
@@ -442,8 +471,15 @@ public class NeoplasmAIController extends AIController {
                         this.unit.angleTo(bestTile.worldx(), bestTile.worldy()),
                         this.unit.speed()
                 ));
+                return true;
             }
         }
+        return false;
+    }
+
+    @Override
+    public void pathfind(int pathTarget) {
+        tryPathfind(pathTarget);
     }
 
     @Nullable

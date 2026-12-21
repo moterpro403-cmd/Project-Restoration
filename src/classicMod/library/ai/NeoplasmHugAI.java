@@ -34,7 +34,9 @@ public class NeoplasmHugAI extends NeoplasmAIController {
             Teamc near = target(x, y, range, air, ground);
             if (near != null) return near;
         }
-        return result != null ? result : target(x, y, 600f, air, ground);
+        return result != null ? result : Units.closestTarget(unit.team, x, y, fullMapRange(),
+                u -> u.isValid() && u.checkTarget(air, ground),
+                t -> ground && t.isValid());
     }
 
     @Override
@@ -54,8 +56,20 @@ public class NeoplasmHugAI extends NeoplasmAIController {
                 }
             }
         }
-        Teamc fallback = target(x, y, range, air, ground);
-        return fallback != null ? fallback : core;
+        Teamc fallback = target(x, y, Math.max(range * 1.6f, 360f), air, ground);
+        if (fallback != null) return fallback;
+        if (core != null) return core;
+
+        // Full-map fallback for Survival wave enemies, Sandbox enemy units/turrets, or coreless bases!
+        if (ground) {
+            for (BlockFlag f : new BlockFlag[]{BlockFlag.turret, BlockFlag.factory, BlockFlag.reactor, BlockFlag.generator}) {
+                Teamc fb = targetFlag(x, y, f, true);
+                if (fb != null) return fb;
+            }
+        }
+        return Units.closestTarget(unit.team, x, y, fullMapRange(),
+                u -> u.isValid() && u.checkTarget(air, ground),
+                t -> ground && t.isValid());
     }
 
     @Override
@@ -82,7 +96,7 @@ public class NeoplasmHugAI extends NeoplasmAIController {
         }
 
         boolean move = true;
-        if (state.rules.waves && unit.team == state.rules.defaultTeam) {
+        if (target == null && state.rules.waves && unit.team == state.rules.defaultTeam) {
             Tile spawner = getClosestSpawner();
             if (spawner != null && unit.within(spawner, state.rules.dropZoneRadius + 120f)) move = false;
         }
@@ -151,7 +165,7 @@ public class NeoplasmHugAI extends NeoplasmAIController {
             } else if (shouldRallyAtFront()) {
                 if (!unit.within(rallyTmp.x, rallyTmp.y, 44f)) {
                     if (!moveTowardGroundSafe(rallyTmp.x, rallyTmp.y, 1.0f, true)) {
-                        pathfind(PathfinderCustom.fieldCore);
+                        tryPathfind(PathfinderCustom.fieldCore);
                     }
                 } else {
                     Tile cur = unit.tileOn();
@@ -163,7 +177,19 @@ public class NeoplasmHugAI extends NeoplasmAIController {
                     }
                 }
             } else {
-                pathfind(PathfinderCustom.fieldCore);
+                int role = getUnitRole();
+                boolean avoidThreat = role != ROLE_SPEARHEAD;
+                boolean directChase = target != null && (core == null
+                        || (target != core && (unit.within(target, 520f) || unit.dst(target) < unit.dst(core) * 0.78f)));
+                if (directChase) {
+                    if (!moveTowardGroundSafe(target.getX(), target.getY(), 1.0f, avoidThreat) && core != null) {
+                        tryPathfind(PathfinderCustom.fieldCore);
+                    }
+                } else {
+                    if (!tryPathfind(PathfinderCustom.fieldCore) && target != null) {
+                        moveTowardGroundSafe(target.getX(), target.getY(), 1.0f, avoidThreat);
+                    }
+                }
                 tickGroundStuckRecovery();
             }
         }
