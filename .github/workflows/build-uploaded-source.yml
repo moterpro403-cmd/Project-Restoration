@@ -74,6 +74,14 @@ jobs:
               'spawnerCap = stage <= 1 ? Math.min(4, 2 + hearts) : 3 + hearts * 3 + NeoplasmSettings.difficulty * 2 + (strain == 1 ? 1 : 0);'
           )
           p.write_text(s)
+          # Ensure ProcessBuilder receives a homogeneous String list for the Android D8 command.
+          p = Path("build-input/build.gradle")
+          s = p.read_text()
+          s = s.replace(
+              "def cmd = [d8] + deps + ['--min-api', '14', '--output', outDexJar.absolutePath, desktopJar.absolutePath]",
+              "def cmd = ([d8] + deps + ['--min-api', '14', '--output', outDexJar.absolutePath, desktopJar.absolutePath]).collect { it.toString() }"
+          )
+          p.write_text(s)
           # Fix a decompiler-generated definite-assignment issue in colony tracking.
           p = Path("build-input/src/classicMod/library/blocks/neoplasiaBlocks/NeoplasmColonyManager.java")
           s = p.read_text()
