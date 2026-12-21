@@ -77,7 +77,8 @@ public class NeoplasmAIController extends AIController {
                 || nm.equals("restored-mind-spore-scavenger")
                 || nm.equals("restored-mind-ferro-drone")) {
             cachedRole = ROLE_SUPPORT;
-        } else if (nm.equals("restored-mind-spore-infector")) {
+        } else if (nm.equals("restored-mind-spore-infector")
+                || nm.equals("restored-mind-ferro-hacker")) {
             cachedRole = ROLE_INFECTOR;
         } else if (nm.equals("restored-mind-flying-neoplasm-squid")
                 || nm.equals("restored-mind-kalyx")

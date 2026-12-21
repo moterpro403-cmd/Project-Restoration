@@ -1,0 +1,61 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: flying
+flying: true
+lowAltitude: true
+health: 780
+armor: 6
+speed: 2.15
+accel: 0.11
+drag: 0.05
+rotateSpeed: 4.8
+hitSize: 13
+outlineColor: "252731"
+engineOffset: 6.5
+engineSize: 2.6
+engineColor: "5ce1ff"
+immunities: [
+  shocked
+  electrified
+  bio-rot
+  corroded
+]
+parts: [
+  {
+    type: HaloPart
+    y: 1
+    progress: warmup
+    shapes: 3
+    sides: 6
+    hollow: true
+    radius: 3.0
+    radiusTo: 5.8
+    stroke: 0.6
+    strokeTo: 1.4
+    haloRadius: 4.5
+    haloRotateSpeed: 2.4
+    color: "5ce1ff"
+    layer: 110
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 4.5
+    y: 5
+    mirror: true
+    reload: 26
+    shootSound: shootArc
+    bullet: {
+      type: LightningBulletType
+      damage: 24
+      lightningLength: 16
+      lightningColor: "5ce1ff"
+      status: shocked
+      statusDuration: 150
+    }
+  }
+]
