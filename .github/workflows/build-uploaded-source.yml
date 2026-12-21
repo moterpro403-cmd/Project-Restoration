@@ -107,7 +107,7 @@ jobs:
       - name: Verify and identify compiled JAR
         id: output
         run: |
-          JAR="$(find build-input/build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*sources*' | grep -v 'Desktop' | head -1)"
+          JAR="build-input/build/libs/ProjectRestoration.jar"
           test -n "$JAR"
           test -s "$JAR"
           echo "jar=$JAR" >> "$GITHUB_OUTPUT"
