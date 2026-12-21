@@ -1,0 +1,59 @@
+name: Decompile Project Restoration JAR
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'input/Project-Restoration.jar'
+
+permissions:
+  contents: read
+
+jobs:
+  decompile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Download CFR decompiler
+        run: |
+          curl -L --fail --retry 3 -o cfr.jar https://www.benf.org/other/cfr/cfr-0.152.jar
+      - name: Decompile JAR into Java source
+        run: |
+          mkdir -p decompiled-source
+          java -jar cfr.jar input/Project-Restoration.jar --outputdir decompiled-source --silent true
+          cp input/Project-Restoration.jar decompiled-source/../Project-Restoration-original.jar
+      - name: Package source and original resources
+        run: |
+          mkdir -p gemini-source-pack
+          cp -r decompiled-source/. gemini-source-pack/
+          mkdir -p gemini-source-pack/original-resources
+          python - <<'PY'
+          import zipfile, os
+          jar='input/Project-Restoration.jar'
+          out='gemini-source-pack/original-resources'
+          with zipfile.ZipFile(jar) as z:
+              for n in z.namelist():
+                  if not n.endswith('.class') and not n.endswith('/'):
+                      z.extract(n, out)
+          PY
+          cp input/Project-Restoration.jar gemini-source-pack/
+          cat > gemini-source-pack/README.txt <<'EOF'
+          Project Restoration - Decompiled Source
+          
+          Java files were reconstructed from compiled bytecode using CFR.
+          Decompiled code may differ from the original author-written source
+          (comments, formatting, local variable names, and some constructs).
+          Original JAR and non-class resources are included for reference.
+          EOF
+          cd gemini-source-pack && zip -qr ../Project-Restoration-Java-Source.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Project-Restoration-Java-Source
+          path: Project-Restoration-Java-Source.zip
+          if-no-files-found: error
+          retention-days: 14
