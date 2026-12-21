@@ -1086,8 +1086,8 @@ function tryScaleFactoriesAndStorage(colony) {
         var effectiveOxideCap = standardVats + comp.hyperOxides.length * 3;
         var neededOxideCap = Math.min(8, Math.max(1, Math.ceil(comp.oxideSpawners / 2) + (colony.stage >= 3 ? 1 : 0)));
 
-        // 0. Priority: Arkyic Bio-Digestor immediately whenever connected Bio-Pumps extract Arkycite!
-        if (refs.arkyicDigestorBlock && comp.pumpedLiquids && comp.pumpedLiquids.arkycite > 0) {
+        // 0. Priority (Stage 2+): Arkyic Bio-Digestor whenever connected Bio-Pumps extract Arkycite
+        if (refs.arkyicDigestorBlock && colony.stage >= 2 && comp.pumpedLiquids && comp.pumpedLiquids.arkycite > 0) {
             var neededArkyDig = Math.min(2, comp.pumpedLiquids.arkycite);
             if (!comp.arkyicDigestors || comp.arkyicDigestors.length < neededArkyDig) {
                 var aAnchors = comp.bioPumps.length > 0 ? comp.bioPumps : comp.hearts;
@@ -1105,9 +1105,10 @@ function tryScaleFactoriesAndStorage(colony) {
             }
         }
 
-        // 2. Standard Oxide Vats (Stage 2+ or whenever oxide spawners exist)
-        if (refs.oxideBlock && (colony.stage >= 2 || comp.oxideSpawners > 0)) {
-            if (effectiveOxideCap < neededOxideCap) {
+        // 2. Standard Oxide Vats (1 initial early-game vat once base drills exist; scales freely in Stage 2+)
+        if (refs.oxideBlock && (colony.stage >= 2 || comp.oxideSpawners > 0 || (comp.baseDrills.length >= 1 && effectiveOxideCap < 1))) {
+            var targetOxideCap = (colony.stage < 2) ? 1 : neededOxideCap;
+            if (effectiveOxideCap < targetOxideCap) {
                 var vatSpot = findSmartPlacementSpot(refs.oxideBlock, comp, team, "backline", comp.baseDrills);
                 if (vatSpot && placeOrganSafe(refs.oxideBlock, team, vatSpot)) return true;
             }
@@ -1133,8 +1134,8 @@ function tryScaleFactoriesAndStorage(colony) {
             }
         }
 
-        // 5. Stage 2+: Adrenal Fermenter (3x3 oxide -> Adrenal Surge + nearby spawner boost) near spawner hubs
-        if (refs.adrenalFermenterBlock && colony.stage >= 2 && comp.oxideVats.length >= 1 && comp.spawnerBuilds.length >= 3) {
+        // 5. Stage 3+: Adrenal Fermenter (3x3 oxide -> Adrenal Surge + nearby spawner boost) near spawner hubs
+        if (refs.adrenalFermenterBlock && colony.stage >= 3 && comp.oxideVats.length >= 1 && comp.spawnerBuilds.length >= 3) {
             var neededFerm = (colony.stage >= 4 && effectiveOxideCap >= 3) ? 2 : 1;
             if (comp.adrenalFermenters.length < neededFerm) {
                 var fermAnchors = comp.spawnerBuilds.length > 0 ? comp.spawnerBuilds : comp.oxideVats;
@@ -1477,8 +1478,8 @@ function tryFortifyChokepoint(colony) {
         }
     }
 
-    // LAYER 3: BIO-AEGIS GLAND (3x3 pulsing shield dome + heal heart covering the entire chokepoint!)
-    if (refs.aegisGlandBlock && (stage >= 2 || main.chitinBastions.length >= 1) && main.aegisGlands.length < maxAegis) {
+    // LAYER 3: BIO-AEGIS GLAND (Stage 3+ 3x3 pulsing shield dome + heal heart covering the chokepoint!)
+    if (refs.aegisGlandBlock && stage >= 3 && main.aegisGlands.length < maxAegis) {
         if (tryPlaceAtChokeArc(refs.aegisGlandBlock, team, choke, -5, -3, [0, 3, -3], main.aegisGlands, 14, true)) {
             return true;
         }
@@ -1503,15 +1504,15 @@ function tryFortifyChokepoint(colony) {
         }
     }
 
-    // LAYER 5: SPINE LANCE TOWER (Stage 2+ long-range armor-piercing crystal sniper firing over the Bastion!)
-    if (refs.spineLanceBlock && stage >= 2 && main.spineLances.length < maxLances) {
+    // LAYER 5: SPINE LANCE TOWER (Stage 3+ long-range armor-piercing crystal sniper firing over the Bastion!)
+    if (refs.spineLanceBlock && stage >= 3 && main.spineLances.length < maxLances) {
         if (tryPlaceAtChokeArc(refs.spineLanceBlock, team, choke, -7, -4, [3, -3, 0, 6, -6], main.spineLances, 8, true)) {
             return true;
         }
     }
 
-    // LAYER 5a: SIPHON MAW (Stage 2+ vampiric leech turret beside chokepoint Bastions!)
-    if (refs.siphonMawBlock && stage >= 2 && main.siphonMaws && main.siphonMaws.length < Math.min(3, 1 + Math.floor(hearts / 2))) {
+    // LAYER 5a: SIPHON MAW (Stage 3+ vampiric leech turret beside chokepoint Bastions!)
+    if (refs.siphonMawBlock && stage >= 3 && main.siphonMaws && main.siphonMaws.length < Math.min(3, 1 + Math.floor(hearts / 2))) {
         if (tryPlaceAtChokeArc(refs.siphonMawBlock, team, choke, -5, -2, [2, -2, 5, -5], main.siphonMaws, 9, true)) {
             return true;
         }
@@ -1556,13 +1557,14 @@ function tryFortifyChokepoint(colony) {
 }
 
 function tryWeaveFrontlineDefense(colony) {
+    if (!colony || colony.stage < 2) return false;
     if (tryFortifyChokepoint(colony)) return true;
 
     var refs = colonyMod.refs;
     var team = colony.team;
     var main = colony.components[0];
     var hasLiquidAmmo = !!(main && main.pumpedLiquids && (main.pumpedLiquids.slag > 0 || main.pumpedLiquids.arkycite > 0));
-    if (!main || main.hearts.length === 0 || (colony.stage < 2 && !hasLiquidAmmo)) return false;
+    if (!main || main.hearts.length === 0) return false;
 
     var threat = getEnemyThreatPoint(team, main.centerX, main.centerY);
     if (!threat) return false;
@@ -1616,7 +1618,7 @@ function tryWeaveFrontlineDefense(colony) {
     var wantBastion = !!(refs.chitinBastionBlock && main.chitinBastions.length < (wFortT >= 2 ? 5 : 3));
     var wantGullet = !!(refs.acidSprayerBlock && main.acidSprayers && main.acidSprayers.length < (wSwT >= 1 ? 4 : 2));
     var wantGate = !!(refs.carapaceGateBlock && main.carapaceGates && main.carapaceGates.length < (wFortT >= 1 ? 5 : 3));
-    var wantBeacon = !!(refs.sporeBeaconBlock && colony.stage >= 2 && main.sporeBeacons && main.sporeBeacons.length < Math.min(3, 1 + Math.floor(colony.hearts / 2)));
+    var wantBeacon = !!(refs.sporeBeaconBlock && colony.stage >= 3 && main.sporeBeacons && main.sporeBeacons.length < Math.min(3, 1 + Math.floor(colony.hearts / 2)));
     var wantVent = !!(refs.blightVentBlock && main.blightVents.length < maxVents && (wSwT >= 1 || main.carapaces.length >= 2));
     var wantCarapace = !!(refs.carapaceBlock && main.carapaces.length < maxCarapace);
     var wantTole = !!(refs.toleBlock && !wantVent && !wantCarapace);
@@ -1706,12 +1708,18 @@ function updatePlanner() {
                 pruneRedundantCordCarpets(colony);
 
                 var tid = String(colony.team.id);
-                tryPlaceShoreBioPump(colony);
+                if (colony.stage >= 2) {
+                    tryPlaceShoreBioPump(colony);
+                }
 
                 if (!teamPlans[tid]) {
                     var linkPlan = planClusterLink(colony);
                     if (linkPlan) {
                         teamPlans[tid] = linkPlan;
+                    } else if (colony.stage < 2) {
+                        // Early game (Stage 1): focus strictly on cord highways to base ore veins + basic factories
+                        var earlyOrePlan = planOreHighway(colony);
+                        if (earlyOrePlan) teamPlans[tid] = earlyOrePlan;
                     } else {
                         var mainC = colony.components[0];
                         var hasBaseOre = !!(mainC && mainC.drillsByTier && mainC.drillsByTier[0] >= 1);
@@ -1746,7 +1754,7 @@ function updatePlanner() {
                 tryScaleFactoriesAndStorage(colony);
             }
 
-            if (doDefenses) {
+            if (doDefenses && colony.stage >= 2) {
                 if (!tryWeaveFrontlineDefense(colony)) {
                     tryPlaceHighwaySynapse(colony);
                     var tidD = String(colony.team.id);

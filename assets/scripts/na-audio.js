@@ -16,6 +16,9 @@ var sOrbitalStrike = null;
 var lastSirenTime = -9999;
 var lastRoarTime = -9999;
 var lastPylonTime = -9999;
+var lastOrbChargeTime = -9999;
+var lastOrbStrikeTime = -9999;
+var lastStageCueTime = -9999;
 
 function loadSoundSafe(name) {
     try {
@@ -97,41 +100,61 @@ function playSoundAt(snd, x, y, vol, pitch) {
     playSoundGlobal(snd, vol, pitch);
 }
 
+function jitterPitch(base, spread) {
+    return base + (Math.random() * 2 - 1) * spread;
+}
+
 function playDropSiren(x, y) {
     if (!sDropSiren) return;
     if (Time.time - lastSirenTime < 180) return;
     lastSirenTime = Time.time;
-    playSoundGlobal(sDropSiren, 0.80, 1.0);
+    playSoundGlobal(sDropSiren, 0.80, jitterPitch(1.0, 0.04));
 }
 
 function playBossRoar(x, y) {
     if (!sBossRoar) return;
     if (Time.time - lastRoarTime < 240) return;
     lastRoarTime = Time.time;
-    playSoundGlobal(sBossRoar, 0.90, 0.96);
+    playSoundGlobal(sBossRoar, 0.90, jitterPitch(0.96, 0.04));
 }
 
 function playPylonPulse(x, y) {
     if (!sPylonPulse) return;
     if (Time.time - lastPylonTime < 90) return;
     lastPylonTime = Time.time;
-    playSoundAt(sPylonPulse, x, y, 0.55, 1.02);
+    playSoundAt(sPylonPulse, x, y, 0.55, jitterPitch(1.02, 0.05));
 }
 
 function playOrbitalCharge(x, y) {
     if (!sOrbitalCharge) return;
-    playSoundGlobal(sOrbitalCharge, 0.88, 1.0);
+    if (Time.time - lastOrbChargeTime < 120) return;
+    lastOrbChargeTime = Time.time;
+    playSoundGlobal(sOrbitalCharge, 0.88, jitterPitch(1.0, 0.03));
 }
 
 function playOrbitalStrike(x, y) {
     if (!sOrbitalStrike) return;
-    playSoundGlobal(sOrbitalStrike, 0.95, 1.0);
+    if (Time.time - lastOrbStrikeTime < 120) return;
+    lastOrbStrikeTime = Time.time;
+    playSoundGlobal(sOrbitalStrike, 0.95, jitterPitch(1.0, 0.03));
+}
+
+function playStageUp(stage) {
+    if (Time.time - lastStageCueTime < 240) return;
+    lastStageCueTime = Time.time;
+    var snd = (stage >= 4) ? (sBossRoar || sDropSiren) : (sDropSiren || sPylonPulse);
+    if (!snd) return;
+    var pitch = (stage >= 4) ? 0.90 : (stage === 3 ? 0.96 : 1.06);
+    playSoundGlobal(snd, stage >= 4 ? 0.85 : 0.65, pitch);
 }
 
 function resetWorld() {
     lastSirenTime = -9999;
     lastRoarTime = -9999;
     lastPylonTime = -9999;
+    lastOrbChargeTime = -9999;
+    lastOrbStrikeTime = -9999;
+    lastStageCueTime = -9999;
 }
 
 module.exports = {
@@ -141,5 +164,6 @@ module.exports = {
     playPylonPulse: playPylonPulse,
     playOrbitalCharge: playOrbitalCharge,
     playOrbitalStrike: playOrbitalStrike,
+    playStageUp: playStageUp,
     resetWorld: resetWorld
 };

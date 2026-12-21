@@ -309,7 +309,7 @@ function updateHeartBrooding(snap, dtSec) {
     var campPace = campaignMod.getCampaignPaceDivisor();
     for (var i = 0; i < snap.teamList.length; i++) {
         var col = snap.teamList[i];
-        if (!col || col.hearts <= 0 || !col.autoExpand) continue;
+        if (!col || col.hearts <= 0 || col.stage < 2 || !col.autoExpand) continue;
         var tid = String(col.team.id);
         var swMult = (evoMod.getSpecialization(col.team) === "predator") ? 1.35 : (evoMod.getTraitTier(col.team, "swarm") >= 2 ? 1.20 : 1.0);
         var adrMult = col.adrenal ? 1.35 : 1.0;

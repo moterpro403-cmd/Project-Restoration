@@ -493,10 +493,16 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                 boolean antiTurret = adapt == NeoplasmColonyManager.ADAPT_ANTI_TURRET;
                 boolean antiWater = adapt == NeoplasmColonyManager.ADAPT_ANTI_WATER;
 
-                int spawnerCap = 3 + hearts * 3 + NeoplasmSettings.difficulty * 2
-                        + (strain == NeoplasmColonyManager.STRAIN_SWARM ? 1 : 0);
-                int crafterCap = 1 + hearts + (strain == NeoplasmColonyManager.STRAIN_PLAGUE ? 1 : 0);
-                int turretCap = 2 + hearts * 3 + NeoplasmSettings.difficulty * 2;
+                int spawnerCap = stage <= 1
+                        ? Math.min(4, 2 + hearts)
+                        : (3 + hearts * 3 + NeoplasmSettings.difficulty * 2
+                                + (strain == NeoplasmColonyManager.STRAIN_SWARM ? 1 : 0));
+                int crafterCap = stage <= 1
+                        ? 1
+                        : (1 + hearts + (strain == NeoplasmColonyManager.STRAIN_PLAGUE ? 1 : 0));
+                int turretCap = stage <= 1
+                        ? 2
+                        : (2 + hearts * 3 + NeoplasmSettings.difficulty * 2);
                 float localThreat = NeoplasmColonyManager.getGroundThreat(team, tile);
 
                 // 1. Resource-driven brood pods & Oxide Vat (strictly ore-fed, fairly capped per Heart!)
@@ -540,9 +546,9 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                                     choice = RBlocks.oxideCrafter;
                                 }
                             }
-                        } else if (tier == TIER_HEAVY && belowSpawnerCap) {
-                            boolean hasOxide = stage >= 2 && colony != null && colony.crafters > 0;
-                            if (needsMatteAirlift(colony) && Mathf.chance(0.35f)) {
+                        } else if (tier == TIER_HEAVY && stage >= 2 && belowSpawnerCap) {
+                            boolean hasOxide = stage >= 3 && colony != null && colony.crafters > 0;
+                            if (stage >= 3 && needsMatteAirlift(colony) && Mathf.chance(0.35f)) {
                                 // Strictly ore-fed Matte Airlift Pod to rescue stranded Vesicles across cliffs/water!
                                 choice = RBlocks.matteSpawner;
                             } else if (adapt == NeoplasmColonyManager.ADAPT_ANTI_FIRE) {
@@ -571,32 +577,32 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                             } else {
                                 choice = Mathf.chance(0.5f) ? RBlocks.muleSpawner : RBlocks.squidSpawner;
                             }
-                        } else if (tier == TIER_OXIDE && belowSpawnerCap) {
+                        } else if (tier == TIER_OXIDE && stage >= 3 && belowSpawnerCap) {
                             float r = Mathf.random();
-                            boolean wantLeech = stage >= 2 && Units.closestBuilding(team, x, y, 160f, b -> b.block == RBlocks.leechSpawner) == null;
+                            boolean wantLeech = Units.closestBuilding(team, x, y, 160f, b -> b.block == RBlocks.leechSpawner) == null;
                             if (antiTurret) {
                                 // Heavy turret killbox -> Hydroclast busters + piercing Lancers!
                                 if (r < 0.65f) choice = RBlocks.hydroBomberSpawner;
-                                else if (stage >= 2 && r < 0.88f) choice = RBlocks.lancerSpawner;
+                                else if (r < 0.88f) choice = RBlocks.lancerSpawner;
                                 else choice = RBlocks.kalyxSpawner;
                             } else if (antiWater) {
                                 // Water sprayers -> outrange with Lancers + medics to sustain!
-                                if (stage >= 2 && r < 0.55f) choice = RBlocks.lancerSpawner;
+                                if (r < 0.55f) choice = RBlocks.lancerSpawner;
                                 else if (wantLeech && r < 0.78f) choice = RBlocks.leechSpawner;
                                 else choice = RBlocks.kalyxSpawner;
                             } else if (adapt == NeoplasmColonyManager.ADAPT_ANTI_FIRE || (airFocus && !siegeFocus)) {
                                 // Firebreaks or heavy ground attrition -> aerial swarmers + flying bio-medics + hydroclasts!
                                 if (wantLeech && r < 0.28f) choice = RBlocks.leechSpawner;
-                                else if (stage >= 2 && r < 0.70f) choice = RBlocks.kalyxSpawner;
+                                else if (r < 0.70f) choice = RBlocks.kalyxSpawner;
                                 else choice = RBlocks.hydroBomberSpawner;
                             } else if (siegeFocus) {
-                                if (stage >= 2 && r < 0.48f) choice = RBlocks.lancerSpawner;
+                                if (r < 0.48f) choice = RBlocks.lancerSpawner;
                                 else if (r < 0.85f) choice = RBlocks.hydroBomberSpawner;
                                 else choice = RBlocks.kalyxSpawner;
                             } else {
                                 if (wantLeech && r < 0.20f) choice = RBlocks.leechSpawner;
-                                else if (stage >= 2 && r < 0.44f) choice = RBlocks.lancerSpawner;
-                                else if (stage >= 2 && r < 0.70f) choice = RBlocks.kalyxSpawner;
+                                else if (r < 0.44f) choice = RBlocks.lancerSpawner;
+                                else if (r < 0.70f) choice = RBlocks.kalyxSpawner;
                                 else choice = RBlocks.hydroBomberSpawner;
                             }
                         } else if (tier == TIER_APEX && stage >= 3) {
@@ -658,7 +664,7 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                     int carapaceCap = Math.max(2, 3 + hearts * 4
                             + (strain == NeoplasmColonyManager.STRAIN_CHITIN || antiTurret ? 2 : 0)
                             - (strain == NeoplasmColonyManager.STRAIN_SWARM ? 2 : 0));
-                    if (carried == null && !adjacentToHeart()
+                    if (stage >= 2 && carried == null && !adjacentToHeart()
                             && (colony == null || colony.carapaces < carapaceCap)
                             && (left() == null || right() == null)
                             && countAdjacentOwnCords(tile) <= 2
@@ -672,8 +678,8 @@ public class CausticCord extends NeoplasmBlock implements Autotiler {
                         }
                     }
 
-                    if (Units.closestEnemy(team, x, y, 180f, u -> u.type.killable && u.type.hittable && u.isGrounded()) != null
-                            || localThreat >= 2.8f) {
+                    if (stage >= 2 && (Units.closestEnemy(team, x, y, 180f, u -> u.type.killable && u.type.hittable && u.isGrounded()) != null
+                            || localThreat >= 2.8f)) {
                         boolean tooClose = Units.closestBuilding(team, x, y, 88f, b -> b.block == RBlocks.neoplasiaBomb) != null;
                         if (!tooClose && left() == null && right() == null) {
                             if (ReplaceTo(RBlocks.neoplasiaBomb)) {

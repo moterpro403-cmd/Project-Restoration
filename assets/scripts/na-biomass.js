@@ -170,7 +170,7 @@ function spawnStandbyScavengers(snap) {
 
     for (var i = 0; i < snap.teamList.length; i++) {
         var col = snap.teamList[i];
-        if (!col || col.hearts <= 0 || !col.autoExpand) continue;
+        if (!col || col.hearts <= 0 || col.stage < 2 || !col.autoExpand) continue;
         var main = col.components[0];
         if (!main || !main.hearts || main.hearts.length === 0) continue;
 

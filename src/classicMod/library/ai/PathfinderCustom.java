@@ -43,7 +43,7 @@ public class PathfinderCustom implements Runnable {
     static int wheight;
     static final int impassable = -1;
     public static final int fieldCore = 0, fieldVent = 1, fieldOres = 2;
-    public static final Seq<Prov<Flowfield>> fieldTypes = Seq.with(new Prov[]{EnemyCoreField::new, SteamVentField::new, OresField::new});
+    public static final Seq<Prov<Flowfield>> fieldTypes = Seq.with(EnemyCoreField::new, SteamVentField::new, OresField::new);
     public static final int
             costGround = 0,
             costLegs = 1,

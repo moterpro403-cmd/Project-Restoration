@@ -153,6 +153,36 @@ public class NeoplasmOverlay {
         });
     }
 
+    private static String stageTag(NeoplasmColonyManager.ColonyState s) {
+        int st = s.stage;
+        if (st >= 4) return "S4:Apex";
+        float pct;
+        if (st <= 1) {
+            float pD = Math.min(1f, s.drills / 2f);
+            float pS = Math.min(1f, s.spawners / 3f);
+            float pC = Math.min(1f, s.crafters / 1f);
+            float pO = Math.min(1f, s.totalOrgans / 100f);
+            pct = (pD + pS + pC + pO) * 25f;
+            return "S1:Vascular " + Math.min(99, Math.round(pct)) + "%";
+        }
+        if (st == 2) {
+            float pH = Math.min(1f, s.hearts / 2f);
+            float pC = Math.min(1f, s.crafters / 2f);
+            float pS = Math.min(1f, s.spawners / 6f);
+            float pD = Math.min(1f, s.drills / 5f);
+            float pO = Math.min(1f, s.totalOrgans / 200f);
+            pct = (pH + pC + pS + pD + pO) * 20f;
+            return "S2:Skirmish " + Math.min(99, Math.round(pct)) + "%";
+        }
+        float pH = Math.min(1f, s.hearts / 3f);
+        float pC = Math.min(1f, s.crafters / 2f);
+        float pS = Math.min(1f, s.spawners / 9f);
+        float pD = Math.min(1f, s.drills / 8f);
+        float pO = Math.min(1f, s.totalOrgans / 340f);
+        pct = (pH + pC + pS + pD + pO) * 20f;
+        return "S3:Siege " + Math.min(99, Math.round(pct)) + "%";
+    }
+
     /** Formats a concise status summary string (used by HUD diagnostics & tests). */
     public static String formatIntelSummary(Team team) {
         var s = NeoplasmColonyManager.get(team);
@@ -161,13 +191,13 @@ public class NeoplasmOverlay {
         String rallyPart = (s.rallyPhase != null && !s.rallyPhase.isEmpty()) ? (" | Rally=" + s.rallyPhase) : "";
         if (s.evoSummaryLine != null && !s.evoSummaryLine.isEmpty()) {
             String tiers = (s.evoTiersLine != null && !s.evoTiersLine.isEmpty()) ? (" | " + s.evoTiersLine) : "";
-            return "S" + s.stage + " | " + s.evoSummaryLine + tiers + rallyPart + alertPart
+            return stageTag(s) + " | " + s.evoSummaryLine + tiers + rallyPart + alertPart
                     + " | Hearts=" + s.hearts + " Organs=" + s.totalOrgans
                     + " Brood=" + s.team.data().unitCount + "/" + s.unitBudget();
         }
         int strain = NeoplasmColonyManager.getEffectiveStrain(team);
         int adapt = NeoplasmColonyManager.getAdaptationMode(team);
-        return "S" + s.stage + " | " + NeoplasmColonyManager.getStrainLabel(strain)
+        return stageTag(s) + " | " + NeoplasmColonyManager.getStrainLabel(strain)
                 + " | " + NeoplasmColonyManager.getAdaptationLabel(adapt) + rallyPart + alertPart
                 + " | Hearts=" + s.hearts + " Organs=" + s.totalOrgans
                 + " Brood=" + s.team.data().unitCount + "/" + s.unitBudget();

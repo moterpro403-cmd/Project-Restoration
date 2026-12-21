@@ -298,21 +298,29 @@ function spreadVascularCreep(snap) {
         var col = snap.teamList[ti];
         if (!col || col.hearts <= 0) continue;
         var team = col.team;
-        var heartReach = (col.stage >= 3) ? 5 : 4;
-        var cordReach = (col.stage >= 3) ? 4 : 3;
+        var stg = col.stage || 1;
+        // 4-stage Vascular Creep progression:
+        // S1: subtle 2-tile ring around Hearts only (keeps early game clean)
+        // S2: 3-tile Heart aura + 2-tile cord edges
+        // S3: 4-tile Heart aura + 3-tile cord edges + Drop Husks
+        // S4: full 5-tile Heart aura + 4-tile cord surge (+50% spread during Adrenal Surge)
+        var heartReach = (stg >= 4) ? 5 : (stg === 3 ? 4 : (stg === 2 ? 3 : 2));
+        var cordReach = (stg >= 4) ? 4 : (stg === 3 ? 3 : 2);
+        var teamBudget = (stg >= 4 && col.adrenal) ? Math.round(budget * 1.5) : budget;
 
-        for (var ci = 0; ci < col.components.length && placed < budget; ci++) {
+        for (var ci = 0; ci < col.components.length && placed < teamBudget; ci++) {
             var comp = col.components[ci];
             if (!comp) continue;
 
-            // A. Spread around mature Cardius Hearts (4-5 tile radius)
+            // A. Spread around mature Cardius Hearts (2-5 tile radius by stage)
             var hearts = comp.hearts || [];
-            for (var h = 0; h < hearts.length && placed < budget; h++) {
+            var heartTries = (stg <= 1) ? 1 : 3;
+            for (var h = 0; h < hearts.length && placed < teamBudget; h++) {
                 var hb = hearts[h];
                 if (!hb || hb.dead || !hb.tile) continue;
-                for (var tries = 0; tries < 3 && placed < budget; tries++) {
+                for (var tries = 0; tries < heartTries && placed < teamBudget; tries++) {
                     var ang = Math.random() * Math.PI * 2.0;
-                    var dist = 1.5 + Math.random() * heartReach;
+                    var dist = 1.2 + Math.random() * heartReach;
                     var tx = Math.round(hb.tile.x + Math.cos(ang) * dist);
                     var ty = Math.round(hb.tile.y + Math.sin(ang) * dist);
                     if (canTileHoldCreep(tx, ty, team, snap)) {
@@ -321,25 +329,30 @@ function spreadVascularCreep(snap) {
                 }
             }
 
-            // B. Spread around Drop-Brood Husks (3-4 tile radius)
-            var husks = comp.dropHusks || [];
-            for (var hk = 0; hk < husks.length && placed < budget; hk++) {
-                var hkb = husks[hk];
-                if (!hkb || hkb.dead || !hkb.tile) continue;
-                var angH = Math.random() * Math.PI * 2.0;
-                var distH = 1.0 + Math.random() * 3.5;
-                var htx = Math.round(hkb.tile.x + Math.cos(angH) * distH);
-                var hty = Math.round(hkb.tile.y + Math.sin(angH) * distH);
-                if (canTileHoldCreep(htx, hty, team, snap)) {
-                    if (addOrBoostCreep(htx, hty, team)) placed++;
+            // Stage 1 stops at the subtle Heart aura — no cord-carpet creep sprawl in early game!
+            if (stg < 2) continue;
+
+            // B. Spread around Drop-Brood Husks (Stage 3+, 3-4 tile radius)
+            if (stg >= 3) {
+                var husks = comp.dropHusks || [];
+                for (var hk = 0; hk < husks.length && placed < teamBudget; hk++) {
+                    var hkb = husks[hk];
+                    if (!hkb || hkb.dead || !hkb.tile) continue;
+                    var angH = Math.random() * Math.PI * 2.0;
+                    var distH = 1.0 + Math.random() * 3.5;
+                    var htx = Math.round(hkb.tile.x + Math.cos(angH) * distH);
+                    var hty = Math.round(hkb.tile.y + Math.sin(angH) * distH);
+                    if (canTileHoldCreep(htx, hty, team, snap)) {
+                        if (addOrBoostCreep(htx, hty, team)) placed++;
+                    }
                 }
             }
 
-            // C. Spread 3-4 tiles past frontier Caustic Cords!
+            // C. Spread 2-4 tiles past frontier Caustic Cords (Stage 2+)
             var cords = comp.cords || [];
             if (cords.length > 0) {
-                var sampleCount = Math.min(cords.length, 10);
-                for (var s = 0; s < sampleCount && placed < budget; s++) {
+                var sampleCount = Math.min(cords.length, stg >= 3 ? 10 : 6);
+                for (var s = 0; s < sampleCount && placed < teamBudget; s++) {
                     var cIdx = (seedCursor + s * 7) % cords.length;
                     var cd = cords[cIdx];
                     if (!cd || !cd.build || cd.build.dead) continue;
