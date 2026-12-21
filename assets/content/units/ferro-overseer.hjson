@@ -1,0 +1,102 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: flying
+flying: true
+lowAltitude: true
+health: 7800
+armor: 15
+speed: 0.92
+accel: 0.07
+drag: 0.04
+rotateSpeed: 2.0
+hitSize: 28
+outlineColor: "252731"
+engineOffset: 15
+engineSize: 4.8
+engineColor: "ffaa3b"
+immunities: [
+  shocked
+  electrified
+  bio-rot
+  corroded
+  freezing
+]
+parts: [
+  {
+    type: HaloPart
+    y: -1
+    progress: warmup
+    shapes: 4
+    sides: 4
+    hollow: true
+    radius: 4.5
+    radiusTo: 8.5
+    stroke: 0.8
+    strokeTo: 1.8
+    haloRadius: 10
+    haloRotateSpeed: -1.4
+    color: "ffaa3b"
+    layer: 110
+  }
+]
+abilities: [
+  {
+    type: ForceFieldAbility
+    radius: 64
+    regen: 1.8
+    max: 1600
+    cooldown: 320
+  }
+  {
+    type: UnitSpawnAbility
+    unit: ferro-mite
+    spawnTime: 480
+    spawnX: 0
+    spawnY: -10
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 11
+    y: 4
+    mirror: true
+    reload: 24
+    shootSound: shootArtillery
+    bullet: {
+      type: BasicBulletType
+      damage: 62
+      splashDamage: 48
+      splashDamageRadius: 34
+      speed: 8.0
+      lifetime: 32
+      width: 8
+      height: 16
+      frontColor: "ffe8a3"
+      backColor: "ffaa3b"
+      trailColor: "ffaa3b"
+      trailWidth: 2.2
+      trailLength: 7
+      collidesAir: true
+    }
+  }
+  {
+    name: ""
+    x: 6
+    y: 10
+    mirror: true
+    reload: 38
+    shootSound: shootArc
+    bullet: {
+      type: LightningBulletType
+      damage: 42
+      lightningLength: 20
+      lightningColor: "5ce1ff"
+      status: shocked
+      statusDuration: 150
+    }
+  }
+]

@@ -1,0 +1,65 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: flying
+flying: true
+lowAltitude: true
+health: 1450
+armor: 8
+speed: 1.25
+accel: 0.10
+drag: 0.05
+rotateSpeed: 4.0
+hitSize: 16
+outlineColor: "252731"
+engineOffset: 7.5
+engineSize: 2.8
+engineColor: "ffaa3b"
+immunities: [
+  shocked
+  electrified
+  bio-rot
+  creep-mire
+]
+parts: [
+  {
+    type: ShapePart
+    y: 7
+    progress: warmup
+    circle: true
+    radius: 0.8
+    radiusTo: 2.4
+    color: "ffaa3b"
+    colorTo: "ffe8a3"
+    layer: 110
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 5.5
+    y: 6
+    mirror: true
+    reload: 14
+    shootSound: shootArc
+    bullet: {
+      type: BasicBulletType
+      damage: 32
+      buildingDamageMultiplier: 1.45
+      speed: 8.5
+      lifetime: 18
+      width: 5
+      height: 12
+      frontColor: "ffe8a3"
+      backColor: "ffaa3b"
+      trailColor: "ffaa3b"
+      trailWidth: 1.6
+      trailLength: 5
+      status: shocked
+      statusDuration: 90
+      collidesAir: true
+    }
+  }
+]
