@@ -2,8 +2,8 @@ envEnabled: -1
 envDisabled: 0
 envRequired: 0
 type: legs
-health: 26000
-armor: 34
+health: 22000
+armor: 26
 speed: 0.44
 rotateSpeed: 1.4
 hitSize: 38

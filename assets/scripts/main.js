@@ -1,4 +1,4 @@
-// Neoplasm: Living Infection + Apex - Entry Point (v2.8.0)
+// Neoplasm: Living Infection + Apex - Entry Point (v2.8.1)
 // Shared Mega-Colony Graph + Full Unit AI Overhaul & Global Death Avoidance Engine
 // + Subterranean Rifts, Brood Weavers, Subterranean Lurkers, T5 Rift Sovereign, Quarantine Nanites & Bio-Static Counterplay
 // + Infestation from Within (Trojans & Conduits) + Hive Wave Rally Staging + Chunk v4 Save/Load Persistence & Co-Op Sync

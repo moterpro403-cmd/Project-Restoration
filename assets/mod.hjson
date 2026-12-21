@@ -2,8 +2,8 @@ displayName: "Neoplasm: Living Infection + Apex"
 name: "restored-mind"
 author: "VvSeanGtvV"
 main: "classicMod.ClassicMod"
-description: "v2.8.0 4-Stage Escalation & Systems Overhaul — Distinct early-to-endgame Neoplasm progression (S1:Vascular Cords & Basic Factories -> S2:Skirmish -> S3:Siege & Subterranean -> S4:Apex Overdrive) with live HUD stage progress %, revamped Bio-Aegis Shield Glands, 4-stage Vascular Creep, stage-scaled Metastasis/Assimilation/Infestation, upgraded Elemental Quarantine counterplay, throttled audio cues, and early-game mobile CPU fast-paths. Standalone living Neoplasm faction & Quarantine expansion for Mindustry v160.7+."
-version: "2.8.0"
+description: "v2.8.1 Anuke-Aligned Major Balance Pass — Calibrates all Neoplasm, Quarantine, and Infested Erekir units, turrets, walls, Cardius Heart, and spawner pods to Anuke's vanilla Erekir tier curve, 2.25x area wall scaling, and flat-armor liquid-stream counterplay. Builds on v2.8.0's 4-Stage Escalation Curve (S1:Vascular -> S4:Apex) and revamped Bio-Aegis, Vascular Creep, Metastasis, Elemental, and Audio systems for Mindustry v160.7+."
+version: "2.8.1"
 minGameVersion: "160.7"
 java: true
 contentOrder: [

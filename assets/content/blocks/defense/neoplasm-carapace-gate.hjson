@@ -1,8 +1,8 @@
 type: classicMod.library.blocks.neoplasiaBlocks.CausticCarapace
 envDisabled: 0
 size: 2
-health: 1550
-armor: 8
+health: 2100
+armor: 9
 absorbLasers: true
 insulated: true
 ruptureDamage: 115

@@ -2,8 +2,8 @@ type: Wall
 update: true
 envDisabled: 0
 size: 3
-health: 6800
-armor: 14
+health: 6300
+armor: 12
 absorbLasers: true
 insulated: true
 category: defense

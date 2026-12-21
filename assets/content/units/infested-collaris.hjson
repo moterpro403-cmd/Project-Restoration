@@ -12,8 +12,8 @@ legMoveSpace: 1.1
 hovering: true
 allowLegStep: true
 faceTarget: true
-health: 17800
-armor: 18
+health: 17500
+armor: 15
 speed: 0.46
 rotateSpeed: 1.7
 hitSize: 34

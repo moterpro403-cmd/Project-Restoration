@@ -1,7 +1,7 @@
 type: classicMod.library.blocks.neoplasiaBlocks.CausticTurret
 envDisabled: 0
 size: 3
-health: 860
+health: 1200
 armor: 5
 range: 265
 perBeat: 2
