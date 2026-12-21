@@ -8,14 +8,17 @@ var metaMod = require("na-metastasis");
 var orbitalMod = require("na-orbital");
 var riftMod = require("na-rift-counter");
 var trojanMod = require("na-trojan");
+var ferroMod = require("na-ferro");
 
 var hudBuilt = false;
 var refreshAccum = 0;
 var intelSyncAccum = 0;
 var cachedBossText = "";
+var cachedFerroText = "";
 var cachedOrbitalBtn = "[#ffad42]ORBITAL 0%[]";
 var orbitalReady = false;
 var bossBarVisible = false;
+var ferroBarVisible = false;
 
 function makeBar(pct, width) {
     var w = width || 8;
@@ -40,6 +43,15 @@ function isBossBarVisible() {
     try {
         if (!Vars.state || !Vars.state.isPlaying() || Vars.state.isEditor()) return false;
         return bossBarVisible && cachedBossText.length > 0;
+    } catch (e) {
+        return false;
+    }
+}
+
+function isFerroBarVisible() {
+    try {
+        if (!Vars.state || !Vars.state.isPlaying() || Vars.state.isEditor()) return false;
+        return ferroBarVisible && cachedFerroText.length > 0;
     } catch (e) {
         return false;
     }
@@ -74,7 +86,17 @@ function refreshHudText() {
         cachedOrbitalBtn = "[lightgray]ORBITAL " + orb.bestPct + "% (" + orb.remSec + "s)[]";
     }
 
-    // 2. Live Top-Center T5 Boss Health Bar / Metastasis Countdown / Urgent Rift or Trojan Alert
+    // 1b. Live Cyan Ferro-Swarm Telemetry Bar (shown whenever a Ferro-Swarm is active!)
+    var ferroLine = (typeof ferroMod.getPrimaryFerroHudSummary === "function") ? ferroMod.getPrimaryFerroHudSummary() : null;
+    if (ferroLine && ferroLine.length > 0) {
+        cachedFerroText = ferroLine;
+        ferroBarVisible = true;
+    } else {
+        cachedFerroText = "";
+        ferroBarVisible = false;
+    }
+
+    // 2. Live Top-Center T5 Boss Health Bar (Neoplasm Apex Boss OR Ferro-Colossus!) / Metastasis / Rift Alert
     var bosses = snap ? (snap.liveT5Bosses || []) : [];
     var playerTeam = null;
     try { if (Vars.player && Vars.player.team) playerTeam = Vars.player.team(); } catch (eP) {}
@@ -92,16 +114,24 @@ function refreshHudText() {
             bestBoss = u;
         }
     }
+    var ferroBoss = (typeof ferroMod.getLiveFerroBoss === "function") ? ferroMod.getLiveFerroBoss(playerTeam) : null;
+    var isFerroBoss = false;
+    if (ferroBoss && (!bestBoss || ferroBoss.health > bestHp)) {
+        bestBoss = ferroBoss;
+        isFerroBoss = true;
+        enemyBossCount++;
+    }
 
     if (bestBoss && bestBoss.maxHealth > 0) {
         var hpPct = Math.max(0, Math.min(100, Math.round((bestBoss.health / bestBoss.maxHealth) * 100)));
         var sh = (typeof bestBoss.shield === "number" && bestBoss.shield > 10) ? Math.round(bestBoss.shield) : 0;
         var bName = bestBoss.type.localizedName || bestBoss.type.name || "Apex Boss";
-        var phaseTag = (hpPct <= 50) ? " [#ff6b88][ENRAGED][]" : "";
+        var phaseTag = (hpPct <= 50) ? (isFerroBoss ? " [#ffaa3b][OVERDRIVE][]" : " [#ff6b88][ENRAGED][]") : "";
         var extraTag = (enemyBossCount > 1) ? (" [lightgray](+" + (enemyBossCount - 1) + ")[]") : "";
-        var barColor = (hpPct <= 50) ? "#ff6b88" : "#fbc0ff";
+        var titleCol = isFerroBoss ? "#5ce1ff" : "#fbc0ff";
+        var barColor = isFerroBoss ? (hpPct <= 50 ? "#ffaa3b" : "#5ce1ff") : (hpPct <= 50 ? "#ff6b88" : "#fbc0ff");
         var shStr = (sh > 0) ? (" [#82e0ff]+" + sh + " SH[]") : "";
-        cachedBossText = "[#fbc0ff]BOSS: " + bName + "[]" + phaseTag + extraTag + "\n" +
+        cachedBossText = "[" + titleCol + "]BOSS: " + bName + "[]" + phaseTag + extraTag + "\n" +
             "[" + barColor + "][" + makeBar(hpPct, 18) + "][] [white]" + Math.round(bestBoss.health) + "/" + Math.round(bestBoss.maxHealth) + " (" + hpPct + "%)" + shStr;
         bossBarVisible = true;
     } else {
@@ -187,6 +217,20 @@ function buildEvoHud() {
             }));
             bCell.padTop(64);
         }));
+
+        // 3. Bottom-Center Live Cyan Ferro-Swarm Telemetry Bar (visible only when Ferro-Swarm is active!)
+        Vars.ui.hudGroup.fill(cons(function(froot) {
+            froot.name = "ferro-swarm-telemetry-bar";
+            froot.bottom();
+            froot.visibility = boolp(isFerroBarVisible);
+
+            var fCell = froot.table(Styles.black6, cons(function(fpanel) {
+                fpanel.label(prov(function() {
+                    return cachedFerroText;
+                })).pad(5);
+            }));
+            fCell.padBottom(8);
+        }));
     } catch (e) {
         Log.err("[NeoplasmEvoHud] HUD build error: " + e);
     }
@@ -232,9 +276,11 @@ function resetWorld() {
     refreshAccum = 0;
     intelSyncAccum = 0;
     cachedBossText = "";
+    cachedFerroText = "";
     cachedOrbitalBtn = "[#ffad42]ORBITAL 0%[]";
     orbitalReady = false;
     bossBarVisible = false;
+    ferroBarVisible = false;
 }
 
 module.exports = {

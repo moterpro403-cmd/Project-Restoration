@@ -1,4 +1,4 @@
-// Neoplasm: Living Infection + Apex + Ferro-Swarm - Entry Point (v2.10.1)
+// Neoplasm: Living Infection + Apex + Ferro-Swarm - Entry Point (v2.11.0)
 // Shared Mega-Colony Graph + Full Unit AI Overhaul & Global Death Avoidance Engine
 // + Subterranean Rifts, Brood Weavers, Subterranean Lurkers, T5 Rift Sovereign, Quarantine Nanites & Bio-Static Counterplay
 // + Infestation from Within (Trojans & Conduits) + Hive Wave Rally Staging + Chunk v4 Save/Load Persistence & Co-Op Sync
@@ -49,11 +49,12 @@ function serializeAllJsState() {
         var trojObj = (typeof trojan.exportPersistState === "function") ? trojan.exportPersistState() : null;
         var rallyObj = (typeof rally.exportPersistState === "function") ? rally.exportPersistState() : null;
         var nanArr = (typeof nanites.exportPersistState === "function") ? nanites.exportPersistState() : null;
+        var ferroObj = (typeof ferro.exportPersistState === "function") ? ferro.exportPersistState() : null;
 
         var hasCr = !!(crArr && crArr.length > 0);
         var hasOrb = !!(orbArr && orbArr.length > 0);
         var hasNan = !!(nanArr && nanArr.length > 0);
-        if (!evoObj && !hasCr && !hasOrb && !riftObj && !trojObj && !rallyObj && !hasNan) {
+        if (!evoObj && !hasCr && !hasOrb && !riftObj && !trojObj && !rallyObj && !hasNan && !ferroObj) {
             colony.setJsSaveBlob("");
             return;
         }
@@ -65,6 +66,7 @@ function serializeAllJsState() {
         if (trojObj) payload.troj = trojObj;
         if (rallyObj) payload.rally = rallyObj;
         if (hasNan) payload.nan = nanArr;
+        if (ferroObj) payload.ferro = ferroObj;
         colony.setJsSaveBlob(JSON.stringify(payload));
     } catch (eSer) {}
 }
@@ -82,6 +84,7 @@ function tryRestorePendingJsState() {
         if (data.troj && typeof trojan.importPersistState === "function") trojan.importPersistState(data.troj);
         if (data.rally && typeof rally.importPersistState === "function") rally.importPersistState(data.rally);
         if (data.nan && typeof nanites.importPersistState === "function") nanites.importPersistState(data.nan);
+        if (data.ferro && typeof ferro.importPersistState === "function") ferro.importPersistState(data.ferro);
         return true;
     } catch (eRes) {
         return false;

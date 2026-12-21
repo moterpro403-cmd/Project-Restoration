@@ -54,11 +54,21 @@ public class ClassicMod extends Mod {
                     "restored-mind-ferro-printer",
                     "restored-mind-ferro-foundry",
                     "restored-mind-ferro-assembler-drone-bay",
-                    "restored-mind-ferro-singularity-bay"
+                    "restored-mind-ferro-singularity-bay",
+                    "restored-mind-ferro-smelter",
+                    "restored-mind-ferro-processor",
+                    "restored-mind-ferro-air-hangar",
+                    "restored-mind-ferro-siege-works",
+                    "restored-mind-ferro-orbital-uplink",
+                    "restored-mind-ferro-phase-breacher"
             }) {
                 Block fb = content.block(facName);
                 if (fb != null) fb.flags = EnumSet.of(BlockFlag.factory);
             }
+            Block fOver = content.block("restored-mind-ferro-overclock-core");
+            if (fOver != null) fOver.flags = EnumSet.of(BlockFlag.reactor);
+            Block fVault = content.block("restored-mind-ferro-matter-vault");
+            if (fVault != null) fVault.flags = EnumSet.of(BlockFlag.storage);
             Block fExt = content.block("restored-mind-ferro-extractor");
             if (fExt != null) fExt.flags = EnumSet.of(BlockFlag.drill);
         });

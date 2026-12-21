@@ -1,0 +1,18 @@
+type: Wall
+alwaysUnlocked: true
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+size: 3
+health: 1520
+armor: 8
+solid: true
+update: true
+destructible: true
+category: effect
+requirements: [
+  beryllium/120
+  graphite/95
+  silicon/100
+  tungsten/65
+]
