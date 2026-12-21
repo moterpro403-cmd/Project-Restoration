@@ -44,6 +44,8 @@ jobs:
         run: |
           # Mindustry v160.7 artifacts require Java 17 bytecode compatibility.
           sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g' build-input/build.gradle
+          # Match the current Mindustry v160.7 wildcard controller type.
+          sed -i 's/Func<Unit, UnitController> original = type.controller;/Func<Unit, ? extends UnitController> original = type.controller;/' build-input/src/classicMod/ClassicMod.java
           # D8 takes classpath and Android platform library arguments as separate values.
           python3 - <<'PY'
           from pathlib import Path
