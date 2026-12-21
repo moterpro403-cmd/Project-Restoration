@@ -2,8 +2,8 @@ displayName: "Neoplasm: Living Infection + Apex"
 name: "restored-mind"
 author: "VvSeanGtvV"
 main: "classicMod.ClassicMod"
-description: "v2.10.0 Ferro-Swarm Unique Content Expansion — Expands the autonomous Machine Neoplasm (Ferro-Swarm) to 14 unique structures & 9 unique units: Tesla Overclock Pylons (+25% wireless factory boost), Hard-Light Shield Projectors (hexagonal bullet-intercepting domes), Quantum Phase-Warp Gates (squad teleportation), Arc Stasis EMP Mines, Nano-Assembler Drone Bays, Ferro-Ion Siege Cannons, plus Ferro-Drone welders, Ferro-Harvester hover deconstructors, Ferro-Prism overclock cruisers & Ferro-Overseer carriers — all with native Mindustry sprites and 60 FPS animations. For Mindustry v160.7+."
-version: "2.10.0"
+description: "v2.10.1 Ferro-Swarm Competitive AI & Balance Overhaul — Fixes the Stage 1 expansion soft-lock, equips all 9 Ferro-Swarm units with native 60 FPS Java tactical AI & death-avoidance heatmaps, registers BlockFlag.core on Ferro-Nexus for symmetrical faction warfare, and adds Home Defense Phase-Recall Scrambles, Fail-Safe Backup Nexus Reboots, Remote Outpost Drops, System Overclock Surges, Salvage Reinvestment, and Anti-Creep EMP Sterilization for balanced back-and-forth battles against Biological Neoplasm. For Mindustry v160.7+."
+version: "2.10.1"
 minGameVersion: "160.7"
 java: true
 contentOrder: [

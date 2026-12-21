@@ -7,8 +7,8 @@ size: 2
 health: 960
 armor: 5
 hasPower: false
-range: 175
-reload: 28
+range: 195
+reload: 22
 rotateSpeed: 10
 targetAir: true
 targetGround: true
@@ -42,7 +42,7 @@ requirements: [
 ]
 shootType: {
   type: LightningBulletType
-  damage: 34
+  damage: 44
   lightningLength: 22
   lightningLengthRand: 6
   lightningColor: "5ce1ff"

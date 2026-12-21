@@ -26,7 +26,9 @@ public class NeoplasmFlyingAI extends NeoplasmAIController {
             return;
         }
 
-        if (unit.type == RUnitTypes.leech && !shouldRallyAtFront()) {
+        boolean isSupportDrone = unit.type == RUnitTypes.leech
+                || (unit.type != null && "restored-mind-ferro-drone".equals(unit.type.name));
+        if (isSupportDrone && !shouldRallyAtFront()) {
             if (updateMedicMovement()) {
                 return;
             }

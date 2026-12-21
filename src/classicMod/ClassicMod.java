@@ -1,6 +1,7 @@
 package classicMod;
 
 import arc.Events;
+import arc.struct.EnumSet;
 import classicMod.content.*;
 import classicMod.library.ai.NeoplasmHugAI;
 import classicMod.library.ai.PathfinderExtended;
@@ -10,6 +11,8 @@ import mindustry.content.UnitTypes;
 import mindustry.game.EventType;
 import mindustry.mod.Mod;
 import mindustry.type.UnitType;
+import mindustry.world.Block;
+import mindustry.world.meta.BlockFlag;
 
 import static mindustry.Vars.content;
 
@@ -37,13 +40,27 @@ public class ClassicMod extends Mod {
         PathfinderExtended.preloadAddons();
         PathfinderExtended.addonFieldTypes();
 
-        // Equip vanilla Neoplasm crawlers (Renale / Latum) with threat-aware Neoplasm AI when AI-controlled.
+        // Equip vanilla Neoplasm crawlers (Renale / Latum) with threat-aware Neoplasm AI when AI-controlled,
+        // and register Ferro-Swarm HQ/factory/drill BlockFlags with properly typed Java EnumSets.
         Events.on(EventType.ContentInitEvent.class, event -> {
             for (UnitType type : new UnitType[]{UnitTypes.renale, UnitTypes.latum}) {
                 if (type == null || type.controller == null) continue;
                 var original = type.controller;
                 type.controller = unit -> RUnitTypes.useColonyAI(unit) ? new NeoplasmHugAI() : original.get(unit);
             }
+            Block fNexus = content.block("restored-mind-ferro-nexus");
+            if (fNexus != null) fNexus.flags = EnumSet.of(BlockFlag.core);
+            for (String facName : new String[]{
+                    "restored-mind-ferro-printer",
+                    "restored-mind-ferro-foundry",
+                    "restored-mind-ferro-assembler-drone-bay",
+                    "restored-mind-ferro-singularity-bay"
+            }) {
+                Block fb = content.block(facName);
+                if (fb != null) fb.flags = EnumSet.of(BlockFlag.factory);
+            }
+            Block fExt = content.block("restored-mind-ferro-extractor");
+            if (fExt != null) fExt.flags = EnumSet.of(BlockFlag.drill);
         });
     }
 }

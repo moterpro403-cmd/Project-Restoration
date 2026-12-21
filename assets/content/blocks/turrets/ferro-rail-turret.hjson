@@ -7,9 +7,9 @@ size: 2
 health: 1080
 armor: 6
 hasPower: false
-range: 240
-reload: 42
-rotateSpeed: 5.5
+range: 245
+reload: 34
+rotateSpeed: 6.0
 recoil: 2.2
 targetAir: true
 targetGround: true
@@ -56,7 +56,7 @@ requirements: [
 ]
 shootType: {
   type: BasicBulletType
-  damage: 78
+  damage: 86
   speed: 10.5
   lifetime: 24
   width: 6
