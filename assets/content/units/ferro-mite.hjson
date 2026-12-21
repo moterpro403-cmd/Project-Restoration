@@ -1,0 +1,47 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: flying
+flying: true
+health: 320
+armor: 3
+speed: 2.4
+accel: 0.12
+drag: 0.05
+rotateSpeed: 5.5
+hitSize: 10
+outlineColor: "252731"
+engineOffset: 5.5
+engineSize: 2.2
+engineColor: "5ce1ff"
+immunities: [
+  shocked
+  electrified
+  bio-rot
+]
+weapons: [
+  {
+    name: ""
+    x: 0
+    y: 4
+    mirror: false
+    reload: 22
+    shootSound: shootLaser
+    bullet: {
+      type: BasicBulletType
+      damage: 22
+      speed: 7.5
+      lifetime: 22
+      width: 4
+      height: 10
+      frontColor: "5ce1ff"
+      backColor: "256d85"
+      trailColor: "5ce1ff"
+      trailWidth: 1.2
+      trailLength: 4
+      collidesAir: true
+    }
+  }
+]

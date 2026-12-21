@@ -1,0 +1,17 @@
+type: Wall
+alwaysUnlocked: true
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+size: 1
+health: 75
+armor: 2
+solid: false
+underBullets: true
+update: true
+destructible: true
+category: distribution
+requirements: [
+  beryllium/4
+  silicon/2
+]

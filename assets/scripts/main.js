@@ -1,4 +1,4 @@
-// Neoplasm: Living Infection + Apex - Entry Point (v2.8.1)
+// Neoplasm: Living Infection + Apex + Ferro-Swarm - Entry Point (v2.9.0)
 // Shared Mega-Colony Graph + Full Unit AI Overhaul & Global Death Avoidance Engine
 // + Subterranean Rifts, Brood Weavers, Subterranean Lurkers, T5 Rift Sovereign, Quarantine Nanites & Bio-Static Counterplay
 // + Infestation from Within (Trojans & Conduits) + Hive Wave Rally Staging + Chunk v4 Save/Load Persistence & Co-Op Sync
@@ -35,6 +35,7 @@ var riftCounter = require("na-rift-counter");
 var nanites = require("na-nanites");
 var trojan = require("na-trojan");
 var rally = require("na-rally");
+var ferro = require("na-ferro");
 
 var initialized = false;
 var eventsRegistered = false;
@@ -116,6 +117,7 @@ function resetRuntimeModules() {
     nanites.resetWorld();
     trojan.resetWorld();
     rally.resetWorld();
+    ferro.resetWorld();
 }
 
 if (!eventsRegistered) {
@@ -144,6 +146,7 @@ if (!eventsRegistered) {
         nanites.initNanites();
         trojan.initTrojans();
         rally.initRally();
+        ferro.initFerro();
         creep.initCreep();
         biomass.initBiomass();
         aiCounter.initAiCounter();
@@ -201,6 +204,7 @@ if (!eventsRegistered) {
         nanites.updateNanites();
         trojan.updateTrojans();
         rally.updateRally();
+        ferro.updateFerro();
         droppods.updateDropPods();
         logistics.updateLogistics();
         evolution.updateEvolution();
@@ -224,6 +228,7 @@ if (!eventsRegistered) {
         nanites.drawNaniteEffects();
         trojan.drawTrojanEffects();
         rally.drawRallyEffects();
+        ferro.drawFerroEffects();
         droppods.drawDropPods();
         logistics.drawLogisticsEffects();
         evolution.drawEvolutionEffects();

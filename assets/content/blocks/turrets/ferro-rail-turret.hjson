@@ -1,0 +1,42 @@
+type: PowerTurret
+alwaysUnlocked: true
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+size: 2
+health: 1080
+armor: 6
+hasPower: false
+range: 240
+reload: 42
+rotateSpeed: 5.5
+recoil: 2.2
+targetAir: true
+targetGround: true
+shootSound: shootRailgun
+category: turret
+requirements: [
+  beryllium/65
+  graphite/45
+  silicon/40
+  tungsten/25
+]
+shootType: {
+  type: BasicBulletType
+  damage: 78
+  speed: 10.5
+  lifetime: 24
+  width: 6
+  height: 18
+  pierce: true
+  pierceCap: 2
+  pierceArmor: true
+  frontColor: "5ce1ff"
+  backColor: "ff9d3b"
+  trailColor: "5ce1ff"
+  trailWidth: 1.8
+  trailLength: 7
+  status: shocked
+  statusDuration: 120
+  collidesAir: true
+}

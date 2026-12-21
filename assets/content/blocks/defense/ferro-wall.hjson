@@ -1,0 +1,16 @@
+type: Wall
+alwaysUnlocked: true
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+size: 2
+health: 2600
+armor: 10
+solid: true
+update: true
+destructible: true
+category: defense
+requirements: [
+  beryllium/24
+  tungsten/16
+]
