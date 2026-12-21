@@ -44,6 +44,33 @@ jobs:
           sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g' build-input/build.gradle
           # Mindustry v160.7 exposes UnitType.controller with a wildcard controller type.
           sed -i 's/Func<Unit, UnitController> original = type.controller;/Func<Unit, ? extends UnitController> original = type.controller;/' build-input/src/classicMod/ClassicMod.java
+          # Repair definite-assignment issues in the decompiled Java source for compilation.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("build-input/src/classicMod/library/blocks/neoplasiaBlocks/CausticCord.java")
+          s = p.read_text()
+          s = s.replace(
+              'Color veinCol;\n                Draw.z',
+              'Color veinCol = tier == 3 ? Color.valueOf("8ead44") : (tier == 2 ? Color.valueOf("c370c9") : (tier == 1 ? Color.valueOf("736d66") : Color.valueOf("cd6240")));\n                Draw.z'
+          )
+          s = s.replace(
+              'float branchChance;\n                if (overSoftCap)',
+              'float branchChance = adrenal ? 0.045f : (this.hopDist <= 14 ? 0.025f : 0.012f);\n                if (overSoftCap)'
+          )
+          s = s.replace(
+              'float f = adrenal ? 0.045f : (branchChance = this.hopDist <= 14 ? 0.025f : 0.012f);',
+              ''
+          )
+          s = s.replace(
+              'int spawnerCap;\n                                                        if (this.tryPlaceDrillHere())',
+              'int spawnerCap = 0;\n                                                        if (this.tryPlaceDrillHere())'
+          )
+          s = s.replace(
+              'int n = stage <= 1 ? Math.min(4, 2 + hearts) : (spawnerCap = 3 + hearts * 3 + NeoplasmSettings.difficulty * 2 + (strain == 1 ? 1 : 0));',
+              'spawnerCap = stage <= 1 ? Math.min(4, 2 + hearts) : 3 + hearts * 3 + NeoplasmSettings.difficulty * 2 + (strain == 1 ? 1 : 0);'
+          )
+          p.write_text(s)
+          PY
           chmod +x ./gradlew
           ./gradlew -p build-input deploy --no-daemon
 
