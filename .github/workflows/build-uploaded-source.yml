@@ -21,26 +21,34 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-34
+            build-tools;34.0.0
+
       - name: Extract the exact uploaded source ZIP
         run: |
           test -s Project-Restoration-GitHub-Source.zip
           mkdir -p build-input
           unzip -q Project-Restoration-GitHub-Source.zip -d build-input
-          find build-input -maxdepth 3 -type f | head -80
-          test -f build-input/gradlew
           test -f build-input/build.gradle
+          test -f build-input/mod.hjson
           test -d build-input/src
+          echo "Extracted uploaded ZIP; Java source count:"
+          find build-input/src -type f -name '*.java' | wc -l
 
       - name: Compile the extracted ZIP, not the repository checkout
         run: |
-          chmod +x build-input/gradlew
-          cd build-input
-          ./gradlew deploy --no-daemon
+          chmod +x ./gradlew
+          ./gradlew -p build-input deploy --no-daemon
 
       - name: Verify and identify compiled JAR
         id: output
         run: |
-          JAR="$(find build-input/build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*sources*' | head -1)"
+          JAR="$(find build-input/build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*sources*' | grep -v 'Desktop' | head -1)"
           test -n "$JAR"
           test -s "$JAR"
           echo "jar=$JAR" >> "$GITHUB_OUTPUT"
