@@ -78,6 +78,10 @@ jobs:
           p = Path("build-input/build.gradle")
           s = p.read_text()
           s = s.replace(
+              "def deps = (configurations.compileClasspath.asList() + configurations.runtimeClasspath.asList() + [new File(platformRoot, 'android.jar')])\\n            .collect { \"--classpath=\${it.path}\" }",
+              "def classpathJars = (configurations.compileClasspath.asList() + configurations.runtimeClasspath.asList()).unique()\\n        def deps = classpathJars.collectMany { ['--classpath', it.absolutePath] }\\n        deps += ['--lib', new File(platformRoot, 'android.jar').absolutePath]"
+          )
+          s = s.replace(
               "def cmd = [d8] + deps + ['--min-api', '14', '--output', outDexJar.absolutePath, desktopJar.absolutePath]",
               "def cmd = ([d8] + deps + ['--min-api', '14', '--output', outDexJar.absolutePath, desktopJar.absolutePath]).collect { it.toString() }"
           )
