@@ -1,0 +1,16 @@
+type: Wall
+alwaysUnlocked: true
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+size: 2
+health: 460
+armor: 4
+solid: true
+update: true
+destructible: true
+category: production
+requirements: [
+  beryllium/30
+  graphite/20
+]
