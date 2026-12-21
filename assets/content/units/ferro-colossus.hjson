@@ -26,6 +26,49 @@ immunities: [
   freezing
   burning
 ]
+parts: [
+  {
+    type: HaloPart
+    y: -3
+    progress: warmup
+    shapes: 4
+    tri: true
+    triLength: 4
+    triLengthTo: 9
+    haloRadius: 11
+    haloRadiusTo: 15
+    haloRotateSpeed: 1.2
+    color: "5ce1ff"
+    layer: 110
+  }
+  {
+    type: HaloPart
+    y: -3
+    progress: warmup
+    shapes: 3
+    sides: 6
+    hollow: true
+    radius: 3.5
+    radiusTo: 6.5
+    stroke: 1.0
+    strokeTo: 2.0
+    haloRadius: 7
+    haloRotateSpeed: -1.8
+    color: "ffaa3b"
+    layer: 110
+  }
+  {
+    type: ShapePart
+    y: 11
+    progress: warmup
+    circle: true
+    radius: 1.2
+    radiusTo: 3.4
+    color: "5ce1ff"
+    colorTo: "ccf8ff"
+    layer: 110
+  }
+]
 abilities: [
   {
     type: ForceFieldAbility

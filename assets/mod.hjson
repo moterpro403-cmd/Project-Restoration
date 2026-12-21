@@ -2,8 +2,8 @@ displayName: "Neoplasm: Living Infection + Apex"
 name: "restored-mind"
 author: "VvSeanGtvV"
 main: "classicMod.ClassicMod"
-description: "v2.9.0 Ferro-Swarm (Autonomous Machine Neoplasm) — Introduces a 3rd rival self-replicating industrial grey-goo faction (8 blocks, 5 T1-T5 units, 25 native Mindustry-style sprites, 4-stage S1:Grid -> S4:Singularity escalation, Nano-Cable auto-expansion, Wreckage Salvage, EMP Overclock, and T5 Ferro-Colossus Singularity Titan) fighting both Players and biological Neoplasm. Built on v2.8.1's 4-Stage Neoplasm Escalation & Anuke-aligned balance for Mindustry v160.7+."
-version: "2.9.0"
+description: "v2.9.1 Ferro-Swarm A* Spreading & Full 60 FPS Animations — Rebuilds the autonomous Machine Neoplasm (Ferro-Swarm) with Neoplasm-grade A* orthogonal circuit highways, anti-2x2 clumping, threat-avoidance routing, severed-cable self-healing, live ore-data packet logistics, zoned frontline/backline placement, outpost Nexuses, and full 60 FPS animated machinery (Nexus rotor/radar, spinning Extractor drills, sweeping Printer laser gantries, Foundry arc-welders, Singularity Bay containment rings, holographic construction sweeps & native HaloPart/ShapePart unit/turret animations). For Mindustry v160.7+."
+version: "2.9.1"
 minGameVersion: "160.7"
 java: true
 contentOrder: [
