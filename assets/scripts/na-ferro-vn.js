@@ -30,6 +30,8 @@ function ensureColors() {
         COL.gold3 = Color.valueOf("fff4c4");
         COL.amb2 = Color.valueOf("ffaa3b");
         COL.mint = Color.valueOf("6dffb3");
+        COL.vio1 = Color.valueOf("8e60d8");
+        COL.vio2 = Color.valueOf("cea4ff");
         COL.white = Color.valueOf("ffffff");
         COL.ready = true;
     } catch (e) {}
@@ -72,6 +74,11 @@ var weldBeams = [];        // { x1, y1, x2, y2, alpha, gold }
 var telemetryArcs = [];    // { x1, y1, x2, y2, alpha }
 var reconfigFlashes = [];  // { x, y, pts, alpha, isSplit }
 var dysonStrikes = [];     // { tid, team, x, y, state("LOCK"|"FIRE"), timer, maxTimer, relays }
+var faradayRings = [];     // { x, y, radius, maxRadius, alpha }
+var faradayTowers = [];    // cached active emp-faraday-tower builds across all teams
+var hiveProgById = {};     // nano-hive bid -> 0..1
+var archonPrintByUid = {}; // archon uid -> 0..1
+var faradayCdById = {};    // faraday tower bid -> remaining sec
 
 // Reusable vectors & accumulators
 var steerVec = null;
@@ -80,6 +87,9 @@ var vnDisasmAccum = 0;
 var vnReconfigAccum = 0;
 var vnMarkAccum = 0;
 var vnRetrofitAccum = 0;
+var vnChronoAccum = 0;
+var vnHiveAccum = 0;
+var vnFaradayAccum = 0;
 var vnEventsBound = false;
 var cachedFRefs = null;
 var cachedTeamSwarms = null;
@@ -90,6 +100,8 @@ var cachedCanPlaceFootprint = null;
 var cachedHasOreUnder = null;
 var cachedFindEnemy = null;
 var cachedPriorityTarget = null;
+var cachedOnContainmentPulse = null;
+var totalFaradayPulses = 0;
 
 function getVnState(team) {
     if (!team) return null;
@@ -126,7 +138,10 @@ function getVnState(team) {
                 merges: 0,
                 splits: 0,
                 disasmTicks: 0,
-                dysonBeams: 0
+                dysonBeams: 0,
+                nanobotReplications: 0,
+                archonPrints: 0,
+                chronoTicks: 0
             }
         };
     }
@@ -148,8 +163,8 @@ function showVnAlert(msg) {
 }
 
 function getNextComputeReq(gen) {
-    // Escalating curve balanced against the recursive compute multiplier!
-    return Math.round(95 + (gen - 1) * 78 + (gen - 1) * (gen - 1) * 22);
+    // Slower early Gen 1 -> Gen 2 bootstrap so early Swarm stays fragile, escalating cleanly late-game!
+    return Math.round(125 + (gen - 1) * 90 + (gen - 1) * (gen - 1) * 26);
 }
 
 // =============================================================================
@@ -171,7 +186,7 @@ function getRecursiveMultipliers(team) {
         };
     }
     var g = Math.max(1, vn.gen || 1);
-    var effG = Math.min(8, g); // Cap combat stat scaling at Gen 8 for engine fairness
+    var effG = Math.min(7, g); // Cap combat stat scaling at Gen 7 for fair late-game balance
     var pMini = getPatchRank(vn, "MINIATURIZATION");
     var pCond = getPatchRank(vn, "SUPERCONDUCTIVITY");
     var pDisa = getPatchRank(vn, "NANO_DISASSEMBLY");
@@ -179,14 +194,14 @@ function getRecursiveMultipliers(team) {
     var pRepl = getPatchRank(vn, "SELF_REPLICATION");
     return {
         gen: g,
-        fabMult: 1.0 + (effG - 1) * 0.09 + pMini * 0.14,
-        unitCapBonus: (effG - 1) * 2 + pMini * 4,
-        shieldMult: 1.0 + (effG - 1) * 0.12 + pCond * 0.18,
-        disasmMult: 1.0 + (effG - 1) * 0.10 + pDisa * 0.25,
-        scanMult: 1.0 + (effG - 1) * 0.12 + pFore * 0.20,
-        dysonMult: 1.0 + (effG - 1) * 0.10 + pFore * 0.18,
-        constructorCapBonus: pRepl,
-        computeFeedback: 1.0 + Math.min(1.6, (effG - 1) * 0.22)
+        fabMult: Math.min(1.60, 1.0 + (effG - 1) * 0.06 + pMini * 0.10),
+        unitCapBonus: Math.min(12, (effG - 1) * 1 + pMini * 3),
+        shieldMult: Math.min(1.55, 1.0 + (effG - 1) * 0.08 + pCond * 0.12),
+        disasmMult: Math.min(1.75, 1.0 + (effG - 1) * 0.08 + pDisa * 0.18),
+        scanMult: Math.min(1.80, 1.0 + (effG - 1) * 0.10 + pFore * 0.16),
+        dysonMult: Math.min(1.65, 1.0 + (effG - 1) * 0.08 + pFore * 0.14),
+        constructorCapBonus: Math.min(2, pRepl),
+        computeFeedback: 1.0 + Math.min(1.35, (effG - 1) * 0.18)
     };
 }
 
@@ -248,11 +263,11 @@ function triggerRecursiveRewrite(vn, sw, forcedPatch) {
             if (!isFer && !isSyn) return;
             stampUnitMark(u, vn.gen, isSyn, isSyn ? unitMarks[uid].synthName : null);
             if (typeof u.shield === "number") {
-                var bonusSh = Math.min((u.maxHealth || 300) * 0.35, 90 * Math.min(6, vn.gen) * mult.shieldMult);
+                var bonusSh = Math.min((u.maxHealth || 300) * 0.28, 65 * Math.min(5, vn.gen) * mult.shieldMult);
                 u.shield = Math.max(u.shield, bonusSh);
             }
             if (cachedFRefs && cachedFRefs.overclock && u.apply) {
-                u.apply(cachedFRefs.overclock, 220);
+                u.apply(cachedFRefs.overclock, 180);
             }
         }));
     }
@@ -284,7 +299,7 @@ function stampBuildingMark(b, gen) {
     if (!b || b.dead) return;
     var bid = String(b.id);
     var g = Math.max(2, gen || 2);
-    var maxSh = Math.min(1200, 140 * (g - 1) * (b.block && b.block.size ? b.block.size * 0.5 : 1));
+    var maxSh = Math.min(850, 100 * (g - 1) * (b.block && b.block.size ? b.block.size * 0.5 : 1));
     buildMarks[bid] = {
         gen: g,
         shield: maxSh,
@@ -308,9 +323,18 @@ function updateComputeAndGenerations(dtSec, teamSwarms) {
         var bpCnt = sw.blueprintLabs ? sw.blueprintLabs.length : 0;
         var mfCnt = sw.matterForges ? sw.matterForges.length : 0;
         var dysCnt = sw.dysonRelays ? sw.dysonRelays.length : 0;
+        var chrCnt = sw.chronosPylons ? sw.chronosPylons.length : 0;
+        var archCnt = 0;
+        try {
+            if (cachedFRefs && cachedFRefs.archon && sw.team && sw.team.data) {
+                archCnt = sw.team.data().countType(cachedFRefs.archon);
+            }
+        } catch (eAc) {}
 
-        var rawRate = (sw.nexuses.length * 1.55) + (procCnt * 4.8) + (bpCnt * 3.4) + (mfCnt * 1.6);
-        var dysonBoost = 1.0 + Math.min(1.0, dysCnt * 0.25);
+        // Stage 1 bare Nexus compute is intentionally low (0.75 TF/s) until Processors/Labs/Relays are built!
+        var nexusRate = (sw.stage <= 1 && procCnt === 0 && bpCnt === 0 && dysCnt === 0) ? 0.75 : 1.35;
+        var rawRate = (sw.nexuses.length * nexusRate) + (procCnt * 4.5) + (bpCnt * 3.2) + (mfCnt * 1.5) + (chrCnt * 3.0) + (archCnt * 10.0);
+        var dysonBoost = 1.0 + Math.min(0.85, dysCnt * 0.22);
         var totalRate = rawRate * dysonBoost * mult.computeFeedback;
         vn.computeRate = Math.round(totalRate * 10) / 10;
         vn.compute += totalRate * dtSec;
@@ -1102,14 +1126,14 @@ function updateDysonNetwork(dtSec, teamSwarms, fRefs) {
             }
         } else {
             // Sweeping Focused Dyson Lance: heavy precision damage & Creep vaporization!
-            var powerMult = 1.0 + Math.min(1.0, (swD.dysonRelays.length - 2) * 0.35);
-            var dmg = 155 * powerMult * dtSec;
+            var powerMult = 1.0 + Math.min(0.85, (swD.dysonRelays.length - 2) * 0.28);
+            var dmg = 105 * powerMult * dtSec;
             try {
                 if (typeof Units !== "undefined" && typeof Units.nearbyEnemies === "function") {
-                    Units.nearbyEnemies(ds.team, ds.x - 44, ds.y - 44, 88, 88, cons(function(eu) {
+                    Units.nearbyEnemies(ds.team, ds.x - 42, ds.y - 42, 84, 84, cons(function(eu) {
                         if (!eu || eu.dead) return;
                         eu.damage(dmg);
-                        if (fRefs.shocked && eu.apply) eu.apply(fRefs.shocked, 120);
+                        if (fRefs.shocked && eu.apply) eu.apply(fRefs.shocked, 100);
                     }));
                 }
                 if (Vars.world) {
@@ -1119,7 +1143,7 @@ function updateDysonNetwork(dtSec, teamSwarms, fRefs) {
                         for (var ox = -2; ox <= 2; ox++) {
                             var t = Vars.world.tile(tx + ox, ty + oy);
                             if (t && t.build && !t.build.dead && t.build.team !== ds.team) {
-                                t.build.damage(dmg * 0.45);
+                                t.build.damage(dmg * 0.40);
                             }
                         }
                     }
@@ -1152,7 +1176,7 @@ function updateDysonNetwork(dtSec, teamSwarms, fRefs) {
         }
         if (alreadyFiring) continue;
 
-        var chargePerSec = (2.8 + sw.dysonRelays.length * 1.1) * mult.dysonMult;
+        var chargePerSec = (2.4 + sw.dysonRelays.length * 0.9) * mult.dysonMult;
         vn.dysonCharge = Math.min(100, vn.dysonCharge + chargePerSec * dtSec);
         if (vn.dysonCharge < 100) continue;
 
@@ -1172,7 +1196,7 @@ function updateDysonNetwork(dtSec, teamSwarms, fRefs) {
         }
 
         vn.dysonCharge = 0;
-        vn.dysonCooldown = 14.0;
+        vn.dysonCooldown = 18.0;
         dysonStrikes.push({
             tid: tid,
             team: sw.team,
@@ -1190,6 +1214,240 @@ function updateDysonNetwork(dtSec, teamSwarms, fRefs) {
 }
 
 // =============================================================================
+// 9. GREY-GOO NANOBOT SELF-REPLICATION, CHRONO SPIRES, ARCHON & FARADAY NULLIFIER
+// =============================================================================
+function handleNanobotSelfReplication(wx, wy, deadTeam) {
+    if (!cachedFRefs || !cachedFRefs.nanobot || !Groups || !Groups.unit || !cachedTeamSwarms) return;
+    var nbType = cachedFRefs.nanobot;
+    var repTeam = null;
+    var r2 = 128 * 128;
+    Groups.unit.each(cons(function(u) {
+        if (repTeam || !u || u.dead || u.type !== nbType || !u.team) return;
+        if (deadTeam && u.team === deadTeam) return;
+        var dx = u.x - wx;
+        var dy = u.y - wy;
+        if (dx * dx + dy * dy <= r2) repTeam = u.team;
+    }));
+    if (!repTeam) return;
+    var sw = cachedTeamSwarms[String(repTeam.id)];
+    if (!sw || sw.nexuses.length === 0) return;
+    var count = 0;
+    try { count = repTeam.data().countType(nbType); } catch (eC) {}
+    if (count >= 14) return;
+    try {
+        var child = nbType.spawn(repTeam, wx + (Math.random() - 0.5) * 14, wy + (Math.random() - 0.5) * 14);
+        if (child) {
+            if (cachedEnsureAI) cachedEnsureAI(child);
+            var vn = getVnState(repTeam);
+            stampUnitMark(child, vn.gen, false, null);
+            sw.salvage = Math.min(sw.salvageCap || 600, (sw.salvage || 0) + 5);
+            addCompute(repTeam, 2.5);
+            vn.stats.nanobotReplications++;
+            if (reconfigFlashes.length < 10) {
+                reconfigFlashes.push({ x: wx, y: wy, pts: [{ x: child.x, y: child.y }], alpha: 0.9, isSplit: true });
+            }
+        }
+    } catch (eNb) {}
+}
+
+function updateNanoHivesAndArchons(dtSec, teamSwarms, fRefs) {
+    if (!fRefs) return;
+    // 9a. Grey-Goo Nano-Hives launch pairs of Ferro-Nanobots (capped at 14/team)
+    if (fRefs.nanobot) {
+        for (var tid in teamSwarms) {
+            if (!Object.prototype.hasOwnProperty.call(teamSwarms, tid)) continue;
+            var sw = teamSwarms[tid];
+            if (!sw || !sw.nanoHives || sw.nanoHives.length === 0) continue;
+            var curNb = 0;
+            try { curNb = sw.team.data().countType(fRefs.nanobot); } catch (eC) {}
+            if (curNb >= 14) continue;
+            var vn = getVnState(sw.team);
+            var mult = getRecursiveMultipliers(sw.team);
+            for (var i = 0; i < sw.nanoHives.length && curNb < 14; i++) {
+                var hb = sw.nanoHives[i];
+                if (!hb || hb.dead) continue;
+                var hid = String(hb.id);
+                hiveProgById[hid] = (hiveProgById[hid] || 0) + (dtSec * mult.fabMult) / 12.5;
+                if (hiveProgById[hid] >= 1.0) {
+                    hiveProgById[hid] = 0;
+                    for (var k = 0; k < 2 && curNb < 14; k++) {
+                        try {
+                            var nb = fRefs.nanobot.spawn(sw.team, hb.x + (k === 0 ? 7 : -7), hb.y + 4);
+                            if (nb) {
+                                if (cachedEnsureAI) cachedEnsureAI(nb);
+                                stampUnitMark(nb, vn.gen, false, null);
+                                curNb++;
+                            }
+                        } catch (eSp) {}
+                    }
+                }
+            }
+        }
+    }
+
+    // 9b. T5 Flying Ferro-Archon: +10 TF/s Airborne Compute Aura + Mobile Mid-Air Printer Bay!
+    if (fRefs.archon && Groups && Groups.unit) {
+        Groups.unit.each(cons(function(u) {
+            if (!u || u.dead || u.type !== fRefs.archon || !u.team) return;
+            var swA = teamSwarms[String(u.team.id)];
+            if (!swA || swA.nexuses.length === 0) return;
+            var vnA = getVnState(u.team);
+            var uid = String(u.id);
+            archonPrintByUid[uid] = (archonPrintByUid[uid] || 0) + dtSec / 13.5;
+            if (archonPrintByUid[uid] >= 1.0) {
+                archonPrintByUid[uid] = 0;
+                var pType = fRefs.mite;
+                var isSyn = false;
+                var synNm = null;
+                if (vnA.unlockedBlueprints.length > 0 && Math.random() < 0.45) {
+                    var bpNm = vnA.unlockedBlueprints[Math.floor(Math.random() * vnA.unlockedBlueprints.length)];
+                    var bpU = Vars.content.unit(bpNm);
+                    if (bpU) {
+                        pType = bpU;
+                        isSyn = true;
+                        synNm = bpNm.replace("restored-mind-", "");
+                    }
+                } else if (fRefs.constructor && Math.random() < 0.30) {
+                    pType = fRefs.constructor;
+                }
+                if (pType) {
+                    try {
+                        var spawned = pType.spawn(u.team, u.x + (Math.random() - 0.5) * 20, u.y + (Math.random() - 0.5) * 20);
+                        if (spawned) {
+                            if (cachedEnsureAI) cachedEnsureAI(spawned);
+                            stampUnitMark(spawned, vnA.gen, isSyn, synNm);
+                            vnA.stats.archonPrints++;
+                            if (rewriteWaves.length < 12) {
+                                rewriteWaves.push({ x: u.x, y: u.y, radius: 10, maxRadius: 56, alpha: 0.9, gen: vnA.gen });
+                            }
+                        }
+                    } catch (eAp) {}
+                }
+            }
+        }));
+    }
+}
+
+var cachedChronoBulCons = null;
+var curChronoTeam = null;
+var curChronoX = 0;
+var curChronoY = 0;
+function getChronoBulCons() {
+    if (cachedChronoBulCons) return cachedChronoBulCons;
+    cachedChronoBulCons = cons(function(bul) {
+        if (!bul || !bul.vel || bul.team === curChronoTeam) return;
+        var dx = bul.x - curChronoX;
+        var dy = bul.y - curChronoY;
+        if (dx * dx + dy * dy > 160 * 160) return;
+        if (bul.vel.len2() > 1.2) {
+            bul.vel.scl(0.86);
+        }
+    });
+    return cachedChronoBulCons;
+}
+
+function updateChronosPylons(dtSec, teamSwarms, fRefs) {
+    var bCons = getChronoBulCons();
+    for (var tid in teamSwarms) {
+        if (!Object.prototype.hasOwnProperty.call(teamSwarms, tid)) continue;
+        var sw = teamSwarms[tid];
+        if (!sw || !sw.chronosPylons || sw.chronosPylons.length === 0) continue;
+        var vn = getVnState(sw.team);
+
+        for (var i = 0; i < sw.chronosPylons.length; i++) {
+            var cp = sw.chronosPylons[i];
+            if (!cp || cp.dead) continue;
+            // 1. Overclock friendly Ferro units inside 160px Time-Dilation Field
+            try {
+                if (typeof Units !== "undefined" && typeof Units.nearby === "function" && fRefs && fRefs.overclock) {
+                    Units.nearby(sw.team, cp.x - 160, cp.y - 160, 320, 320, cons(function(ally) {
+                        if (!ally || ally.dead) return;
+                        if (ally.apply) ally.apply(fRefs.overclock, 95);
+                    }));
+                }
+                // 2. Chronologically slow enemy units inside 160px Time-Dilation Field
+                if (typeof Units !== "undefined" && typeof Units.nearbyEnemies === "function") {
+                    Units.nearbyEnemies(sw.team, cp.x - 160, cp.y - 160, 320, 320, cons(function(foe) {
+                        if (!foe || foe.dead) return;
+                        if (foe.vel) foe.vel.scl(0.74);
+                        if (typeof StatusEffects !== "undefined" && StatusEffects.slow && foe.apply) {
+                            foe.apply(StatusEffects.slow, 90);
+                        }
+                        vn.stats.chronoTicks++;
+                    }));
+                }
+                // 3. Slow enemy projectiles passing through the Chrono field
+                if (Groups && Groups.bullet && typeof Groups.bullet.intersect === "function") {
+                    curChronoTeam = sw.team;
+                    curChronoX = cp.x;
+                    curChronoY = cp.y;
+                    Groups.bullet.intersect(cp.x - 160, cp.y - 160, 320, 320, bCons);
+                    curChronoTeam = null;
+                }
+            } catch (eCp) {}
+        }
+    }
+}
+
+function updateFaradayTowers(dtSec, fRefs) {
+    if (!fRefs || !fRefs.faradayTower || !Groups || !Groups.build) return;
+    faradayTowers.length = 0;
+    Groups.build.each(cons(function(b) {
+        if (!b || b.dead || b.block !== fRefs.faradayTower) return;
+        faradayTowers.push(b);
+    }));
+    if (faradayTowers.length === 0) return;
+
+    var seenF = {};
+    for (var i = 0; i < faradayTowers.length; i++) {
+        var fb = faradayTowers[i];
+        var fid = String(fb.id);
+        seenF[fid] = true;
+        var eff = 1.0;
+        try {
+            if (typeof fb.efficiency === "function") eff = fb.efficiency();
+            else if (typeof fb.efficiency === "number") eff = fb.efficiency;
+        } catch (eEf) {}
+        if (eff < 0.15) continue;
+        faradayCdById[fid] = (faradayCdById[fid] || 0) - dtSec * eff;
+        if (faradayCdById[fid] > 0) continue;
+        faradayCdById[fid] = 3.2;
+
+        // Emit violet-white 168px Faraday EMP Nullifier pulse!
+        totalFaradayPulses++;
+        if (faradayRings.length < 16) {
+            faradayRings.push({ x: fb.x, y: fb.y, radius: 12, maxRadius: 172, alpha: 1.0 });
+        }
+        audioMod.playPylonPulse(fb.x, fb.y);
+
+        // Disrupt hostile Ferro shields, Nano-Mesh, Dyson charge, Constructor welding, and vaporize Nanobots!
+        if (cachedOnContainmentPulse) {
+            try { cachedOnContainmentPulse(fb.x, fb.y, 168, fb.team, 1.35); } catch (eCp2) {}
+        }
+        try {
+            if (typeof Units !== "undefined" && typeof Units.nearbyEnemies === "function") {
+                Units.nearbyEnemies(fb.team, fb.x - 168, fb.y - 168, 336, 336, cons(function(eu) {
+                    if (!eu || eu.dead) return;
+                    var isFer = cachedIsFerroUnit ? cachedIsFerroUnit(eu.type) : false;
+                    if (!isFer) return;
+                    if (eu.type === fRefs.nanobot) {
+                        eu.damage(95); // Vaporizes grey-goo nanobot clouds instantly!
+                    } else {
+                        if (typeof eu.shield === "number" && eu.shield > 0) eu.shield *= 0.25;
+                        eu.damage(42);
+                        if (fRefs.shocked && eu.apply) eu.apply(fRefs.shocked, 160);
+                    }
+                }));
+            }
+        } catch (eFu) {}
+    }
+    for (var fk in faradayCdById) {
+        if (!Object.prototype.hasOwnProperty.call(faradayCdById, fk)) continue;
+        if (!seenF[fk]) delete faradayCdById[fk];
+    }
+}
+
+// =============================================================================
 // EVENTS, COUNTERPLAY, PLAYER RECURSIVE OVERDRIVE & URGENT BANNER
 // =============================================================================
 function bindVnEvents() {
@@ -1201,6 +1459,8 @@ function bindVnEvents() {
             var u = ev.unit;
             // Modular Sub-Frame Ejection when a heavy Gen 2+ Ferro unit is destroyed!
             handleModularSplitOnDeath(u);
+            // Grey-Goo Nanobot self-replication on fallen enemy units!
+            handleNanobotSelfReplication(u.x, u.y, u.team);
             // Reverse-Engineering Telemetry when an enemy unit dies near a Ferro Swarm!
             if (cachedTeamSwarms && (!cachedIsFerroUnit || !cachedIsFerroUnit(u.type))) {
                 for (var tid in cachedTeamSwarms) {
@@ -1220,6 +1480,12 @@ function bindVnEvents() {
             }
         }));
     } catch (eU) {}
+    try {
+        Events.on(EventType.BlockDestroyEvent, cons(function(ev) {
+            if ((Vars.net && Vars.net.client()) || !ev || !ev.tile || !ev.tile.build) return;
+            handleNanobotSelfReplication(ev.tile.build.x, ev.tile.build.y, ev.tile.build.team);
+        }));
+    } catch (eB) {}
 }
 
 function disruptVnAt(wx, wy, radiusPx, cleanerTeam, power) {
@@ -1304,6 +1570,7 @@ function updateFerroVn(dtSec, teamSwarms, fRefs, helpers) {
         cachedHasOreUnder = helpers.hasOreUnder;
         cachedFindEnemy = helpers.findNearestEnemyObjective;
         cachedPriorityTarget = helpers.getPriorityTargetForTeam;
+        cachedOnContainmentPulse = helpers.onContainmentPulse;
     }
 
     // 60 FPS VFX fades (runs on both host and clients)
@@ -1324,6 +1591,12 @@ function updateFerroVn(dtSec, teamSwarms, fRefs, helpers) {
     for (var ri = reconfigFlashes.length - 1; ri >= 0; ri--) {
         reconfigFlashes[ri].alpha -= dtSec * 1.9;
         if (reconfigFlashes[ri].alpha <= 0) reconfigFlashes.splice(ri, 1);
+    }
+    for (var fi = faradayRings.length - 1; fi >= 0; fi--) {
+        var fr = faradayRings[fi];
+        fr.radius += dtSec * 240;
+        fr.alpha -= dtSec * 1.5;
+        if (fr.alpha <= 0 || fr.radius >= fr.maxRadius) faradayRings.splice(fi, 1);
     }
 
     if (Vars.net && Vars.net.client()) return;
@@ -1347,6 +1620,27 @@ function updateFerroVn(dtSec, teamSwarms, fRefs, helpers) {
         updateComputeAndGenerations(lDt, teamSwarms);
         updateBlueprintLabs(lDt, teamSwarms);
         updateDysonNetwork(lDt, teamSwarms, fRefs);
+    }
+
+    vnChronoAccum += dtSec;
+    if (vnChronoAccum >= 0.35) {
+        var cDt = vnChronoAccum;
+        vnChronoAccum = 0;
+        updateChronosPylons(cDt, teamSwarms, fRefs);
+    }
+
+    vnHiveAccum += dtSec;
+    if (vnHiveAccum >= 0.65) {
+        var hDt = vnHiveAccum;
+        vnHiveAccum = 0;
+        updateNanoHivesAndArchons(hDt, teamSwarms, fRefs);
+    }
+
+    vnFaradayAccum += dtSec;
+    if (vnFaradayAccum >= 0.45) {
+        var fDt = vnFaradayAccum;
+        vnFaradayAccum = 0;
+        updateFaradayTowers(fDt, fRefs);
     }
 
     vnDisasmAccum += dtSec;
@@ -1483,6 +1777,105 @@ function drawFerroVnEffects(teamSwarms) {
                     }
                 }
             }
+
+            // 1d. Diegetic Nexus Generation Crown (zero text: Compute arc + orbiting gold Generation chevrons!)
+            var vnN = vnByTeam[tid];
+            if (vnN && sw.nexuses && sw.nexuses.length > 0) {
+                var cFrac = Math.max(0.04, Math.min(1.0, (vnN.compute || 0) / Math.max(1, vnN.nextComputeReq || 95)));
+                var genPips = Math.min(6, Math.max(0, (vnN.gen || 1) - 1));
+                for (var ni = 0; ni < sw.nexuses.length; ni++) {
+                    var nxb = sw.nexuses[ni];
+                    if (!nxb || nxb.dead) continue;
+                    if (Math.abs(nxb.x - camX) > hw || Math.abs(nxb.y - camY) > hh) continue;
+                    Draw.color(COL.gold2);
+                    Draw.alpha(0.75 + pulse * 0.20);
+                    Lines.stroke(1.9);
+                    Lines.arc(nxb.x, nxb.y, 17.5, cFrac);
+                    for (var gp = 0; gp < genPips; gp++) {
+                        var gAng = (tNow * 0.028) + (gp * Math.PI * 2 / Math.max(1, genPips));
+                        var gx = nxb.x + Math.cos(gAng) * 21.0;
+                        var gy = nxb.y + Math.sin(gAng) * 21.0;
+                        Draw.color(vnN.gen >= 4 ? COL.gold3 : COL.gold2);
+                        Draw.alpha(0.92);
+                        Fill.poly(gx, gy, 3, 2.6, (gAng * 57.2958) % 360);
+                    }
+                }
+            }
+
+            // 1e. Chrono-Acceleration Spire: shimmering 160px golden-cyan temporal hex field + dual clockwork triangles!
+            if (sw.chronosPylons && sw.chronosPylons.length > 0) {
+                for (var chi = 0; chi < sw.chronosPylons.length; chi++) {
+                    var chb = sw.chronosPylons[chi];
+                    if (!chb || chb.dead) continue;
+                    if (Math.abs(chb.x - camX) > hw + 160 || Math.abs(chb.y - camY) > hh + 160) continue;
+                    Draw.color(COL.gold2);
+                    Draw.alpha(0.11 + pulse * 0.07);
+                    Lines.stroke(1.3);
+                    Lines.poly(chb.x, chb.y, 6, 160, (tNow * 0.35 + chi * 20) % 360);
+                    Draw.color(COL.cyn2);
+                    Draw.alpha(0.24 + pulse * 0.16);
+                    Lines.stroke(1.1);
+                    Lines.poly(chb.x, chb.y, 6, 112 + pulse * 4, -(tNow * 0.65) % 360);
+                    Draw.color(COL.gold3);
+                    Draw.alpha(0.85);
+                    Lines.stroke(1.5);
+                    Lines.poly(chb.x, chb.y, 3, 10.5, (tNow * 2.4) % 360);
+                    Draw.color(COL.cyn3);
+                    Draw.alpha(0.80);
+                    Lines.stroke(1.2);
+                    Lines.poly(chb.x, chb.y, 3, 7.5, -(tNow * 3.2) % 360);
+                }
+            }
+
+            // 1f. Grey-Goo Nano-Hive: pulsing amber-cyan honeycomb swarm emitter!
+            if (sw.nanoHives && sw.nanoHives.length > 0) {
+                for (var nhi = 0; nhi < sw.nanoHives.length; nhi++) {
+                    var nhb = sw.nanoHives[nhi];
+                    if (!nhb || nhb.dead) continue;
+                    if (Math.abs(nhb.x - camX) > hw || Math.abs(nhb.y - camY) > hh) continue;
+                    var hProg = hiveProgById[String(nhb.id)] || 0;
+                    Draw.color(COL.amb2);
+                    Draw.alpha(0.55 + pulse * 0.30);
+                    Lines.stroke(1.4);
+                    Lines.poly(nhb.x, nhb.y, 6, 6.2 + pulse * 1.4, (tNow * 1.6 + nhi * 30) % 360);
+                    if (hProg > 0.04) {
+                        Draw.color(COL.cyn3);
+                        Draw.alpha(0.90);
+                        Lines.stroke(1.6);
+                        Lines.arc(nhb.x, nhb.y, 9.5, Math.min(1.0, hProg));
+                    }
+                }
+            }
+        }
+
+        // 1g. Quarantine Faraday EMP Nullifier Towers: violet-white containment coil & 168px pulse aura!
+        for (var fti = 0; fti < faradayTowers.length; fti++) {
+            var ft = faradayTowers[fti];
+            if (!ft || ft.dead) continue;
+            if (Math.abs(ft.x - camX) > hw + 168 || Math.abs(ft.y - camY) > hh + 168) continue;
+            Draw.color(COL.vio1);
+            Draw.alpha(0.14 + pulse * 0.08);
+            Lines.stroke(1.3);
+            Lines.circle(ft.x, ft.y, 168);
+            Draw.color(COL.vio2);
+            Draw.alpha(0.75 + pulse * 0.25);
+            Lines.stroke(1.5);
+            Lines.poly(ft.x, ft.y, 6, 9.2 + pulse * 1.4, -(tNow * 2.1 + fti * 40) % 360);
+            Fill.circle(ft.x, ft.y, 2.4 + pulse * 1.0);
+        }
+
+        // 1h. Expanding Violet-White Faraday EMP Nullifier Shockwaves!
+        for (var fri = 0; fri < faradayRings.length; fri++) {
+            var fr = faradayRings[fri];
+            if (Math.abs(fr.x - camX) > hw + fr.radius || Math.abs(fr.y - camY) > hh + fr.radius) continue;
+            Draw.color(COL.vio1);
+            Draw.alpha(fr.alpha * 0.85);
+            Lines.stroke(3.0 * fr.alpha);
+            Lines.circle(fr.x, fr.y, fr.radius);
+            Draw.color(COL.vio2);
+            Draw.alpha(fr.alpha * 0.70);
+            Lines.stroke(1.4 * fr.alpha);
+            Lines.poly(fr.x, fr.y, 8, fr.radius * 0.90, (tNow * 2.0) % 360);
         }
 
         // 2. Building Generation Mark Plating Pips (glowing gold corner brackets on Mk-II+ retrofitted structures!)
@@ -1673,7 +2066,11 @@ function getVnSummary(team) {
             merges: 0,
             splits: 0,
             disasmTicks: 0,
-            dysonBeams: 0
+            dysonBeams: 0,
+            nanobotReplications: 0,
+            archonPrints: 0,
+            chronoTicks: 0,
+            faradayPulses: totalFaradayPulses
         };
     }
     var pParts = [];
@@ -1704,7 +2101,11 @@ function getVnSummary(team) {
         merges: vn.stats.merges,
         splits: vn.stats.splits,
         disasmTicks: vn.stats.disasmTicks,
-        dysonBeams: vn.stats.dysonBeams
+        dysonBeams: vn.stats.dysonBeams,
+        nanobotReplications: vn.stats.nanobotReplications || 0,
+        archonPrints: vn.stats.archonPrints || 0,
+        chronoTicks: vn.stats.chronoTicks || 0,
+        faradayPulses: totalFaradayPulses
     };
 }
 
@@ -1758,11 +2159,20 @@ function resetWorld() {
     telemetryArcs = [];
     reconfigFlashes = [];
     dysonStrikes = [];
+    faradayRings = [];
+    faradayTowers = [];
+    hiveProgById = {};
+    archonPrintByUid = {};
+    faradayCdById = {};
+    totalFaradayPulses = 0;
     vnLogicAccum = 0;
     vnDisasmAccum = 0;
     vnReconfigAccum = 0;
     vnMarkAccum = 0;
     vnRetrofitAccum = 0;
+    vnChronoAccum = 0;
+    vnHiveAccum = 0;
+    vnFaradayAccum = 0;
 }
 
 module.exports = {

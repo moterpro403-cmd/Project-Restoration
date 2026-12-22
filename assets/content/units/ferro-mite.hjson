@@ -5,9 +5,9 @@ envDisabled: 0
 envRequired: 0
 type: flying
 flying: true
-health: 320
-armor: 3
-speed: 2.4
+health: 105
+armor: 0
+speed: 2.1
 accel: 0.12
 drag: 0.05
 rotateSpeed: 5.5
@@ -27,11 +27,11 @@ weapons: [
     x: 0
     y: 4
     mirror: false
-    reload: 22
+    reload: 28
     shootSound: shootLaser
     bullet: {
       type: BasicBulletType
-      damage: 22
+      damage: 11
       speed: 7.5
       lifetime: 22
       width: 4

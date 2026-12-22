@@ -514,8 +514,9 @@ public class NeoplasmColonyManager {
             Unit u = e.unit;
             if (u == null || u.team == null) return;
             if (isNeoplasmTeam(u.team)) {
-                ColonyState state = get(u.team);
                 String unm = u.type != null && u.type.name != null ? u.type.name : "";
+                if (unm.startsWith("restored-mind-ferro-")) return;
+                ColonyState state = get(u.team);
                 boolean isLarva = unm.equals("restored-mind-neoplasm-larva");
                 boolean isScav = unm.equals("restored-mind-spore-scavenger");
                 boolean isNonCombat = isLarva || isScav || u.type == RUnitTypes.blob || u.type == RUnitTypes.matte;

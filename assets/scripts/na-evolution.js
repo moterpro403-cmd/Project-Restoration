@@ -1313,17 +1313,7 @@ function pickAxisColor(axis) {
 }
 
 function drawWorldEvoText(text, wx, wy) {
-    try {
-        if (typeof Fonts === "undefined" || !Fonts.outline) return;
-        var font = Fonts.outline;
-        var prevScl = font.getData().scaleX;
-        var prevMarkup = font.getData().markupEnabled;
-        font.getData().markupEnabled = true;
-        font.getData().setScale(0.24);
-        font.draw(text, wx, wy, Align.center);
-        font.getData().setScale(prevScl);
-        font.getData().markupEnabled = prevMarkup;
-    } catch (eTxt) {}
+    // Screen/world text removed: evolution state is conveyed via diegetic pulsing rings & halos.
 }
 
 function drawEvolutionEffects() {

@@ -4,8 +4,8 @@ envEnabled: -1
 envDisabled: 0
 envRequired: 0
 size: 3
-health: 1480
-armor: 7
+health: 960
+armor: 4
 update: true
 solid: false
 underBullets: true

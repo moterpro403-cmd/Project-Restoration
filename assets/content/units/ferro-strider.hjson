@@ -4,8 +4,8 @@ envEnabled: -1
 envDisabled: 0
 envRequired: 0
 type: legs
-health: 1250
-armor: 7
+health: 680
+armor: 4
 speed: 0.86
 rotateSpeed: 3.6
 hitSize: 15
@@ -29,11 +29,11 @@ weapons: [
     x: 6
     y: 3
     mirror: true
-    reload: 24
+    reload: 28
     shootSound: shootScatter
     bullet: {
       type: BasicBulletType
-      damage: 36
+      damage: 24
       speed: 7.2
       lifetime: 28
       width: 6

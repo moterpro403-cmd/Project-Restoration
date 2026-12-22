@@ -6,8 +6,8 @@ envRequired: 0
 type: flying
 flying: true
 lowAltitude: true
-health: 2400
-armor: 11
+health: 1550
+armor: 7
 speed: 1.65
 accel: 0.10
 drag: 0.045
@@ -60,7 +60,7 @@ weapons: [
     shootSound: shootLaser
     bullet: {
       type: LaserBulletType
-      damage: 62
+      damage: 42
       buildingDamageMultiplier: 1.65
       length: 135
       width: 11

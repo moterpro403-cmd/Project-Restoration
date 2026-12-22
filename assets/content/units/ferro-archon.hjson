@@ -1,0 +1,109 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: flying
+flying: true
+lowAltitude: false
+health: 15200
+armor: 17
+speed: 0.92
+accel: 0.06
+drag: 0.035
+rotateSpeed: 1.8
+hitSize: 42
+outlineColor: "252731"
+engineOffset: 24
+engineSize: 6.5
+engineColor: "ffd86c"
+immunities: [
+  shocked
+  electrified
+  bio-rot
+  corroded
+  burning
+  freezing
+]
+parts: [
+  {
+    type: HaloPart
+    y: 0
+    progress: warmup
+    shapes: 6
+    tri: true
+    triLength: 5
+    triLengthTo: 11
+    haloRadius: 16
+    haloRadiusTo: 22
+    haloRotateSpeed: 1.2
+    color: "ffd86c"
+    layer: 110
+  }
+]
+abilities: [
+  {
+    type: ForceFieldAbility
+    radius: 86
+    regen: 5.5
+    max: 1900
+    cooldown: 340
+  }
+  {
+    type: RepairFieldAbility
+    amount: 140
+    reload: 110
+    range: 120
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 11
+    y: 16
+    mirror: true
+    alternate: true
+    reload: 42
+    shootSound: shootArtillery
+    bullet: {
+      type: LaserBulletType
+      damage: 165
+      length: 280
+      width: 22
+      pierceArmor: true
+      colors: ["e0a838", "ffd86c", "ccf8ff"]
+      status: shocked
+      statusDuration: 220
+    }
+  }
+  {
+    name: ""
+    x: 19
+    y: -6
+    mirror: true
+    reload: 16
+    shootSound: shootLaser
+    bullet: {
+      type: BasicBulletType
+      damage: 34
+      speed: 9.0
+      lifetime: 28
+      width: 5
+      height: 14
+      pierce: true
+      pierceCap: 2
+      frontColor: "ccf8ff"
+      backColor: "5ce1ff"
+      trailColor: "5ce1ff"
+      trailWidth: 1.6
+      trailLength: 7
+      lightning: 2
+      lightningDamage: 16
+      lightningLength: 8
+      lightningColor: "5ce1ff"
+      status: shocked
+      statusDuration: 120
+      collidesAir: true
+    }
+  }
+]

@@ -35,7 +35,7 @@ var DEFAULTS = {
     SMART_CORDS: true,
     SMART_FACTORIES: true,
     SMART_DEFENSES: true,
-    ALERTS: true,
+    ALERTS: false,
     HEATMAP: false,
     ASSIMILATE: true,
     DROP_PODS: true,
@@ -53,105 +53,29 @@ var DEFAULTS = {
     INTERVAL: 65
 };
 
-function clampInt(val, min, max, fallback) {
-    var n = Math.floor(Number(val));
-    if (isNaN(n)) return fallback;
-    if (n < min) return min;
-    if (n > max) return max;
-    return n;
-}
-
-function isEnabled() {
-    return Core.settings.getBool(KEYS.ENABLED, DEFAULTS.ENABLED);
-}
-
-function bossesEnabled() {
-    return Core.settings.getBool(KEYS.BOSSES, DEFAULTS.BOSSES);
-}
-
-function containmentEnabled() {
-    return Core.settings.getBool(KEYS.CONTAINMENT, DEFAULTS.CONTAINMENT);
-}
-
-function waterFuelEnabled() {
-    return Core.settings.getBool(KEYS.WATER_FUEL, DEFAULTS.WATER_FUEL);
-}
-
-function smartCordsEnabled() {
-    return Core.settings.getBool(KEYS.SMART_CORDS, DEFAULTS.SMART_CORDS);
-}
-
-function smartFactoriesEnabled() {
-    return Core.settings.getBool(KEYS.SMART_FACTORIES, DEFAULTS.SMART_FACTORIES);
-}
-
-function smartDefensesEnabled() {
-    return Core.settings.getBool(KEYS.SMART_DEFENSES, DEFAULTS.SMART_DEFENSES);
-}
-
-function alertsEnabled() {
-    return Core.settings.getBool("neoplasm-colony-alerts", Core.settings.getBool(KEYS.ALERTS, DEFAULTS.ALERTS));
-}
-
-function heatmapEnabled() {
-    return Core.settings.getBool("neoplasm-tactical-overlay", Core.settings.getBool(KEYS.HEATMAP, DEFAULTS.HEATMAP));
-}
-
-function assimilateEnabled() {
-    return Core.settings.getBool(KEYS.ASSIMILATE, DEFAULTS.ASSIMILATE);
-}
-
-function dropPodsEnabled() {
-    return Core.settings.getBool(KEYS.DROP_PODS, DEFAULTS.DROP_PODS);
-}
-
-function logisticsEnabled() {
-    return Core.settings.getBool(KEYS.LOGISTICS, DEFAULTS.LOGISTICS);
-}
-
-function evolutionEnabled() {
-    return Core.settings.getBool(KEYS.EVOLUTION, DEFAULTS.EVOLUTION);
-}
-
-function creepEnabled() {
-    return Core.settings.getBool(KEYS.CREEP, DEFAULTS.CREEP);
-}
-
-function biomassEnabled() {
-    return Core.settings.getBool(KEYS.BIOMASS, DEFAULTS.BIOMASS);
-}
-
-function aiCounterEnabled() {
-    return Core.settings.getBool(KEYS.AI_COUNTER, DEFAULTS.AI_COUNTER);
-}
-
-function metastasisEnabled() {
-    return Core.settings.getBool(KEYS.METASTASIS, DEFAULTS.METASTASIS);
-}
-
-function trojanEnabled() {
-    return Core.settings.getBool(KEYS.TROJAN, DEFAULTS.TROJAN);
-}
-
-function riftsEnabled() {
-    return Core.settings.getBool(KEYS.RIFTS, DEFAULTS.RIFTS);
-}
-
-function nanitesEnabled() {
-    return Core.settings.getBool(KEYS.NANITES, DEFAULTS.NANITES);
-}
-
-function rallyEnabled() {
-    return Core.settings.getBool(KEYS.RALLY, DEFAULTS.RALLY);
-}
-
-function ferroSwarmEnabled() {
-    return Core.settings.getBool(KEYS.FERRO_SWARM, DEFAULTS.FERRO_SWARM);
-}
-
-function getGrowthIntervalSec() {
-    return clampInt(Core.settings.getInt(KEYS.INTERVAL, DEFAULTS.INTERVAL), 30, 180, DEFAULTS.INTERVAL);
-}
+function isEnabled() { return true; }
+function bossesEnabled() { return true; }
+function containmentEnabled() { return true; }
+function waterFuelEnabled() { return true; }
+function smartCordsEnabled() { return true; }
+function smartFactoriesEnabled() { return true; }
+function smartDefensesEnabled() { return true; }
+function alertsEnabled() { return false; }
+function heatmapEnabled() { return false; }
+function assimilateEnabled() { return true; }
+function dropPodsEnabled() { return true; }
+function logisticsEnabled() { return true; }
+function evolutionEnabled() { return true; }
+function creepEnabled() { return true; }
+function biomassEnabled() { return true; }
+function aiCounterEnabled() { return true; }
+function metastasisEnabled() { return true; }
+function trojanEnabled() { return true; }
+function riftsEnabled() { return true; }
+function nanitesEnabled() { return true; }
+function rallyEnabled() { return true; }
+function ferroSwarmEnabled() { return true; }
+function getGrowthIntervalSec() { return DEFAULTS.INTERVAL; }
 
 module.exports = {
     KEYS: KEYS,

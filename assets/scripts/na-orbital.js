@@ -115,7 +115,7 @@ function wrapCons2Safe(fn) {
 }
 
 function showOrbitalBanner(msg) {
-    if (Vars.headless || !msg) return;
+    if (Vars.headless || !msg || !config.alertsEnabled()) return;
     try {
         if (Vars.ui && Vars.ui.announce) {
             Vars.ui.announce(msg);
@@ -757,18 +757,45 @@ function initOrbital() {
     try {
         if (typeof TapEvent !== "undefined") {
             Events.on(TapEvent, function(e) {
-                if (!armed || !e || !e.tile) return;
+                if (!e || !e.tile) return;
                 if (!Vars.state || !Vars.state.isPlaying() || Vars.state.isEditor()) return;
                 var tx = e.tile.x | 0;
                 var ty = e.tile.y | 0;
                 if (!isTileInBounds(tx, ty)) return;
+                var pTeam = getPlayerTeamSafe();
+
+                // Direct diegetic block interaction: tap a charged Orbital Sterilization Beacon to arm it,
+                // or tap it a second time while armed to fire an automatic priority lock!
+                var tappedBeacon = false;
+                try {
+                    var bRef = colonyMod.refs ? colonyMod.refs.orbitalBeaconBlock : null;
+                    if (e.tile.build && bRef && e.tile.build.block === bRef && (!pTeam || e.tile.build.team === pTeam)) {
+                        tappedBeacon = true;
+                    }
+                } catch (eTb) {}
+
+                if (tappedBeacon) {
+                    if (!armed) {
+                        var info = getBestChargeInfo();
+                        if (info.readyCount > 0) {
+                            armed = true;
+                            audioMod.playOrbitalCharge(e.tile.worldx(), e.tile.worldy());
+                        }
+                        return;
+                    } else {
+                        // Double-tap on charged beacon fires automatic high-priority Orbital Strike!
+                        fireAutoStrike();
+                        return;
+                    }
+                }
+
+                if (!armed) return;
 
                 if (isNetClient()) {
                     sendClientStrikeRequest("M", tx, ty);
                     return;
                 }
 
-                var pTeam = getPlayerTeamSafe();
                 executeAuthoritativeLaunch(pTeam, "M", tx, ty, null);
             });
         }

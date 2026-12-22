@@ -5,8 +5,8 @@ envDisabled: 0
 envRequired: 0
 type: flying
 flying: true
-health: 260
-armor: 3
+health: 125
+armor: 0
 speed: 2.9
 accel: 0.14
 drag: 0.06
@@ -39,7 +39,7 @@ weapons: [
     shootSound: shootLaser
     bullet: {
       type: BasicBulletType
-      damage: 12
+      damage: 7
       healPercent: 4
       collidesTeam: true
       speed: 7.0

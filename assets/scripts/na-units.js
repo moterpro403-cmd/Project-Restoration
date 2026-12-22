@@ -384,20 +384,23 @@ function hookT5BossAlerts() {
     try {
         if (typeof UnitCreateEvent === "undefined") return;
         Events.on(UnitCreateEvent, function(e) {
-            if (!e || !e.unit || !e.unit.type || !config.alertsEnabled()) return;
+            if (!e || !e.unit || !e.unit.type) return;
             var nm = String(e.unit.type.name || "");
             if (nm === "restored-mind-aegis-sovereign") {
-                var stx = Math.round(e.unit.x / Vars.tilesize);
-                var sty = Math.round(e.unit.y / Vars.tilesize);
-                var smsg = "[#7be3ff]T5 Aegis Sovereign Flagship launched at (" + stx + ", " + sty + ")![]";
-                try {
-                    if (Vars.ui && Vars.ui.announce) Vars.ui.announce(smsg);
-                    else if (Vars.ui && Vars.ui.showInfoFade) Vars.ui.showInfoFade(smsg);
-                } catch (eSu) {}
+                if (config.alertsEnabled()) {
+                    var stx = Math.round(e.unit.x / Vars.tilesize);
+                    var sty = Math.round(e.unit.y / Vars.tilesize);
+                    var smsg = "[#7be3ff]T5 Aegis Sovereign Flagship launched at (" + stx + ", " + sty + ")![]";
+                    try {
+                        if (Vars.ui && Vars.ui.announce) Vars.ui.announce(smsg);
+                        else if (Vars.ui && Vars.ui.showInfoFade) Vars.ui.showInfoFade(smsg);
+                    } catch (eSu) {}
+                }
                 return;
             }
             if (nm !== "restored-mind-pallium" && nm !== "restored-mind-neoplasm-behemoth") return;
             audioMod.playBossRoar(e.unit.x, e.unit.y);
+            if (!config.alertsEnabled()) return;
             var tx = Math.round(e.unit.x / Vars.tilesize);
             var ty = Math.round(e.unit.y / Vars.tilesize);
             var msg = (nm === "restored-mind-pallium")

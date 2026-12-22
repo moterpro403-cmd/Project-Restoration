@@ -44,113 +44,7 @@ public class NeoplasmOverlay {
 
         if (!Vars.headless) {
             Events.run(EventType.Trigger.drawOver, NeoplasmOverlay::drawWorldOverlay);
-            Events.on(EventType.ClientLoadEvent.class, e -> registerIntelHud());
         }
-    }
-
-    /** Builds a compact, collapsible Live Colony Intel HUD widget that auto-hides when no Neoplasm colony exists. */
-    private static void registerIntelHud() {
-        if (Vars.headless || Vars.ui == null || Vars.ui.hudGroup == null) return;
-        Vars.ui.hudGroup.fill(root -> {
-            root.name = "neoplasm-intel-hud";
-            root.top().left().marginTop(152f).marginLeft(6f);
-            root.visible(() -> NeoplasmSettings.intelHud
-                    && Vars.state != null && Vars.state.isGame()
-                    && Vars.ui != null && Vars.ui.hudfrag != null && Vars.ui.hudfrag.shown
-                    && NeoplasmColonyManager.getPrimaryTrackedColony() != null);
-
-            root.table(Styles.black6, box -> {
-                box.margin(6f).left();
-                box.table(header -> {
-                    header.left();
-                    header.label(() -> {
-                        var s = NeoplasmColonyManager.getPrimaryTrackedColony();
-                        if (s == null) return "";
-                        boolean own = Vars.player != null && Vars.player.team() == s.team;
-                        String title = own
-                                ? Core.bundle.get("hud.neoplasm.own-title", "[#92dd7e]Your Colony[]")
-                                : Core.bundle.get("hud.neoplasm.enemy-title", "[#cd6240]Neoplasm Intel[]");
-                        return title + " [lightgray]S" + s.stage + "[]";
-                    }).left().padRight(8f);
-                    header.button("-", Styles.cleart, () -> hudCollapsed = !hudCollapsed)
-                            .update(b -> b.setText(hudCollapsed ? "+" : "-"))
-                            .size(24f, 22f).right();
-                }).growX().row();
-
-                box.collapser(body -> {
-                    body.left().defaults().left().padTop(2f);
-                    body.label(() -> {
-                        var s = NeoplasmColonyManager.getPrimaryTrackedColony();
-                        if (s == null) return "";
-                        if (s.evoSummaryLine != null && !s.evoSummaryLine.isEmpty()) {
-                            return s.evoSummaryLine;
-                        }
-                        int strain = NeoplasmColonyManager.getEffectiveStrain(s.team);
-                        int adapt = NeoplasmColonyManager.getAdaptationMode(s.team);
-                        return "[#c370c9]" + NeoplasmColonyManager.getStrainLabel(strain) + "[] [gray]|[] [#8ead44]"
-                                + NeoplasmColonyManager.getAdaptationLabel(adapt) + "[]";
-                    }).fontScale(0.86f).row();
-
-                    body.collapser(tRow -> {
-                        tRow.left();
-                        tRow.label(() -> {
-                            var s = NeoplasmColonyManager.getPrimaryTrackedColony();
-                            return (s != null && s.evoTiersLine != null) ? s.evoTiersLine : "";
-                        }).fontScale(0.78f).left();
-                    }, () -> {
-                        var s = NeoplasmColonyManager.getPrimaryTrackedColony();
-                        return s != null && s.evoTiersLine != null && !s.evoTiersLine.isEmpty();
-                    }).left().row();
-
-                    body.label(() -> {
-                        var s = NeoplasmColonyManager.getPrimaryTrackedColony();
-                        if (s == null) return "";
-                        return "Hearts: [accent]" + s.hearts + "[]  Organs: [white]" + s.totalOrgans + "[]";
-                    }).fontScale(0.86f).row();
-
-                    body.label(() -> {
-                        var s = NeoplasmColonyManager.getPrimaryTrackedColony();
-                        if (s == null) return "";
-                        int cap = s.unitBudget();
-                        String status;
-                        if (s.isAdrenalActive()) {
-                            status = "[scarlet]ADRENAL " + Math.max(1, Math.round(s.adrenalTime / 60f)) + "s[]";
-                        } else if (s.waveDirective == 2) {
-                            status = "[#cd6240]ASSAULT (CMD)[]";
-                        } else if (s.waveDirective == 1) {
-                            status = "[#8ead44]HOLDING[]";
-                        } else if (s.rallyPhase != null && !s.rallyPhase.isEmpty()) {
-                            if ("DEFEND".equals(s.rallyPhase)) {
-                                status = "[#ff6b6b]DEFEND HEART[]";
-                            } else if ("ASSAULT".equals(s.rallyPhase)) {
-                                status = "[#cd6240]ASSAULT[]";
-                            } else if ("REGROUP".equals(s.rallyPhase)) {
-                                status = "[#8ead44]REGROUP[]";
-                            } else {
-                                int tgt = Math.max(1, s.rallyTargetSize > 0 ? s.rallyTargetSize : s.rallyThreshold());
-                                status = "[#fbc0ff]MUSTER " + s.rallyMustered + "/" + tgt + "[]";
-                            }
-                        } else if (s.isAssaultActive() && NeoplasmSettings.coordinatedAssaults) {
-                            status = "[#cd6240]ASSAULT " + Math.max(1, Math.round(s.assaultTime / 60f)) + "s[]";
-                        } else {
-                            status = "[lightgray]Rally " + s.combatUnits + "/" + s.rallyThreshold() + "[]";
-                        }
-                        return "Brood: [white]" + s.team.data().unitCount + "/" + cap + "[]  " + status;
-                    }).fontScale(0.86f).row();
-
-                    body.collapser(aRow -> {
-                        aRow.left();
-                        aRow.label(() -> {
-                            var s = NeoplasmColonyManager.getPrimaryTrackedColony();
-                            return (s != null && s.intelAlertLine != null) ? s.intelAlertLine : "";
-                        }).fontScale(0.78f).left();
-                    }, () -> {
-                        var s = NeoplasmColonyManager.getPrimaryTrackedColony();
-                        return s != null && s.intelAlertLine != null && !s.intelAlertLine.isEmpty();
-                    }).left().row();
-                }, () -> !hudCollapsed).left();
-            }).left();
-        });
     }
 
     private static String stageTag(NeoplasmColonyManager.ColonyState s) {
@@ -183,7 +77,7 @@ public class NeoplasmOverlay {
         return "S3:Siege " + Math.min(99, Math.round(pct)) + "%";
     }
 
-    /** Formats a concise status summary string (used by HUD diagnostics & tests). */
+    /** Formats a concise status summary string (used by internal diagnostics & tests). */
     public static String formatIntelSummary(Team team) {
         var s = NeoplasmColonyManager.get(team);
         if (s == null) return "";
@@ -204,24 +98,15 @@ public class NeoplasmOverlay {
     }
 
     /**
-     * Dispatches a non-intrusive HUD alert toast (and records telemetry headlessly).
+     * Records event telemetry headlessly without popping text toasts onto the gameplay screen.
      */
     public static void notifyEvent(Team team, String message, boolean urgent) {
         if (message == null || message.isEmpty()) return;
-        if (!NeoplasmSettings.colonyAlerts) return;
-
         float now = Time.time;
         if (!urgent && now - lastAlertTime < 360f) return;
         lastAlertTime = now;
         totalAlertsTriggered++;
         lastAlertMessage = message;
-
-        if (Vars.headless || Vars.ui == null || Vars.ui.hudfrag == null) return;
-        try {
-            Vars.ui.hudfrag.showToast(Icon.warning, urgent ? 4.5f : 3.2f, message);
-        } catch (Throwable ignored) {
-            // Safe fallback on stripped/custom clients
-        }
     }
 
     public static void drawWorldOverlay() {

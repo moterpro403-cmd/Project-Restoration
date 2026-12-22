@@ -36,16 +36,16 @@ public class NeoplasmSettings {
     public static volatile boolean mineSerpuloOres = true;
     /** 0 = Normal, 1 = Hard, 2 = Nightmare. */
     public static volatile int difficulty = 0;
-    /** Renders live ground/air threat heatmap & assault rally overlay on the map. */
+    /** Renders live ground/air threat heatmap & assault rally overlay on the map (off for clean screen). */
     public static volatile boolean tacticalOverlay = false;
-    /** Displays non-intrusive HUD toasts on evolution, surges, waves, and adaptations. */
-    public static volatile boolean colonyAlerts = true;
-    /** Enables water/cryofluid caustic reactions and fire/slag tile cauterization. */
+    /** On-screen HUD alert toasts disabled for clean, text-free gameplay. */
+    public static volatile boolean colonyAlerts = false;
+    /** Enables water/cryofluid caustic reactions and fire/slag tile cauterization (built-in). */
     public static volatile boolean elementalCounterplay = true;
-    /** 0 = Adaptive (dynamic), 1 = Mycelial Swarm, 2 = Armored Chitin, 3 = Spore Plague. */
+    /** 0 = Adaptive (dynamic built-in). */
     public static volatile int strain = 0;
-    /** Shows compact collapsible live Colony Intel HUD panel when a Neoplasm colony is present. */
-    public static volatile boolean intelHud = true;
+    /** On-screen Colony Intel HUD text panel disabled for clean gameplay. */
+    public static volatile boolean intelHud = false;
 
     private static boolean initialized = false;
 
@@ -53,23 +53,21 @@ public class NeoplasmSettings {
         if (initialized) return;
         initialized = true;
         refreshFromSettings();
-
-        Events.on(EventType.ClientLoadEvent.class, e -> registerUI());
     }
 
     public static void refreshFromSettings() {
-        if (Core.settings == null) return;
-        infectionSpeed = Mathf.clamp(Core.settings.getInt(KEY_SPEED, 100) / 100f, 0.5f, 2.0f);
-        unitBudgetScale = Mathf.clamp(Core.settings.getInt(KEY_BUDGET, 100) / 100f, 0.5f, 2.0f);
-        globalDeathAvoidance = Core.settings.getBool(KEY_AVOIDANCE, true);
-        coordinatedAssaults = Core.settings.getBool(KEY_ASSAULTS, true);
-        mineSerpuloOres = Core.settings.getBool(KEY_SERPULO_ORES, true);
-        difficulty = Mathf.clamp(Core.settings.getInt(KEY_DIFFICULTY, 0), 0, 2);
-        tacticalOverlay = Core.settings.getBool(KEY_TACTICAL_OVERLAY, false);
-        colonyAlerts = Core.settings.getBool(KEY_COLONY_ALERTS, true);
-        elementalCounterplay = Core.settings.getBool(KEY_ELEMENTAL_COUNTERPLAY, true);
-        strain = Mathf.clamp(Core.settings.getInt(KEY_STRAIN, 0), 0, 3);
-        intelHud = Core.settings.getBool(KEY_INTEL_HUD, true);
+        // All gameplay systems are built-in by default without requiring a Settings menu.
+        infectionSpeed = 1.0f;
+        unitBudgetScale = 1.0f;
+        globalDeathAvoidance = true;
+        coordinatedAssaults = true;
+        mineSerpuloOres = true;
+        difficulty = 0;
+        tacticalOverlay = false;
+        colonyAlerts = false;
+        elementalCounterplay = true;
+        strain = 0;
+        intelHud = false;
     }
 
     public static float difficultyAdrenalMult() {
@@ -90,63 +88,5 @@ public class NeoplasmSettings {
 
     public static float effectiveSpeed() {
         return Mathf.clamp(infectionSpeed * difficultySpeedMult(), 0.4f, 2.8f);
-    }
-
-    private static void registerUI() {
-        if (Vars.headless || Vars.ui == null || Vars.ui.settings == null) return;
-
-        Vars.ui.settings.addCategory(
-                Core.bundle.get("setting.neoplasm.category", "Neoplasm: Living Infection"),
-                "restored-mind-neoplasm-cardius",
-                t -> {
-                    t.sliderPref(KEY_SPEED, 100, 50, 200, 10, i -> i + "%", val -> {
-                        infectionSpeed = Mathf.clamp(val / 100f, 0.5f, 2.0f);
-                    });
-
-                    t.sliderPref(KEY_BUDGET, 100, 50, 200, 10, i -> i + "%", val -> {
-                        unitBudgetScale = Mathf.clamp(val / 100f, 0.5f, 2.0f);
-                    });
-
-                    t.sliderPref(KEY_DIFFICULTY, 0, 0, 2, 1, i -> {
-                        if (i == 2) return Core.bundle.get("setting.neoplasm.diff.nightmare", "Nightmare");
-                        if (i == 1) return Core.bundle.get("setting.neoplasm.diff.hard", "Hard");
-                        return Core.bundle.get("setting.neoplasm.diff.normal", "Normal");
-                    }, val -> {
-                        difficulty = Mathf.clamp(val, 0, 2);
-                    });
-
-                    t.checkPref(KEY_AVOIDANCE, true, val -> {
-                        globalDeathAvoidance = val;
-                    });
-
-                    t.checkPref(KEY_ASSAULTS, true, val -> {
-                        coordinatedAssaults = val;
-                    });
-
-                    t.checkPref(KEY_ELEMENTAL_COUNTERPLAY, true, val -> {
-                        elementalCounterplay = val;
-                    });
-
-                    t.checkPref(KEY_SERPULO_ORES, true, val -> {
-                        mineSerpuloOres = val;
-                        RVars.loadOres();
-                        if (Vars.world != null && Vars.world.tiles != null) {
-                            PathfinderExtended.refreshWorldTiles();
-                        }
-                    });
-
-                    t.checkPref(KEY_INTEL_HUD, true, val -> {
-                        intelHud = val;
-                    });
-
-                    t.checkPref(KEY_TACTICAL_OVERLAY, false, val -> {
-                        tacticalOverlay = val;
-                    });
-
-                    t.checkPref(KEY_COLONY_ALERTS, true, val -> {
-                        colonyAlerts = val;
-                    });
-                }
-        );
     }
 }

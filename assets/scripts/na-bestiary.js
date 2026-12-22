@@ -106,15 +106,6 @@ function unlockBestiaryEntry(content, quiet) {
             return false;
         }
 
-        if (!quiet && toastCooldown <= 0 && Vars.ui && Vars.ui.hudfrag && Vars.ui.hudfrag.showToast) {
-            var label = content.localizedName || content.name || "Entry";
-            if (content.uiIcon) {
-                try {
-                    Vars.ui.hudfrag.showToast(content.uiIcon, "[#92dd7e]Database Logged:[] " + label);
-                    toastCooldown = 3.5;
-                } catch (eT) {}
-            }
-        }
         return true;
     } catch (e) {
         return false;
@@ -247,11 +238,12 @@ function initBestiary() {
         "restored-mind-rift-sovereign",
         "restored-mind-bulwark-warden", "restored-mind-cordon-drone",
         "restored-mind-quarantine-nanite", "restored-mind-nanite-swarm",
-        "restored-mind-ferro-mite", "restored-mind-ferro-drone", "restored-mind-ferro-volt",
+        "restored-mind-ferro-mite", "restored-mind-ferro-nanobot", "restored-mind-ferro-drone", "restored-mind-ferro-volt",
         "restored-mind-ferro-constructor", "restored-mind-ferro-strider", "restored-mind-ferro-harvester",
         "restored-mind-ferro-hacker", "restored-mind-ferro-disassembler", "restored-mind-ferro-wraith",
         "restored-mind-ferro-reaper", "restored-mind-ferro-prism", "restored-mind-ferro-aegis",
-        "restored-mind-ferro-tachyon", "restored-mind-ferro-overseer", "restored-mind-ferro-colossus"
+        "restored-mind-ferro-tachyon", "restored-mind-ferro-overseer", "restored-mind-ferro-colossus",
+        "restored-mind-ferro-archon"
     ];
     for (var iu = 0; iu < infDbUnits.length; iu++) {
         try {
@@ -264,12 +256,14 @@ function initBestiary() {
         "restored-mind-ferro-nexus", "restored-mind-ferro-cable", "restored-mind-ferro-extractor",
         "restored-mind-ferro-smelter", "restored-mind-ferro-processor", "restored-mind-ferro-overclock-core",
         "restored-mind-ferro-matter-vault", "restored-mind-ferro-matter-forge", "restored-mind-ferro-blueprint-lab",
-        "restored-mind-ferro-dyson-relay", "restored-mind-ferro-printer", "restored-mind-ferro-assembler-drone-bay",
+        "restored-mind-ferro-dyson-relay", "restored-mind-ferro-chronos-pylon", "restored-mind-ferro-nano-hive",
+        "restored-mind-ferro-printer", "restored-mind-ferro-assembler-drone-bay",
         "restored-mind-ferro-air-hangar", "restored-mind-ferro-siege-works", "restored-mind-ferro-foundry",
         "restored-mind-ferro-singularity-bay", "restored-mind-ferro-orbital-uplink", "restored-mind-ferro-phase-breacher",
         "restored-mind-ferro-rail-turret", "restored-mind-ferro-tesla-pylon", "restored-mind-ferro-ion-cannon",
-        "restored-mind-ferro-shield-projector", "restored-mind-ferro-warp-gate", "restored-mind-ferro-wall",
-        "restored-mind-ferro-emp-mine", "restored-mind-ferro-jammer", "restored-mind-ferro-lidar-spire"
+        "restored-mind-ferro-singularity-cannon", "restored-mind-ferro-shield-projector", "restored-mind-ferro-warp-gate",
+        "restored-mind-ferro-wall", "restored-mind-ferro-emp-mine", "restored-mind-ferro-jammer",
+        "restored-mind-ferro-lidar-spire", "restored-mind-emp-faraday-tower"
     ];
     for (var ib = 0; ib < ferroDbBlocks.length; ib++) {
         try {

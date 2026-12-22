@@ -3,6 +3,7 @@ package classicMod;
 import arc.Events;
 import arc.struct.EnumSet;
 import classicMod.content.*;
+import classicMod.library.ai.FerroTacticalGrid;
 import classicMod.library.ai.NeoplasmFlyingAI;
 import classicMod.library.ai.NeoplasmHugAI;
 import classicMod.library.ai.PathfinderExtended;
@@ -35,6 +36,7 @@ public class ClassicMod extends Mod {
         RVars.loadOres();
         RVars.init_RVars();
         NeoplasmColonyManager.init();
+        FerroTacticalGrid.init();
         NeoplasmOverlay.init();
 
         RUnitTypes.load();
@@ -53,6 +55,7 @@ public class ClassicMod extends Mod {
             }
             for (String flyName : new String[]{
                     "restored-mind-ferro-mite",
+                    "restored-mind-ferro-nanobot",
                     "restored-mind-ferro-drone",
                     "restored-mind-ferro-constructor",
                     "restored-mind-ferro-harvester",
@@ -60,7 +63,8 @@ public class ClassicMod extends Mod {
                     "restored-mind-ferro-disassembler",
                     "restored-mind-ferro-prism",
                     "restored-mind-ferro-aegis",
-                    "restored-mind-ferro-overseer"
+                    "restored-mind-ferro-overseer",
+                    "restored-mind-ferro-archon"
             }) {
                 UnitType ut = content.unit(flyName);
                 if (ut == null) continue;
@@ -93,6 +97,8 @@ public class ClassicMod extends Mod {
                     "restored-mind-ferro-processor",
                     "restored-mind-ferro-matter-forge",
                     "restored-mind-ferro-blueprint-lab",
+                    "restored-mind-ferro-nano-hive",
+                    "restored-mind-ferro-chronos-pylon",
                     "restored-mind-ferro-air-hangar",
                     "restored-mind-ferro-siege-works",
                     "restored-mind-ferro-orbital-uplink",
@@ -104,6 +110,8 @@ public class ClassicMod extends Mod {
             }
             Block fJammer = content.block("restored-mind-ferro-jammer");
             if (fJammer != null) fJammer.flags = EnumSet.of(BlockFlag.turret);
+            Block fFaraday = content.block("restored-mind-emp-faraday-tower");
+            if (fFaraday != null) fFaraday.flags = EnumSet.of(BlockFlag.turret);
             Block fOver = content.block("restored-mind-ferro-overclock-core");
             if (fOver != null) fOver.flags = EnumSet.of(BlockFlag.reactor);
             Block fDyson = content.block("restored-mind-ferro-dyson-relay");

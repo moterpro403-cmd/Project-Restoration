@@ -63,6 +63,7 @@ public class NeoplasmAIController extends AIController {
                 || nm.equals("restored-mind-abyssal-leviathan")
                 || nm.equals("restored-mind-rift-sovereign")
                 || nm.equals("restored-mind-ferro-colossus")
+                || nm.equals("restored-mind-ferro-archon")
                 || nm.equals("restored-mind-infested-conquer")
                 || nm.equals("restored-mind-infested-collaris")
                 || nm.equals("restored-mind-infested-disrupt")) {
@@ -93,6 +94,7 @@ public class NeoplasmAIController extends AIController {
                 || nm.equals("restored-mind-blight-wasp")
                 || nm.equals("restored-mind-spore-matriarch")
                 || nm.equals("restored-mind-ferro-mite")
+                || nm.equals("restored-mind-ferro-nanobot")
                 || nm.equals("restored-mind-ferro-aegis")
                 || nm.equals("restored-mind-ferro-overseer")
                 || nm.equals("restored-mind-infested-elude")
@@ -226,6 +228,10 @@ public class NeoplasmAIController extends AIController {
      */
     protected boolean tryRetreatToSanctuary() {
         if (!NeoplasmSettings.globalDeathAvoidance || this instanceof SuicideBomberAI) {
+            retreating = false;
+            return false;
+        }
+        if (isFerroUnit() && !FerroTacticalGrid.canRetreat(unit.team)) {
             retreating = false;
             return false;
         }
@@ -429,10 +435,16 @@ public class NeoplasmAIController extends AIController {
     }
 
     protected float sampleAirThreatAt(float wx, float wy) {
+        if (isFerroUnit()) {
+            return FerroTacticalGrid.sampleAirRisk(unit.team, wx, wy);
+        }
         return NeoplasmColonyManager.sampleAirThreatSmooth(unit.team, wx, wy);
     }
 
     protected float sampleGroundThreatAt(float wx, float wy) {
+        if (isFerroUnit()) {
+            return FerroTacticalGrid.sampleGroundRisk(unit.team, wx, wy);
+        }
         return NeoplasmColonyManager.sampleGroundThreatSmooth(unit.team, wx, wy);
     }
 
@@ -496,8 +508,9 @@ public class NeoplasmAIController extends AIController {
     }
 
     /**
-     * Global + local threat-aware ground pathing using PathfinderCustom (which already bakes
-     * global groundThreat costs into the flowfield) with vanilla Pathfinder fallback if stalled.
+     * Global + local threat-aware ground pathing.
+     * Biological Neoplasm uses PathfinderCustom (baked with NeoplasmColonyManager's organic death heatmap);
+     * Ferro-Swarm uses clean vanilla Pathfinder + its own independent FerroTacticalGrid kill-zone routing.
      * @return true if a valid flowfield step moved the unit, false when no core/spawner path exists.
      */
     protected boolean tryPathfind(int pathTarget) {
@@ -506,8 +519,9 @@ public class NeoplasmAIController extends AIController {
 
         int costType = this.unit.type.flowfieldPathType;
         Tile bestTile = null;
+        boolean ferro = isFerroUnit();
 
-        if (RVars.pathfinderCustom != null) {
+        if (!ferro && RVars.pathfinderCustom != null) {
             PathfinderCustom.Flowfield field = RVars.pathfinderCustom.getField(this.unit.team, costType, pathTarget);
             if (field != null) {
                 boolean avoid = NeoplasmSettings.globalDeathAvoidance && !NeoplasmColonyManager.isAdrenalActive(unit.team);
@@ -515,7 +529,8 @@ public class NeoplasmAIController extends AIController {
             }
         }
 
-        // Seamless fallback to vanilla Pathfinder if custom flowfield hasn't initialized or hit a local dead-zone.
+        // Ferro-Swarm clean pathfinding (vanilla Pathfinder + independent FerroTacticalGrid avoidance)
+        // and fallback for Neoplasm if custom flowfield hasn't initialized.
         if ((bestTile == null || bestTile == tile) && Vars.pathfinder != null) {
             Pathfinder.Flowfield vf = Vars.pathfinder.getField(this.unit.team, costType, Pathfinder.fieldCore);
             if (vf != null) {
@@ -526,6 +541,9 @@ public class NeoplasmAIController extends AIController {
                 if (lf != null) {
                     bestTile = Vars.pathfinder.getTargetTile(tile, lf);
                 }
+            }
+            if (ferro && bestTile != null && bestTile != tile && NeoplasmSettings.globalDeathAvoidance) {
+                bestTile = selectFerroTacticalStep(tile, bestTile);
             }
         }
 
@@ -539,6 +557,41 @@ public class NeoplasmAIController extends AIController {
             }
         }
         return false;
+    }
+
+    /** Independent Ferro-Swarm local kill-zone sidestep using ONLY FerroTacticalGrid (never Neoplasm's heatmap). */
+    @Nullable
+    protected Tile selectFerroTacticalStep(Tile tile, Tile direct) {
+        int role = getUnitRole();
+        if (role == ROLE_SPEARHEAD) return direct;
+        float directRisk = FerroTacticalGrid.getGroundRisk(unit.team, direct);
+        if (directRisk < 1.0f) return direct;
+
+        float dirAngle = Angles.angle(tile.x, tile.y, direct.x, direct.y);
+        float roleMult = (role == ROLE_SUPPORT) ? 6.5f : 3.2f;
+        Tile best = direct;
+        float bestScore = directRisk * roleMult;
+
+        for (Point2 p : Geometry.d8) {
+            Tile other = Vars.world.tile(tile.x + p.x, tile.y + p.y);
+            if (other == null || other == direct) continue;
+            if (!unit.canPass(other.x, other.y)) continue;
+            if (other.dangerous() && !tile.dangerous()) continue;
+            if (p.x != 0 && p.y != 0
+                    && (!unit.canPass(tile.x + p.x, tile.y) || !unit.canPass(tile.x, tile.y + p.y))) {
+                continue;
+            }
+            float candAng = Angles.angle(tile.x, tile.y, other.x, other.y);
+            float angDiff = Angles.angleDist(dirAngle, candAng);
+            if (angDiff > 95f) continue; // Only forward or lateral flanking steps, never reverse
+            float risk = FerroTacticalGrid.getGroundRisk(unit.team, other);
+            float score = risk * roleMult + (angDiff / 45f) * 1.15f;
+            if (score < bestScore) {
+                bestScore = score;
+                best = other;
+            }
+        }
+        return best;
     }
 
     @Override

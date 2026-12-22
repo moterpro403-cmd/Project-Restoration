@@ -6,9 +6,9 @@ envRequired: 0
 type: flying
 flying: true
 lowAltitude: true
-health: 620
-armor: 6
-speed: 2.35
+health: 260
+armor: 2
+speed: 2.0
 accel: 0.11
 drag: 0.05
 rotateSpeed: 5.0
@@ -64,7 +64,7 @@ weapons: [
     shootSound: shootLaser
     bullet: {
       type: LaserBoltBulletType
-      damage: 18
+      damage: 10
       healPercent: 5
       collidesTeam: true
       speed: 7.5

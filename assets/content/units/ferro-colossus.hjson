@@ -4,8 +4,8 @@ envEnabled: -1
 envDisabled: 0
 envRequired: 0
 type: legs
-health: 20500
-armor: 22
+health: 16500
+armor: 17
 speed: 0.42
 rotateSpeed: 1.6
 hitSize: 34
@@ -94,7 +94,7 @@ weapons: [
     shootSound: shootRailgun
     bullet: {
       type: BasicBulletType
-      damage: 290
+      damage: 230
       splashDamage: 140
       splashDamageRadius: 48
       speed: 12.0
@@ -123,7 +123,7 @@ weapons: [
     shootSound: shootArtillery
     bullet: {
       type: BasicBulletType
-      damage: 58
+      damage: 44
       splashDamage: 46
       splashDamageRadius: 34
       speed: 7.5

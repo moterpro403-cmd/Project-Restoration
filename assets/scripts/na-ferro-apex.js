@@ -1867,11 +1867,36 @@ function updateLidarDesignators(dtSec, teamSwarms) {
                 if (!eb || eb.dead || !eb.tile || !eb.team || eb.team === sw.team) return;
                 if (typeof Team !== "undefined" && eb.team === Team.derelict) return;
                 var bn = String(eb.block.name || "").toLowerCase();
+                var isTur = ((typeof BlockFlag !== "undefined" && eb.block.flags && eb.block.flags.contains(BlockFlag.turret)) || bn.indexOf("turret") >= 0 || bn.indexOf("ion") >= 0);
+                // Active LIDAR turret telemetry: paints hostile turret kill-zones into independent FerroTacticalGrid!
+                if (isTur && Math.abs(eb.x - spire.x) <= 520 && Math.abs(eb.y - spire.y) <= 520) {
+                    try {
+                        var tAir = (typeof eb.block.targetAir === "boolean") ? eb.block.targetAir : true;
+                        var tGnd = (typeof eb.block.targetGround === "boolean") ? eb.block.targetGround : true;
+                        var mask = (tAir ? 1 : 0) | (tGnd ? 2 : 0);
+                        if (typeof Packages !== "undefined" && Packages.classicMod && Packages.classicMod.library &&
+                            Packages.classicMod.library.ai && Packages.classicMod.library.ai.FerroTacticalGrid &&
+                            typeof Packages.classicMod.library.ai.FerroTacticalGrid.jsInvoke === "function") {
+                            Packages.classicMod.library.ai.FerroTacticalGrid.jsInvoke("markTurret", sw.team, eb.x, eb.y, mask, 1.4);
+                        } else {
+                            var fgCls = colonyMod.loadClassicClass("classicMod.library.ai.FerroTacticalGrid");
+                            if (fgCls) {
+                                var ms = fgCls.getMethods();
+                                for (var mi = 0; mi < ms.length; mi++) {
+                                    if (String(ms[mi].getName()) === "jsInvoke" && ms[mi].getParameterTypes().length === 6) {
+                                        ms[mi].invoke(null, ["markTurret", sw.team, eb.x, eb.y, mask, 1.4]);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    } catch (eFg) {}
+                }
                 var val = 0;
                 if (bn.indexOf("cardius") >= 0 || bn.indexOf("ferro-nexus") >= 0) val = 95;
                 else if (bn.indexOf("reactor") >= 0 || bn.indexOf("overclock") >= 0 || bn.indexOf("uplink") >= 0 || bn.indexOf("breacher") >= 0) val = 85;
                 else if (bn.indexOf("pod") >= 0 || bn.indexOf("foundry") >= 0 || bn.indexOf("factory") >= 0 || bn.indexOf("hangar") >= 0) val = 68;
-                else if ((typeof BlockFlag !== "undefined" && eb.block.flags && eb.block.flags.contains(BlockFlag.turret)) || bn.indexOf("turret") >= 0 || bn.indexOf("ion") >= 0) val = 55;
+                else if (isTur) val = 55;
                 else if ((eb.block.size || 1) >= 3) val = 45;
                 else return;
                 var distTiles = (Math.abs(eb.tile.x - spire.tile.x) + Math.abs(eb.tile.y - spire.tile.y));

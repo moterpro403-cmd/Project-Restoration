@@ -4,8 +4,8 @@ envEnabled: -1
 envDisabled: 0
 envRequired: 0
 type: legs
-health: 240
-armor: 2
+health: 130
+armor: 0
 speed: 1.85
 rotateSpeed: 5.8
 hitSize: 9
@@ -48,11 +48,11 @@ weapons: [
     x: 3.5
     y: 4
     mirror: true
-    reload: 18
+    reload: 24
     shootSound: shootArc
     bullet: {
       type: LightningBulletType
-      damage: 18
+      damage: 11
       lightningLength: 10
       lightningColor: "5ce1ff"
       status: shocked

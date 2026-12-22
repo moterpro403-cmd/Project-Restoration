@@ -4,8 +4,8 @@ envEnabled: -1
 envDisabled: 0
 envRequired: 0
 size: 3
-health: 1520
-armor: 8
+health: 1120
+armor: 5
 solid: true
 update: true
 destructible: true

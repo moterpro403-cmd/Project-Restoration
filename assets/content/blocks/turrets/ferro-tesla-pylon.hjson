@@ -4,11 +4,11 @@ envEnabled: -1
 envDisabled: 0
 envRequired: 0
 size: 2
-health: 960
-armor: 5
+health: 480
+armor: 2
 hasPower: false
-range: 195
-reload: 22
+range: 155
+reload: 32
 rotateSpeed: 10
 targetAir: true
 targetGround: true
@@ -42,7 +42,7 @@ requirements: [
 ]
 shootType: {
   type: LightningBulletType
-  damage: 44
+  damage: 24
   lightningLength: 22
   lightningLengthRand: 6
   lightningColor: "5ce1ff"

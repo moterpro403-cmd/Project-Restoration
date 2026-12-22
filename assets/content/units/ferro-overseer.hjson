@@ -6,8 +6,8 @@ envRequired: 0
 type: flying
 flying: true
 lowAltitude: true
-health: 7800
-armor: 15
+health: 5800
+armor: 11
 speed: 0.92
 accel: 0.07
 drag: 0.04
@@ -61,7 +61,7 @@ weapons: [
     shootSound: shootArtillery
     bullet: {
       type: BasicBulletType
-      damage: 62
+      damage: 48
       splashDamage: 48
       splashDamageRadius: 34
       speed: 8.0
@@ -85,7 +85,7 @@ weapons: [
     shootSound: shootArc
     bullet: {
       type: LightningBulletType
-      damage: 42
+      damage: 32
       lightningLength: 20
       lightningColor: "5ce1ff"
       status: shocked

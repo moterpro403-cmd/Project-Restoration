@@ -4,11 +4,11 @@ envEnabled: -1
 envDisabled: 0
 envRequired: 0
 size: 3
-health: 1680
-armor: 8
+health: 1280
+armor: 6
 hasPower: false
 range: 340
-reload: 64
+reload: 76
 rotateSpeed: 3.6
 recoil: 3.6
 targetAir: true
@@ -54,7 +54,7 @@ requirements: [
 ]
 shootType: {
   type: BasicBulletType
-  damage: 185
+  damage: 135
   splashDamage: 125
   splashDamageRadius: 46
   speed: 9.5
