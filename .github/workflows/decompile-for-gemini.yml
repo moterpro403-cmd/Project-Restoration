@@ -28,11 +28,11 @@ jobs:
 
       - name: Check the uploaded JAR
         run: |
-          test -s Project-Restoration (5).jar
+          test -s "Project-Restoration (5).jar"
           echo "Uploaded JAR size:"
-          du -h Project-Restoration (5).jar
+          du -h "Project-Restoration (5).jar"
           echo "Compiled Java class count:"
-          unzip -Z1 Project-Restoration (5).jar | grep -c '\.class$' || true
+          unzip -Z1 "Project-Restoration (5).jar" | grep -c '\.class$' || true
 
       - name: Download CFR Java decompiler
         run: |
@@ -44,7 +44,7 @@ jobs:
       - name: Decompile Java classes
         run: |
           mkdir -p gemini-source/java
-          java -jar cfr.jar Project-Restoration (5).jar \
+          java -jar cfr.jar "Project-Restoration (5).jar" \
             --outputdir gemini-source/java \
             --silent true
 
