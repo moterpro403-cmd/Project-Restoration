@@ -1,0 +1,24 @@
+type: classicMod.library.blocks.neoplasiaBlocks.CausticSpawner
+envDisabled: 0
+size: 3
+health: 580
+armor: 2
+selfDestruct: false
+sclOffset: 0.14
+spawnCount: 1
+spawnTime: 660
+spawn: spore-infector
+spawnEffect: neoplasiaSmoke
+spawnColor: "c370c9"
+category: units
+requirements: [
+  beryllium/75
+  graphite/50
+  oxide/40
+]
+consumes: {
+  items: [
+    beryllium/3
+    oxide/1
+  ]
+}

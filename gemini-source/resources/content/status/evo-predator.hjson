@@ -1,0 +1,6 @@
+color: "92dd7e"
+damageMultiplier: 1.14
+reloadMultiplier: 1.12
+healthMultiplier: 0.94
+effect: "neoplasiaSmoke"
+effectChance: 0.06

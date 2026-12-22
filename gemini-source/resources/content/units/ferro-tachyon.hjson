@@ -1,0 +1,123 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: legs
+health: 6400
+armor: 12
+speed: 0.54
+rotateSpeed: 2.1
+hitSize: 25
+outlineColor: "252731"
+legCount: 6
+legLength: 23
+legBaseOffset: 6
+legExtension: -4
+legMoveSpace: 1.08
+hovering: true
+allowLegStep: true
+faceTarget: true
+targetFlags: [
+  turret
+  reactor
+  factory
+  core
+]
+immunities: [
+  shocked
+  electrified
+  bio-rot
+  corroded
+  freezing
+]
+parts: [
+  {
+    type: HaloPart
+    y: -2
+    progress: warmup
+    shapes: 4
+    sides: 6
+    hollow: true
+    radius: 3.5
+    radiusTo: 6.5
+    stroke: 0.8
+    strokeTo: 1.8
+    haloRadius: 8
+    haloRotateSpeed: -1.6
+    color: "ffaa3b"
+    layer: 110
+  }
+  {
+    type: ShapePart
+    y: 12
+    progress: warmup
+    circle: true
+    radius: 0.8
+    radiusTo: 3.0
+    color: "5ce1ff"
+    colorTo: "ccf8ff"
+    layer: 110
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 0
+    y: 12
+    mirror: false
+    reload: 92
+    recoil: 3.2
+    shootSound: shootRailgun
+    bullet: {
+      type: BasicBulletType
+      damage: 195
+      buildingDamageMultiplier: 1.35
+      speed: 14.0
+      lifetime: 25
+      width: 9
+      height: 30
+      pierce: true
+      pierceCap: 4
+      pierceArmor: true
+      splashDamage: 75
+      splashDamageRadius: 34
+      lightning: 3
+      lightningDamage: 32
+      lightningLength: 14
+      lightningColor: "5ce1ff"
+      frontColor: "ccf8ff"
+      backColor: "5ce1ff"
+      trailColor: "ffaa3b"
+      trailWidth: 2.8
+      trailLength: 11
+      status: shocked
+      statusDuration: 180
+      collidesAir: true
+    }
+  }
+  {
+    name: ""
+    x: 11
+    y: 2
+    mirror: true
+    reload: 24
+    shootSound: shootArc
+    bullet: {
+      type: BasicBulletType
+      damage: 34
+      speed: 8.5
+      lifetime: 22
+      width: 5
+      height: 11
+      frontColor: "ffe8a3"
+      backColor: "ffaa3b"
+      trailColor: "ffaa3b"
+      trailWidth: 1.4
+      trailLength: 5
+      status: shocked
+      statusDuration: 90
+      collidesAir: true
+    }
+  }
+]

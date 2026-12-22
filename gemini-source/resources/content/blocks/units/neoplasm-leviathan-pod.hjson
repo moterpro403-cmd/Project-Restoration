@@ -1,0 +1,25 @@
+type: classicMod.library.blocks.neoplasiaBlocks.CausticSpawner
+envDisabled: 0
+size: 4
+health: 1950
+armor: 5
+selfDestruct: true
+sclOffset: 0.12
+spawnCount: 1
+spawnTime: 1380
+spawn: abyssal-leviathan
+spawnEffect: neoplasiaSmoke
+spawnColor: "fbc0ff"
+category: units
+requirements: [
+  beryllium/240
+  graphite/180
+  oxide/140
+  tungsten/120
+]
+consumes: {
+  items: [
+    oxide/6
+    tungsten/5
+  ]
+}

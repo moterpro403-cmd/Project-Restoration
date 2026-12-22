@@ -1,0 +1,33 @@
+type: classicMod.library.blocks.neoplasiaBlocks.CausticTurret
+envDisabled: 0
+size: 3
+health: 1150
+armor: 5
+range: 255
+perBeat: 1
+bulletCount: 5
+bulletAnglePer: 14
+preferTurrets: false
+category: turret
+requirements: [
+  beryllium/75
+  graphite/60
+  oxide/30
+]
+bulletType: {
+  type: FlakBulletType
+  damage: 24
+  splashDamage: 56
+  splashDamageRadius: 42
+  speed: 6.8
+  lifetime: 38
+  width: 9
+  height: 12
+  explodeRange: 26
+  frontColor: "92dd7e"
+  backColor: "8a54a6"
+  status: snared-web
+  statusDuration: 180
+  collidesGround: false
+  collidesAir: true
+}

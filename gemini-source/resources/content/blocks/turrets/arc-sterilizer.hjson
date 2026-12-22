@@ -1,0 +1,63 @@
+type: PowerTurret
+envDisabled: 0
+size: 2
+health: 1420
+armor: 4
+range: 205
+reload: 24
+recoil: 2
+shootCone: 28
+rotateSpeed: 5.5
+targetAir: true
+targetGround: true
+shootSound: shootArc
+category: turret
+alwaysUnlocked: true
+drawer: {
+  type: DrawTurret
+  basePrefix: "restored-mind-reinforced-"
+  parts: [
+    {
+      type: RegionPart
+      suffix: "-prong"
+      mirror: true
+      under: true
+      outline: false
+      progress: recoil
+      moveX: 0.9
+      moveY: -1.8
+    }
+    {
+      type: RegionPart
+      suffix: "-glow"
+      mirror: false
+      outline: false
+      blending: additive
+      progress: warmup
+      color: "7be3ff00"
+      colorTo: "e0faffee"
+    }
+  ]
+}
+consumes: {
+  power: 5.0
+}
+requirements: [
+  graphite/65
+  silicon/70
+  tungsten/25
+]
+shoot: {
+  type: ShootSpread
+  shots: 3
+  spread: 14
+}
+shootType: {
+  type: LightningBulletType
+  damage: 44
+  lightningLength: 26
+  lightningLengthRand: 6
+  lightningColor: "8cf0ff"
+  status: bio-shocked
+  statusDuration: 240
+}

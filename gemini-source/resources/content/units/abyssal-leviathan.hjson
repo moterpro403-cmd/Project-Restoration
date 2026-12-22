@@ -1,0 +1,157 @@
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: legs
+health: 20000
+armor: 18
+speed: 0.42
+drag: 0.12
+rotateSpeed: 1.7
+hitSize: 34
+drownTimeMultiplier: 999
+outlineColor: "33181f"
+healColor: "fbc0ff"
+legCount: 6
+legLength: 28
+legBaseOffset: 6
+legExtension: -4
+legLengthScl: 0.93
+legMoveSpace: 1.0
+legSpeed: 0.04
+legSplashDamage: 90
+legSplashRange: 30
+hovering: true
+allowLegStep: true
+faceTarget: true
+immunities: [
+  corroded
+  melting
+  bio-rot
+]
+parts: [
+  {
+    type: RegionPart
+    suffix: "-mandible"
+    mirror: true
+    under: true
+    x: -10.5
+    y: 15.5
+    rotation: 4
+    moveX: 1.4
+    moveY: 1.2
+    moveRot: -15
+    progress: warmup
+  }
+  {
+    type: RegionPart
+    suffix: "-mortar"
+    mirror: true
+    outline: false
+    x: -8.0
+    y: -4.5
+    moveY: -1.1
+    growX: 0.14
+    growY: 0.14
+    progress: recoil
+  }
+  {
+    type: RegionPart
+    suffix: "-spire"
+    mirror: false
+    outline: false
+    x: 0
+    y: 0.5
+    growX: 0.08
+    growY: 0.12
+    progress: warmup
+  }
+]
+abilities: [
+  {
+    type: ForceFieldAbility
+    radius: 72
+    regen: 1.8
+    max: 1800
+    cooldown: 420
+  }
+  {
+    type: RepairFieldAbility
+    amount: 160
+    reload: 180
+    range: 120
+  }
+  {
+    type: RegenAbility
+    percentAmount: 0.008
+  }
+  {
+    type: UnitSpawnAbility
+    unit: blight-mite
+    spawnTime: 1080
+    spawnX: 0
+    spawnY: -16
+  }
+  {
+    type: LiquidExplodeAbility
+    liquid: neoplasm
+    amount: 130
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 0
+    y: 16
+    mirror: false
+    reload: 95
+    recoil: 4
+    shootSound: shootLaser
+    bullet: {
+      type: LaserBulletType
+      damage: 230
+      length: 270
+      width: 26
+      pierceArmor: true
+      buildingDamageMultiplier: 1.35
+      colors: [
+        "8a54a688"
+        "c370c9ff"
+        "fbc0ffff"
+      ]
+      status: bio-rot
+      statusDuration: 420
+    }
+  }
+  {
+    name: ""
+    x: 18
+    y: -4
+    mirror: true
+    alternate: true
+    reload: 64
+    recoil: 3
+    shootSound: shoot
+    bullet: {
+      type: ArtilleryBulletType
+      damage: 72
+      splashDamage: 120
+      splashDamageRadius: 52
+      speed: 3.8
+      lifetime: 78
+      width: 16
+      height: 19
+      frontColor: "8ead44"
+      backColor: "cd6240"
+      buildingDamageMultiplier: 1.35
+      status: bio-rot
+      statusDuration: 420
+      puddleLiquid: neoplasm
+      puddles: 6
+      puddleRange: 20
+      puddleAmount: 28
+      collidesTiles: false
+      collidesAir: false
+    }
+  }
+]

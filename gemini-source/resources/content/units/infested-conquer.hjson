@@ -1,0 +1,100 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: tank
+omniMovement: false
+faceTarget: false
+health: 21000
+armor: 24
+speed: 0.48
+rotateSpeed: 1.6
+hitSize: 36
+outlineColor: "33181f"
+healColor: "fbc0ff"
+immunities: [
+  bio-rot
+  corroded
+  creep-mire
+]
+abilities: [
+  {
+    type: RepairFieldAbility
+    amount: 90
+    reload: 180
+    range: 90
+  }
+  {
+    type: LiquidExplodeAbility
+    liquid: neoplasm
+    amount: 150
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 0
+    y: 14
+    mirror: false
+    reload: 86
+    recoil: 5.0
+    shootSound: shootArtillery
+    bullet: {
+      type: BasicBulletType
+      damage: 340
+      splashDamage: 220
+      splashDamageRadius: 62
+      speed: 6.4
+      lifetime: 52
+      width: 22
+      height: 30
+      pierce: true
+      pierceCap: 3
+      buildingDamageMultiplier: 1.25
+      frontColor: "fbc0ff"
+      backColor: "9f3836"
+      status: bio-rot
+      statusDuration: 540
+      puddleLiquid: neoplasm
+      puddles: 8
+      puddleRange: 22
+      puddleAmount: 34
+      fragBullets: 5
+      fragBullet: {
+        type: BasicBulletType
+        damage: 48
+        splashDamage: 42
+        splashDamageRadius: 24
+        speed: 4.8
+        lifetime: 20
+        width: 10
+        height: 14
+        frontColor: "92dd7e"
+        backColor: "8a54a6"
+        status: bio-rot
+        statusDuration: 300
+      }
+    }
+  }
+  {
+    name: ""
+    x: 15
+    y: 6
+    mirror: true
+    reload: 24
+    shootSound: shoot
+    bullet: {
+      type: BasicBulletType
+      damage: 48
+      speed: 6.8
+      lifetime: 36
+      width: 9
+      height: 14
+      frontColor: "cd6240"
+      backColor: "9f3836"
+      status: bio-rot
+      statusDuration: 280
+    }
+  }
+]

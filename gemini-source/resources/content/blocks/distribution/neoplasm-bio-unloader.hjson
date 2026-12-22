@@ -1,0 +1,14 @@
+type: Unloader
+envDisabled: 0
+size: 1
+health: 220
+armor: 2
+speed: 4.0
+solid: false
+hasPower: false
+allowCoreUnload: true
+category: distribution
+requirements: [
+  beryllium/16
+  graphite/10
+]

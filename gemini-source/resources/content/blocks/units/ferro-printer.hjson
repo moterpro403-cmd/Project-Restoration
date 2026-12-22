@@ -1,0 +1,17 @@
+type: Wall
+alwaysUnlocked: true
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+size: 3
+health: 420
+armor: 2
+solid: true
+update: true
+destructible: true
+category: units
+requirements: [
+  beryllium/60
+  graphite/45
+  silicon/35
+]

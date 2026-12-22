@@ -1,0 +1,16 @@
+type: classicMod.library.blocks.neoplasiaBlocks.CausticCrafter
+envDisabled: 0
+size: 3
+health: 360
+armor: 2
+itemCapacity: 12
+perBeat: 4
+from: graphite
+to: tungsten
+craftEffect: neoplasiaSmoke
+category: crafting
+requirements: [
+  beryllium/80
+  graphite/65
+  oxide/30
+]

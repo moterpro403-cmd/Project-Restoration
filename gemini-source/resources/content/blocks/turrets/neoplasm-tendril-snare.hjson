@@ -1,0 +1,35 @@
+type: classicMod.library.blocks.neoplasiaBlocks.CausticTurret
+envDisabled: 0
+size: 2
+health: 740
+armor: 3
+range: 148
+perBeat: 1
+bulletCount: 3
+bulletAnglePer: 18
+preferTurrets: false
+category: turret
+requirements: [
+  beryllium/45
+  graphite/30
+  oxide/10
+]
+bulletType: {
+  type: BasicBulletType
+  damage: 14
+  splashDamage: 18
+  splashDamageRadius: 24
+  speed: 4.8
+  lifetime: 32
+  width: 9
+  height: 11
+  frontColor: "92dd7e"
+  backColor: "8a54a6"
+  status: snared-web
+  statusDuration: 240
+  puddleLiquid: neoplasm
+  puddles: 2
+  puddleRange: 8
+  puddleAmount: 10
+  collidesAir: true
+}

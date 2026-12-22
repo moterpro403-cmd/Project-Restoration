@@ -1,0 +1,72 @@
+type: PowerTurret
+envDisabled: 0
+size: 3
+health: 2600
+armor: 8
+range: 310
+reload: 52
+recoil: 3
+shootCone: 16
+rotateSpeed: 3.4
+targetAir: true
+targetGround: true
+shootSound: shootLaser
+category: turret
+alwaysUnlocked: true
+drawer: {
+  type: DrawTurret
+  basePrefix: "reinforced-"
+  parts: [
+    {
+      type: RegionPart
+      suffix: "-rail"
+      mirror: false
+      under: true
+      outline: false
+      progress: recoil
+      moveY: -3.2
+    }
+    {
+      type: RegionPart
+      suffix: "-fin"
+      mirror: true
+      under: true
+      outline: false
+      progress: warmup
+      moveX: 1.8
+      moveRot: -8
+    }
+    {
+      type: RegionPart
+      suffix: "-heat"
+      mirror: false
+      outline: false
+      blending: additive
+      progress: warmup
+      color: "ffad4200"
+      colorTo: "fff2b8ee"
+    }
+  ]
+}
+consumes: {
+  power: 8.5
+}
+requirements: [
+  graphite/110
+  silicon/120
+  tungsten/95
+]
+shootType: {
+  type: LaserBulletType
+  damage: 235
+  length: 315
+  width: 20
+  pierceArmor: true
+  colors: [
+    "b5381d88"
+    "ffad42ff"
+    "fff2b8ff"
+  ]
+  status: thermal-sterilized
+  statusDuration: 360
+}

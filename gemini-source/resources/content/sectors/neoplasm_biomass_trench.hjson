@@ -1,0 +1,9 @@
+planet: ashveil
+sector: 60
+difficulty: 9
+alwaysUnlocked: false
+requireUnlock: true
+addStartingItems: true
+overrideLaunchDefaults: false
+allowLaunchSchematics: false
+allowLaunchLoadout: true

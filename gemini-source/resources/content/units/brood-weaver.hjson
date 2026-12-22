@@ -1,0 +1,82 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: legs
+health: 1350
+armor: 6
+speed: 0.88
+rotateSpeed: 3.4
+hitSize: 18
+outlineColor: "33181f"
+healColor: "8ead44"
+legCount: 6
+legLength: 16
+legBaseOffset: 4
+legExtension: -2
+legMoveSpace: 1.15
+hovering: true
+allowLegStep: true
+faceTarget: true
+immunities: [
+  bio-rot
+  corroded
+  creep-mire
+  snared-web
+]
+parts: [
+  {
+    type: RegionPart
+    suffix: "-sac"
+    mirror: false
+    outline: false
+    x: 0
+    y: -5.5
+    growX: 0.16
+    growY: 0.16
+    progress: warmup
+  }
+]
+abilities: [
+  {
+    type: RepairFieldAbility
+    amount: 55
+    reload: 150
+    range: 84
+  }
+  {
+    type: LiquidExplodeAbility
+    liquid: neoplasm
+    amount: 60
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 5.5
+    y: 7.5
+    mirror: true
+    reload: 32
+    recoil: 1.8
+    shootSound: shoot
+    bullet: {
+      type: BasicBulletType
+      damage: 34
+      splashDamage: 22
+      splashDamageRadius: 24
+      speed: 5.8
+      lifetime: 32
+      width: 8
+      height: 12
+      frontColor: "8ead44"
+      backColor: "8a54a6"
+      status: snared-web
+      statusDuration: 220
+      puddleLiquid: neoplasm
+      puddles: 2
+      puddleRange: 8
+      puddleAmount: 14
+    }
+  }
+]

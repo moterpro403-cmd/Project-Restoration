@@ -1,0 +1,115 @@
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: legs
+health: 6800
+armor: 13
+speed: 0.46
+hitSize: 26
+outlineColor: "33181f"
+healColor: "fbc0ff"
+legCount: 4
+legLength: 24
+legBaseOffset: 6
+legExtension: -4
+legMoveSpace: 1.0
+legSplashDamage: 55
+legSplashRange: 24
+hovering: true
+allowLegStep: true
+faceTarget: true
+parts: [
+  {
+    type: RegionPart
+    suffix: "-sac"
+    mirror: false
+    outline: false
+    x: 0
+    y: -3.0
+    growX: 0.16
+    growY: 0.16
+    progress: recoil
+  }
+]
+abilities: [
+  {
+    type: ForceFieldAbility
+    radius: 52
+    regen: 1.4
+    max: 900
+    cooldown: 360
+  }
+  {
+    type: LiquidExplodeAbility
+    liquid: neoplasm
+    amount: 95
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 0
+    y: -2
+    mirror: false
+    reload: 110
+    recoil: 4
+    shootSound: shootArtillery
+    bullet: {
+      type: ArtilleryBulletType
+      damage: 78
+      splashDamage: 125
+      splashDamageRadius: 46
+      speed: 3.5
+      lifetime: 88
+      width: 16
+      height: 19
+      buildingDamageMultiplier: 1.35
+      frontColor: "92dd7e"
+      backColor: "8a54a6"
+      status: bio-rot
+      statusDuration: 360
+      puddleLiquid: neoplasm
+      puddles: 6
+      puddleRange: 18
+      puddleAmount: 24
+      collidesTiles: false
+      collidesAir: false
+      fragBullets: 3
+      fragBullet: {
+        type: BasicBulletType
+        damage: 26
+        splashDamage: 34
+        splashDamageRadius: 22
+        speed: 3.0
+        lifetime: 22
+        width: 8
+        height: 10
+        frontColor: "fbc0ff"
+        backColor: "9f3836"
+        status: bio-rot
+        statusDuration: 240
+      }
+    }
+  }
+  {
+    name: ""
+    x: 11
+    y: 10
+    mirror: true
+    reload: 34
+    shootSound: shoot
+    bullet: {
+      type: BasicBulletType
+      damage: 32
+      speed: 5.8
+      lifetime: 36
+      width: 8
+      height: 12
+      frontColor: "cd6240"
+      backColor: "9f3836"
+      status: bio-rot
+      statusDuration: 240
+    }
+  }
+]

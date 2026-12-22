@@ -1,0 +1,15 @@
+type: classicMod.library.blocks.neoplasiaBlocks.CausticCarapace
+envDisabled: 0
+size: 3
+health: 4400
+armor: 11
+absorbLasers: true
+insulated: true
+ruptureDamage: 160
+ruptureRadius: 60
+category: defense
+requirements: [
+  beryllium/45
+  graphite/30
+  oxide/15
+]

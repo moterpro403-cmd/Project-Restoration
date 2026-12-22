@@ -1,0 +1,32 @@
+type: GenericCrafter
+envDisabled: 0
+size: 2
+health: 920
+armor: 4
+hasPower: false
+hasItems: false
+hasLiquids: false
+craftTime: 999999
+updateEffect: neoplasiaSmoke
+updateEffectChance: 0.04
+category: units
+requirements: [
+  beryllium/55
+  oxide/25
+]
+drawer: {
+  type: DrawMulti
+  drawers: [
+    {
+      type: DrawDefault
+    }
+    {
+      type: DrawGlowRegion
+      suffix: "-glow"
+      color: "c370c9"
+      alpha: 0.85
+      glowScale: 9
+      glowIntensity: 0.55
+    }
+  ]
+}

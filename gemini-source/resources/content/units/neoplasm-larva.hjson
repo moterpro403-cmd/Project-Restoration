@@ -1,0 +1,61 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: crawl
+drawBody: false
+drawCell: false
+omniMovement: false
+segments: 3
+segmentScl: 3
+segmentPhase: 5
+segmentMag: 0.45
+segmentRotSpeed: 5
+health: 120
+armor: 1
+speed: 0.78
+rotateSpeed: 4.2
+hitSize: 7
+crushDamage: 0.25
+targetAir: false
+outlineColor: "33181f"
+healColor: "8ead44"
+immunities: [
+  bio-rot
+  corroded
+  creep-mire
+]
+abilities: [
+  {
+    type: LiquidExplodeAbility
+    liquid: neoplasm
+    amount: 22
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 0
+    y: 4
+    mirror: false
+    reload: 42
+    shootSound: shoot
+    bullet: {
+      type: BasicBulletType
+      damage: 10
+      speed: 4.0
+      lifetime: 14
+      width: 5
+      height: 7
+      frontColor: "8ead44"
+      backColor: "cd6240"
+      status: bio-rot
+      statusDuration: 180
+      puddleLiquid: neoplasm
+      puddles: 1
+      puddleRange: 4
+      puddleAmount: 8
+    }
+  }
+]

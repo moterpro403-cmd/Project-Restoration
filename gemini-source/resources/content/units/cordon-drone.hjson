@@ -1,0 +1,103 @@
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: flying
+flying: true
+lowAltitude: true
+health: 780
+armor: 6
+speed: 2.35
+accel: 0.11
+drag: 0.05
+rotateSpeed: 5.0
+hitSize: 14
+engineSize: 2.5
+engineOffset: 7.5
+outlineColor: "2b2d36"
+healColor: "8cf7e0"
+faceTarget: true
+alwaysUnlocked: true
+immunities: [
+  bio-rot
+  snared-web
+  creep-mire
+  hemato-drain
+]
+parts: [
+  {
+    type: RegionPart
+    suffix: "-wing"
+    mirror: true
+    under: true
+    outline: false
+    progress: warmup
+    moveX: 0.9
+    moveRot: -6
+  }
+  {
+    type: RegionPart
+    suffix: "-arm"
+    mirror: true
+    under: true
+    outline: false
+    progress: warmup
+    moveY: 1.4
+  }
+  {
+    type: RegionPart
+    suffix: "-glow"
+    mirror: false
+    outline: false
+    blending: additive
+    progress: warmup
+    color: "8cf7e044"
+    colorTo: "e4fff8ee"
+  }
+]
+abilities: [
+  {
+    type: RepairFieldAbility
+    amount: 65
+    reload: 140
+    range: 88
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 5.0
+    y: 7.0
+    mirror: true
+    alternate: true
+    reload: 10
+    inaccuracy: 16
+    shootSound: shoot
+    bullet: {
+      type: BasicBulletType
+      damage: 14
+      splashDamage: 18
+      splashDamageRadius: 28
+      speed: 4.4
+      drag: 0.045
+      lifetime: 32
+      width: 9
+      height: 9
+      shrinkY: 0
+      pierce: true
+      pierceCap: 4
+      frontColor: "e4fff8"
+      backColor: "38bfa8"
+      trailColor: "8cf7e0"
+      trailWidth: 2.6
+      trailLength: 5
+      status: antigen-purged
+      statusDuration: 260
+      puddleLiquid: cryofluid
+      puddles: 1
+      puddleRange: 10
+      puddleAmount: 6
+      collidesAir: true
+      collidesGround: true
+    }
+  }
+]

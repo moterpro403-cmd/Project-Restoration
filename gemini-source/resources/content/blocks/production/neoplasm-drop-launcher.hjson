@@ -1,0 +1,17 @@
+type: classicMod.library.blocks.neoplasiaBlocks.CausticCrafter
+envDisabled: 0
+size: 3
+health: 680
+armor: 4
+itemCapacity: 12
+perBeat: 4
+from: oxide
+to: dormant-cyst
+craftEffect: neoplasiaSmoke
+category: units
+requirements: [
+  beryllium/140
+  graphite/110
+  oxide/70
+  tungsten/50
+]

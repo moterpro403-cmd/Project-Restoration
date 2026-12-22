@@ -1,0 +1,70 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: flying
+flying: true
+lowAltitude: true
+health: 1850
+armor: 7
+speed: 1.45
+accel: 0.09
+drag: 0.04
+rotateSpeed: 3.4
+hitSize: 19
+outlineColor: "252731"
+engineOffset: 10
+engineSize: 3.4
+engineColor: "5ce1ff"
+immunities: [
+  shocked
+  electrified
+  bio-rot
+  corroded
+]
+parts: [
+  {
+    type: HaloPart
+    y: 0
+    progress: warmup
+    shapes: 3
+    tri: true
+    triLength: 3
+    triLengthTo: 6.5
+    haloRadius: 6
+    haloRadiusTo: 9
+    haloRotateSpeed: 2.0
+    color: "5ce1ff"
+    layer: 110
+  }
+]
+abilities: [
+  {
+    type: StatusFieldAbility
+    effect: overclock
+    duration: 240
+    reload: 180
+    range: 72
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 0
+    y: 8
+    mirror: false
+    reload: 46
+    shootSound: shootLaser
+    bullet: {
+      type: LaserBulletType
+      damage: 82
+      length: 195
+      width: 14
+      pierceArmor: true
+      colors: ["2c8db5", "5ce1ff", "ccf8ff"]
+      status: shocked
+      statusDuration: 150
+    }
+  }
+]

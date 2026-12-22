@@ -1,0 +1,49 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: legs
+health: 680
+armor: 4
+speed: 0.86
+rotateSpeed: 3.6
+hitSize: 15
+outlineColor: "252731"
+legCount: 4
+legLength: 13
+legBaseOffset: 3
+legExtension: -2
+legMoveSpace: 1.15
+hovering: true
+allowLegStep: true
+faceTarget: true
+immunities: [
+  shocked
+  electrified
+  bio-rot
+]
+weapons: [
+  {
+    name: ""
+    x: 6
+    y: 3
+    mirror: true
+    reload: 28
+    shootSound: shootScatter
+    bullet: {
+      type: BasicBulletType
+      damage: 24
+      speed: 7.2
+      lifetime: 28
+      width: 6
+      height: 12
+      frontColor: "ffbe6b"
+      backColor: "ff9d3b"
+      trailColor: "ff9d3b"
+      trailWidth: 1.5
+      trailLength: 5
+      collidesAir: true
+    }
+  }
+]

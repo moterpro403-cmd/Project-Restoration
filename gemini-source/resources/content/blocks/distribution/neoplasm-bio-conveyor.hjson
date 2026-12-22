@@ -1,0 +1,14 @@
+type: PayloadConveyor
+envDisabled: 0
+size: 3
+health: 480
+armor: 3
+moveTime: 35
+moveForce: 201
+payloadLimit: 3
+canOverdrive: false
+category: distribution
+requirements: [
+  beryllium/14
+  graphite/10
+]

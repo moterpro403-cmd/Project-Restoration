@@ -1,0 +1,77 @@
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: flying
+flying: true
+health: 780
+armor: 4
+speed: 2.25
+accel: 0.10
+drag: 0.05
+hitSize: 13
+engineSize: 0
+lowAltitude: true
+outlineColor: "33181f"
+healColor: "c370c9"
+faceTarget: true
+parts: [
+  {
+    type: RegionPart
+    suffix: "-wing"
+    mirror: true
+    under: true
+    x: -6.0
+    y: 0.0
+    rotation: -8
+    moveRot: 18
+    progress: warmup
+  }
+  {
+    type: RegionPart
+    suffix: "-sac"
+    mirror: false
+    outline: false
+    x: 0
+    y: -4.0
+    growX: 0.14
+    growY: 0.14
+    progress: recoil
+  }
+]
+abilities: [
+  {
+    type: LiquidExplodeAbility
+    liquid: neoplasm
+    amount: 40
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 6
+    y: 5
+    mirror: true
+    alternate: true
+    reload: 24
+    shootSound: shoot
+    bullet: {
+      type: BasicBulletType
+      damage: 34
+      speed: 7.2
+      lifetime: 30
+      width: 7
+      height: 14
+      pierce: true
+      pierceCap: 2
+      homingPower: 0.08
+      homingRange: 85
+      frontColor: "92dd7e"
+      backColor: "8a54a6"
+      status: snared-web
+      statusDuration: 180
+      collidesAir: true
+      collidesGround: true
+    }
+  }
+]

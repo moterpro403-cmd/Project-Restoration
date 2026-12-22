@@ -1,0 +1,169 @@
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: flying
+flying: true
+lowAltitude: false
+health: 16500
+armor: 18
+speed: 0.78
+accel: 0.05
+drag: 0.04
+rotateSpeed: 1.5
+hitSize: 44
+engineSize: 4.8
+engineOffset: 24
+outlineColor: "2b2d36"
+healColor: "7be3ff"
+faceTarget: true
+alwaysUnlocked: true
+immunities: [
+  bio-rot
+  snared-web
+  creep-mire
+  burning
+  freezing
+]
+parts: [
+  {
+    type: RegionPart
+    suffix: "-wing"
+    mirror: true
+    under: true
+    outline: false
+    progress: warmup
+    moveX: 2.4
+    moveRot: -6
+  }
+  {
+    type: RegionPart
+    suffix: "-lance"
+    mirror: true
+    under: true
+    outline: false
+    progress: recoil
+    moveY: -3.2
+  }
+  {
+    type: RegionPart
+    suffix: "-glow"
+    mirror: false
+    outline: false
+    blending: additive
+    progress: warmup
+    color: "7be3ff44"
+    colorTo: "fff2b8ee"
+  }
+]
+abilities: [
+  {
+    type: ForceFieldAbility
+    radius: 88
+    regen: 3.2
+    max: 3200
+    cooldown: 420
+  }
+  {
+    type: RepairFieldAbility
+    amount: 140
+    reload: 180
+    range: 130
+  }
+  {
+    type: UnitSpawnAbility
+    unit: sterilizer-drone
+    spawnTime: 1080
+    spawnX: 0
+    spawnY: -18
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 11.5
+    y: 22
+    mirror: true
+    alternate: true
+    reload: 56
+    recoil: 3.2
+    shootSound: shootLaser
+    bullet: {
+      type: LaserBulletType
+      damage: 290
+      length: 310
+      width: 24
+      pierceArmor: true
+      buildingDamageMultiplier: 1.40
+      colors: [
+        "b5381d88"
+        "ffad42ff"
+        "fff2b8ff"
+      ]
+      status: thermal-sterilized
+      statusDuration: 480
+    }
+  }
+  {
+    name: ""
+    x: 18
+    y: -2
+    mirror: true
+    alternate: true
+    reload: 64
+    recoil: 2.5
+    shootSound: shootArtillery
+    bullet: {
+      type: ArtilleryBulletType
+      damage: 68
+      splashDamage: 115
+      splashDamageRadius: 48
+      speed: 4.0
+      lifetime: 78
+      width: 15
+      height: 18
+      frontColor: "e0faff"
+      backColor: "3fa6cc"
+      status: freezing
+      statusDuration: 360
+      puddleLiquid: cryofluid
+      puddles: 5
+      puddleRange: 16
+      puddleAmount: 18
+      collidesTiles: false
+      collidesAir: false
+      fragBullets: 3
+      fragBullet: {
+        type: BasicBulletType
+        damage: 30
+        splashDamage: 36
+        splashDamageRadius: 24
+        speed: 3.2
+        lifetime: 22
+        width: 8
+        height: 10
+        frontColor: "e0faff"
+        backColor: "7be3ff"
+        status: freezing
+        statusDuration: 240
+      }
+    }
+  }
+  {
+    name: ""
+    x: 23
+    y: -8
+    mirror: true
+    alternate: true
+    reload: 18
+    shootSound: shootArc
+    bullet: {
+      type: LightningBulletType
+      damage: 42
+      lightningLength: 24
+      lightningLengthRand: 5
+      lightningColor: "8cf0ff"
+      status: bio-shocked
+      statusDuration: 240
+    }
+  }
+]

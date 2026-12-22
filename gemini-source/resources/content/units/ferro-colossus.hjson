@@ -1,0 +1,141 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: legs
+health: 16500
+armor: 17
+speed: 0.42
+rotateSpeed: 1.6
+hitSize: 34
+outlineColor: "252731"
+legCount: 6
+legLength: 28
+legBaseOffset: 8
+legExtension: -5
+legMoveSpace: 1.05
+hovering: true
+allowLegStep: true
+faceTarget: true
+immunities: [
+  shocked
+  electrified
+  bio-rot
+  corroded
+  freezing
+  burning
+]
+parts: [
+  {
+    type: HaloPart
+    y: -3
+    progress: warmup
+    shapes: 4
+    tri: true
+    triLength: 4
+    triLengthTo: 9
+    haloRadius: 11
+    haloRadiusTo: 15
+    haloRotateSpeed: 1.2
+    color: "5ce1ff"
+    layer: 110
+  }
+  {
+    type: HaloPart
+    y: -3
+    progress: warmup
+    shapes: 3
+    sides: 6
+    hollow: true
+    radius: 3.5
+    radiusTo: 6.5
+    stroke: 1.0
+    strokeTo: 2.0
+    haloRadius: 7
+    haloRotateSpeed: -1.8
+    color: "ffaa3b"
+    layer: 110
+  }
+  {
+    type: ShapePart
+    y: 11
+    progress: warmup
+    circle: true
+    radius: 1.2
+    radiusTo: 3.4
+    color: "5ce1ff"
+    colorTo: "ccf8ff"
+    layer: 110
+  }
+]
+abilities: [
+  {
+    type: ForceFieldAbility
+    radius: 82
+    regen: 2.4
+    max: 2400
+    cooldown: 360
+  }
+  {
+    type: RepairFieldAbility
+    amount: 95
+    reload: 180
+    range: 96
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 0
+    y: 12
+    mirror: false
+    reload: 88
+    shootSound: shootRailgun
+    bullet: {
+      type: BasicBulletType
+      damage: 230
+      splashDamage: 140
+      splashDamageRadius: 48
+      speed: 12.0
+      lifetime: 28
+      width: 12
+      height: 30
+      pierce: true
+      pierceCap: 4
+      pierceArmor: true
+      frontColor: "8cf0ff"
+      backColor: "5ce1ff"
+      trailColor: "5ce1ff"
+      trailWidth: 3.4
+      trailLength: 14
+      status: shocked
+      statusDuration: 240
+      collidesAir: true
+    }
+  }
+  {
+    name: ""
+    x: 13
+    y: 4
+    mirror: true
+    reload: 24
+    shootSound: shootArtillery
+    bullet: {
+      type: BasicBulletType
+      damage: 44
+      splashDamage: 46
+      splashDamageRadius: 34
+      speed: 7.5
+      lifetime: 36
+      width: 8
+      height: 16
+      frontColor: "ffbe6b"
+      backColor: "ff9d3b"
+      trailColor: "ff9d3b"
+      trailWidth: 2.0
+      trailLength: 7
+      collidesAir: true
+    }
+  }
+]

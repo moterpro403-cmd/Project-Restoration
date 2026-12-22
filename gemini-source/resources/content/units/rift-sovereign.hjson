@@ -1,0 +1,159 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: legs
+health: 19500
+armor: 20
+speed: 0.40
+drag: 0.12
+rotateSpeed: 1.45
+hitSize: 36
+drownTimeMultiplier: 999
+outlineColor: "33181f"
+healColor: "8ead44"
+legCount: 4
+legLength: 30
+legBaseOffset: 8
+legExtension: -5
+legLengthScl: 0.94
+legMoveSpace: 1.05
+legSpeed: 0.04
+legSplashDamage: 105
+legSplashRange: 32
+hovering: true
+allowLegStep: true
+faceTarget: true
+immunities: [
+  corroded
+  bio-rot
+  snared-web
+  creep-mire
+  hemato-drain
+]
+parts: [
+  {
+    type: RegionPart
+    suffix: "-mortar"
+    mirror: false
+    outline: false
+    x: 0
+    y: -3.5
+    moveY: -1.8
+    growX: 0.14
+    growY: 0.14
+    progress: recoil
+  }
+  {
+    type: RegionPart
+    suffix: "-sac"
+    mirror: true
+    under: true
+    outline: false
+    x: -11.5
+    y: 2.0
+    growX: 0.12
+    growY: 0.14
+    progress: warmup
+  }
+]
+abilities: [
+  {
+    type: ForceFieldAbility
+    radius: 68
+    regen: 1.6
+    max: 1600
+    cooldown: 420
+  }
+  {
+    type: RepairFieldAbility
+    amount: 140
+    reload: 180
+    range: 112
+  }
+  {
+    type: UnitSpawnAbility
+    unit: neoplasm-larva
+    spawnTime: 780
+    spawnX: 0
+    spawnY: -15
+  }
+  {
+    type: LiquidExplodeAbility
+    liquid: neoplasm
+    amount: 140
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 0
+    y: -3
+    mirror: false
+    reload: 140
+    recoil: 5
+    shootSound: shootArtillery
+    bullet: {
+      type: ArtilleryBulletType
+      damage: 110
+      splashDamage: 195
+      splashDamageRadius: 58
+      speed: 3.4
+      lifetime: 98
+      width: 20
+      height: 22
+      buildingDamageMultiplier: 1.40
+      frontColor: "8ead44"
+      backColor: "8a54a6"
+      status: hemato-drain
+      statusDuration: 360
+      puddleLiquid: neoplasm
+      puddles: 8
+      puddleRange: 22
+      puddleAmount: 28
+      collidesTiles: false
+      collidesAir: false
+      fragBullets: 4
+      fragBullet: {
+        type: BasicBulletType
+        damage: 34
+        splashDamage: 42
+        splashDamageRadius: 26
+        speed: 3.2
+        lifetime: 26
+        width: 9
+        height: 11
+        frontColor: "fbc0ff"
+        backColor: "9f3836"
+        status: bio-rot
+        statusDuration: 280
+      }
+    }
+  }
+  {
+    name: ""
+    x: 13
+    y: 11
+    mirror: true
+    reload: 28
+    recoil: 2
+    shootSound: shoot
+    bullet: {
+      type: BasicBulletType
+      damage: 46
+      splashDamage: 24
+      splashDamageRadius: 20
+      speed: 6.4
+      lifetime: 34
+      width: 9
+      height: 14
+      collidesAir: true
+      collidesGround: true
+      frontColor: "cd6240"
+      backColor: "77252b"
+      status: bio-rot
+      statusDuration: 220
+    }
+  }
+]

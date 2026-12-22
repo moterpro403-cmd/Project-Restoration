@@ -1,0 +1,84 @@
+type: LiquidTurret
+envDisabled: 0
+size: 3
+health: 2200
+range: 225
+reload: 8
+inaccuracy: 3
+recoil: 2
+liquidCapacity: 50
+extinguish: false
+targetAir: true
+targetGround: true
+category: turret
+alwaysUnlocked: true
+drawer: {
+  type: DrawTurret
+  basePrefix: "reinforced-"
+  parts: [
+    {
+      type: RegionPart
+      suffix: "-nozzle"
+      mirror: false
+      under: true
+      outline: false
+      progress: recoil
+      moveY: -2.2
+    }
+    {
+      type: RegionPart
+      suffix: "-glow"
+      mirror: false
+      outline: false
+      blending: additive
+      progress: warmup
+      color: "ffad4200"
+      colorTo: "fff2b8ee"
+    }
+  ]
+}
+requirements: [
+  graphite/90
+  silicon/75
+]
+ammoTypes: {
+  slag: {
+    type: LiquidBulletType
+    liquid: slag
+    damage: 26
+    speed: 5.8
+    lifetime: 42
+    orbSize: 6.0
+    puddleSize: 10
+    knockback: 0.8
+    drag: 0.008
+    status: thermal-sterilized
+    statusDuration: 360
+  }
+  oil: {
+    type: LiquidBulletType
+    liquid: oil
+    damage: 22
+    speed: 5.2
+    lifetime: 42
+    orbSize: 5.2
+    puddleSize: 10
+    knockback: 0.6
+    drag: 0.008
+    status: tarred
+    statusDuration: 300
+  }
+  arkycite: {
+    type: LiquidBulletType
+    liquid: arkycite
+    damage: 26
+    speed: 5.5
+    lifetime: 42
+    orbSize: 5.5
+    puddleSize: 10
+    knockback: 0.7
+    drag: 0.008
+    status: thermal-sterilized
+    statusDuration: 300
+  }
+}

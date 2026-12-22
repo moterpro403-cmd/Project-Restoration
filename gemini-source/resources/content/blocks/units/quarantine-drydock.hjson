@@ -1,0 +1,40 @@
+type: UnitFactory
+envDisabled: 0
+size: 4
+health: 2600
+armor: 8
+category: units
+alwaysUnlocked: true
+consumes: {
+  power: 9.0
+}
+plans: [
+  {
+    unit: aegis-sovereign
+    time: 4500
+    requirements: [
+      silicon/320
+      tungsten/280
+      carbide/170
+      surge-alloy/130
+      oxide/100
+    ]
+  }
+  {
+    unit: bulwark-warden
+    time: 4800
+    requirements: [
+      silicon/300
+      tungsten/340
+      carbide/220
+      surge-alloy/110
+      oxide/120
+    ]
+  }
+]
+requirements: [
+  silicon/260
+  tungsten/220
+  carbide/140
+  surge-alloy/90
+]

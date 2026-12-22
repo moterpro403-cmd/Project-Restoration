@@ -1,0 +1,68 @@
+type: PowerTurret
+envDisabled: 0
+size: 3
+health: 2200
+armor: 6
+range: 145
+reload: 38
+recoil: 3.0
+rotateSpeed: 5.0
+targetAir: true
+targetGround: true
+hasLiquids: true
+liquidCapacity: 20
+hasItems: true
+itemCapacity: 10
+outlineColor: "33181f"
+shootSound: shoot
+category: turret
+requirements: [
+  beryllium/1
+]
+drawer: {
+  type: DrawMulti
+  drawers: [
+    {
+      type: DrawRegion
+      suffix: "-base"
+      layer: 31.5
+    }
+    {
+      type: DrawTurret
+      basePrefix: "reinforced-"
+      parts: [
+        {
+          type: RegionPart
+          suffix: "-overgrowth"
+          outline: false
+          layerOffset: 1.5
+          growX: 0.06
+          growY: 0.06
+          progress: warmup
+        }
+      ]
+    }
+  ]
+}
+shoot: {
+  type: ShootSpread
+  shots: 12
+  spread: 3.8
+}
+shootType: {
+  type: BasicBulletType
+  damage: 26
+  speed: 6.2
+  lifetime: 24
+  width: 8
+  height: 11
+  knockback: 3.2
+  frontColor: "92dd7e"
+  backColor: "9f3836"
+  status: bio-rot
+  statusDuration: 200
+  puddleLiquid: neoplasm
+  puddles: 1
+  puddleRange: 6
+  puddleAmount: 6
+}

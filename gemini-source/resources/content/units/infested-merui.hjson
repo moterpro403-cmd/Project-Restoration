@@ -1,0 +1,63 @@
+alwaysUnlocked: true
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: legs
+legCount: 4
+legLength: 14
+legBaseOffset: 3
+legExtension: -2
+legMoveSpace: 1.1
+hovering: true
+allowLegStep: true
+faceTarget: true
+health: 720
+armor: 4
+speed: 0.78
+rotateSpeed: 3.8
+hitSize: 10
+outlineColor: "33181f"
+healColor: "fbc0ff"
+immunities: [
+  bio-rot
+  corroded
+  creep-mire
+]
+abilities: [
+  {
+    type: LiquidExplodeAbility
+    liquid: neoplasm
+    amount: 38
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 5
+    y: 3
+    mirror: true
+    reload: 42
+    shootSound: shootArtillery
+    bullet: {
+      type: ArtilleryBulletType
+      damage: 24
+      splashDamage: 32
+      splashDamageRadius: 24
+      speed: 3.4
+      lifetime: 46
+      width: 9
+      height: 11
+      frontColor: "92dd7e"
+      backColor: "8a54a6"
+      status: bio-rot
+      statusDuration: 240
+      puddleLiquid: neoplasm
+      puddles: 2
+      puddleRange: 8
+      puddleAmount: 12
+      collidesTiles: false
+      collidesAir: false
+    }
+  }
+]

@@ -1,0 +1,24 @@
+type: classicMod.library.blocks.neoplasiaBlocks.CausticSpawner
+envDisabled: 0
+size: 3
+health: 640
+armor: 2
+selfDestruct: false
+sclOffset: 0.14
+spawnCount: 1
+spawnTime: 720
+spawn: viper-siphon
+spawnEffect: neoplasiaSmoke
+spawnColor: "8ead44"
+category: units
+requirements: [
+  beryllium/65
+  graphite/55
+  oxide/30
+]
+consumes: {
+  items: [
+    graphite/3
+    oxide/1
+  ]
+}

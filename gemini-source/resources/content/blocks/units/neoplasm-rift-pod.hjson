@@ -1,0 +1,25 @@
+type: classicMod.library.blocks.neoplasiaBlocks.CausticSpawner
+envDisabled: 0
+size: 4
+health: 2050
+armor: 6
+selfDestruct: true
+sclOffset: 0.12
+spawnCount: 1
+spawnTime: 1460
+spawn: rift-sovereign
+spawnEffect: neoplasiaSmoke
+spawnColor: "8ead44"
+category: units
+requirements: [
+  beryllium/250
+  graphite/190
+  oxide/145
+  tungsten/125
+]
+consumes: {
+  items: [
+    oxide/6
+    tungsten/5
+  ]
+}

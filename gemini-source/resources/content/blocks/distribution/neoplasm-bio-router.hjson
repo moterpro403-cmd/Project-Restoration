@@ -1,0 +1,14 @@
+type: PayloadRouter
+envDisabled: 0
+size: 3
+health: 520
+armor: 3
+moveTime: 35
+moveForce: 201
+payloadLimit: 3
+canOverdrive: false
+category: distribution
+requirements: [
+  beryllium/20
+  graphite/16
+]

@@ -1,0 +1,68 @@
+type: PowerTurret
+envDisabled: 0
+size: 4
+health: 2950
+armor: 7
+range: 300
+reload: 9
+recoil: 2.0
+rotateSpeed: 7.5
+targetAir: true
+targetGround: false
+hasLiquids: true
+liquidCapacity: 20
+hasItems: true
+itemCapacity: 10
+outlineColor: "33181f"
+shootSound: shoot
+category: turret
+requirements: [
+  beryllium/1
+]
+drawer: {
+  type: DrawMulti
+  drawers: [
+    {
+      type: DrawRegion
+      suffix: "-base"
+      layer: 31.5
+    }
+    {
+      type: DrawTurret
+      basePrefix: "reinforced-"
+      parts: [
+        {
+          type: RegionPart
+          suffix: "-overgrowth"
+          outline: false
+          layerOffset: 1.5
+          growX: 0.06
+          growY: 0.06
+          progress: warmup
+        }
+      ]
+    }
+  ]
+}
+shoot: {
+  type: ShootAlternate
+  barrels: 4
+  spread: 3.5
+}
+shootType: {
+  type: FlakBulletType
+  damage: 34
+  splashDamage: 48
+  splashDamageRadius: 34
+  speed: 8.2
+  lifetime: 38
+  width: 9
+  height: 15
+  explodeRange: 22
+  frontColor: "92dd7e"
+  backColor: "8a54a6"
+  status: snared-web
+  statusDuration: 180
+  collidesGround: false
+  collidesAir: true
+}

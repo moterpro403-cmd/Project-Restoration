@@ -1,0 +1,71 @@
+useUnitCap: false
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: legs
+health: 1150
+armor: 6
+speed: 0.62
+hitSize: 18
+outlineColor: "33181f"
+healColor: "e05438"
+legCount: 4
+legLength: 18
+legBaseOffset: 4
+legExtension: -3
+legMoveSpace: 1.1
+hovering: true
+allowLegStep: true
+faceTarget: true
+parts: [
+  {
+    type: RegionPart
+    suffix: "-sac"
+    mirror: false
+    outline: false
+    x: 0
+    y: -3.0
+    moveY: -0.9
+    growX: 0.18
+    growY: 0.18
+    progress: recoil
+  }
+]
+abilities: [
+  {
+    type: LiquidExplodeAbility
+    liquid: neoplasm
+    amount: 55
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 0
+    y: 6
+    mirror: false
+    reload: 95
+    recoil: 3
+    shootSound: shoot
+    bullet: {
+      type: ArtilleryBulletType
+      damage: 45
+      splashDamage: 72
+      splashDamageRadius: 34
+      speed: 3.4
+      lifetime: 78
+      width: 12
+      height: 14
+      frontColor: "8ead44"
+      backColor: "9f3836"
+      status: bio-rot
+      statusDuration: 360
+      puddleLiquid: neoplasm
+      puddles: 5
+      puddleRange: 14
+      puddleAmount: 22
+      collidesTiles: false
+      collidesAir: false
+    }
+  }
+]

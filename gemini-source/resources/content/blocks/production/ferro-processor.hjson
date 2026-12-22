@@ -1,0 +1,18 @@
+type: Wall
+alwaysUnlocked: true
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+size: 3
+health: 780
+armor: 4
+solid: true
+update: true
+destructible: true
+category: crafting
+requirements: [
+  beryllium/85
+  graphite/65
+  silicon/95
+  tungsten/35
+]

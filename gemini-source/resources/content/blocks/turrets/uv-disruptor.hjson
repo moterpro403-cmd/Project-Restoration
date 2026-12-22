@@ -1,0 +1,59 @@
+type: PowerTurret
+envDisabled: 0
+size: 2
+health: 1380
+range: 245
+reload: 22
+recoil: 2
+shootCone: 24
+targetAir: true
+targetGround: true
+shootSound: shootLaser
+category: turret
+alwaysUnlocked: true
+drawer: {
+  type: DrawTurret
+  basePrefix: "restored-mind-reinforced-"
+  parts: [
+    {
+      type: RegionPart
+      suffix: "-emitter"
+      mirror: true
+      under: true
+      outline: false
+      progress: recoil
+      moveY: -2.0
+    }
+    {
+      type: RegionPart
+      suffix: "-glow"
+      mirror: false
+      outline: false
+      blending: additive
+      progress: warmup
+      color: "bc8cff00"
+      colorTo: "f0e4ffee"
+    }
+  ]
+}
+consumes: {
+  power: 5.5
+}
+requirements: [
+  graphite/60
+  silicon/65
+]
+shootType: {
+  type: LaserBulletType
+  damage: 88
+  length: 250
+  width: 14
+  pierceArmor: true
+  colors: [
+    "603eb877"
+    "b084ffff"
+    "f0e4ffff"
+  ]
+  status: thermal-sterilized
+  statusDuration: 240
+}

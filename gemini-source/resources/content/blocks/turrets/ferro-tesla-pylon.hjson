@@ -1,0 +1,51 @@
+type: PowerTurret
+alwaysUnlocked: true
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+size: 2
+health: 480
+armor: 2
+hasPower: false
+range: 155
+reload: 32
+rotateSpeed: 10
+targetAir: true
+targetGround: true
+shootSound: shootArc
+category: turret
+drawer: {
+  type: DrawTurret
+  basePrefix: "restored-mind-ferro-"
+  parts: [
+    {
+      type: HaloPart
+      y: 0
+      progress: warmup
+      shapes: 3
+      sides: 4
+      hollow: true
+      radius: 3
+      radiusTo: 6.5
+      stroke: 0.6
+      strokeTo: 1.5
+      haloRotateSpeed: 2.2
+      color: "5ce1ff"
+      layer: 110
+    }
+  ]
+}
+requirements: [
+  beryllium/55
+  graphite/40
+  silicon/45
+]
+shootType: {
+  type: LightningBulletType
+  damage: 24
+  lightningLength: 22
+  lightningLengthRand: 6
+  lightningColor: "5ce1ff"
+  status: shocked
+  statusDuration: 180
+}

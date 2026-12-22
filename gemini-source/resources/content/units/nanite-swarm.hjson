@@ -1,0 +1,122 @@
+envEnabled: -1
+envDisabled: 0
+envRequired: 0
+type: flying
+flying: true
+lowAltitude: true
+health: 1850
+armor: 10
+speed: 2.05
+accel: 0.09
+drag: 0.05
+rotateSpeed: 3.6
+hitSize: 19
+engineSize: 3.0
+engineOffset: 10.5
+outlineColor: "2b2d36"
+healColor: "b8f4ff"
+faceTarget: true
+alwaysUnlocked: true
+immunities: [
+  bio-rot
+  snared-web
+  creep-mire
+  hemato-drain
+  nanite-dissolution
+]
+parts: [
+  {
+    type: RegionPart
+    suffix: "-cluster"
+    mirror: true
+    under: true
+    outline: false
+    progress: warmup
+    moveX: 2.2
+    moveY: 1.0
+    moveRot: -12
+  }
+  {
+    type: RegionPart
+    suffix: "-glow"
+    mirror: false
+    outline: false
+    blending: additive
+    progress: warmup
+    color: "b8f4ff44"
+    colorTo: "f0feffee"
+  }
+]
+abilities: [
+  {
+    type: ForceFieldAbility
+    radius: 44
+    regen: 2.0
+    max: 900
+    cooldown: 320
+  }
+  {
+    type: RepairFieldAbility
+    amount: 85
+    reload: 140
+    range: 104
+  }
+  {
+    type: UnitSpawnAbility
+    unit: quarantine-nanite
+    spawnTime: 510
+    spawnX: 0
+    spawnY: -10
+  }
+]
+weapons: [
+  {
+    name: ""
+    x: 6.5
+    y: 10.0
+    mirror: true
+    alternate: true
+    reload: 10
+    inaccuracy: 10
+    shootSound: shoot
+    bullet: {
+      type: BasicBulletType
+      damage: 24
+      splashDamage: 22
+      splashDamageRadius: 24
+      speed: 7.4
+      lifetime: 28
+      width: 7
+      height: 11
+      pierce: true
+      pierceCap: 3
+      buildingDamageMultiplier: 1.25
+      frontColor: "f0feff"
+      backColor: "5cc8e6"
+      trailColor: "b8f4ff"
+      trailWidth: 2.0
+      trailLength: 6
+      status: nanite-dissolution
+      statusDuration: 300
+      collidesAir: true
+      collidesGround: true
+    }
+  }
+  {
+    name: ""
+    x: 0
+    y: 4
+    mirror: false
+    reload: 24
+    shootSound: shootArc
+    bullet: {
+      type: LightningBulletType
+      damage: 34
+      lightningLength: 20
+      lightningLengthRand: 5
+      lightningColor: "b8f4ff"
+      status: nanite-dissolution
+      statusDuration: 280
+    }
+  }
+]
