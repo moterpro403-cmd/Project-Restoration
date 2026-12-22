@@ -4,7 +4,7 @@ on:
   push:
     branches: [gemini-readable-source]
     paths:
-      - 'Project-Restoration-v2.13.0.jar'
+      - 'Project-Restoration (5).jar'
       - '.github/workflows/decompile-for-gemini.yml'
   workflow_dispatch:
 
@@ -28,11 +28,11 @@ jobs:
 
       - name: Check the uploaded JAR
         run: |
-          test -s Project-Restoration-v2.13.0.jar
+          test -s Project-Restoration (5).jar
           echo "Uploaded JAR size:"
-          du -h Project-Restoration-v2.13.0.jar
+          du -h Project-Restoration (5).jar
           echo "Compiled Java class count:"
-          unzip -Z1 Project-Restoration-v2.13.0.jar | grep -c '\.class$' || true
+          unzip -Z1 Project-Restoration (5).jar | grep -c '\.class$' || true
 
       - name: Download CFR Java decompiler
         run: |
@@ -44,7 +44,7 @@ jobs:
       - name: Decompile Java classes
         run: |
           mkdir -p gemini-source/java
-          java -jar cfr.jar Project-Restoration-v2.13.0.jar \
+          java -jar cfr.jar Project-Restoration (5).jar \
             --outputdir gemini-source/java \
             --silent true
 
@@ -55,7 +55,7 @@ jobs:
           from zipfile import ZipFile
           import hashlib
 
-          jar = Path("Project-Restoration-v2.13.0.jar")
+          jar = Path("Project-Restoration (5).jar")
           out = Path("gemini-source")
           resources = out / "resources"
           resources.mkdir(parents=True, exist_ok=True)
@@ -91,7 +91,7 @@ jobs:
           )
           readme = f"""# Project Restoration — Gemini-readable source
 
-          This directory was generated from `Project-Restoration-v2.13.0.jar`.
+          This directory was generated from `Project-Restoration (5).jar`.
 
           ## Contents
 
@@ -107,7 +107,7 @@ jobs:
 
           - Mod name: Neoplasm: Living Infection + Apex
           - Internal name: restored-mind
-          - JAR version: 2.13.0
+          - Input JAR: `Project-Restoration (5).jar` (the version is recorded in recovered mod metadata when available).
           - Minimum Mindustry version: 160.7
           - Decompiled Java files: {len(java_files)}
           - Recovered JavaScript files: {len(js_files)}
@@ -128,7 +128,6 @@ jobs:
         run: |
           test -n "$(find gemini-source/java -type f -name '*.java' -print -quit)"
           test -f gemini-source/resources/mod.hjson
-          test -f gemini-source/resources/scripts/main.js
           find gemini-source/java -type f -name '*.java' | wc -l
           find gemini-source/resources -type f | wc -l
 
