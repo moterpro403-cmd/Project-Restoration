@@ -1,0 +1,153 @@
+name: Decompile Project Restoration for Gemini
+
+on:
+  push:
+    branches: [gemini-readable-source]
+    paths:
+      - 'Project-Restoration-v2.13.0.jar'
+      - '.github/workflows/decompile-for-gemini.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  decompile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source branch
+        uses: actions/checkout@v4
+        with:
+          ref: gemini-readable-source
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Check the uploaded JAR
+        run: |
+          test -s Project-Restoration-v2.13.0.jar
+          echo "Uploaded JAR size:"
+          du -h Project-Restoration-v2.13.0.jar
+          echo "Compiled Java class count:"
+          unzip -Z1 Project-Restoration-v2.13.0.jar | grep -c '\.class$' || true
+
+      - name: Download CFR Java decompiler
+        run: |
+          curl --fail --location --retry 3 \
+            https://www.benf.org/other/cfr/cfr-0.152.jar \
+            --output cfr.jar
+          test -s cfr.jar
+
+      - name: Decompile Java classes
+        run: |
+          mkdir -p gemini-source/java
+          java -jar cfr.jar Project-Restoration-v2.13.0.jar \
+            --outputdir gemini-source/java \
+            --silent true
+
+      - name: Extract readable resources and build source index
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import hashlib
+
+          jar = Path("Project-Restoration-v2.13.0.jar")
+          out = Path("gemini-source")
+          resources = out / "resources"
+          resources.mkdir(parents=True, exist_ok=True)
+
+          text_exts = {
+              ".js", ".hjson", ".json", ".properties", ".txt", ".xml",
+              ".fsh", ".vsh", ".frag", ".vert", ".atlas", ".md", ".csv"
+          }
+          all_files = []
+          copied = []
+
+          with ZipFile(jar) as z:
+              for info in z.infolist():
+                  name = info.filename
+                  if info.is_dir():
+                      continue
+                  if name.endswith(".class") or name == "classes.dex":
+                      continue
+                  if name.startswith("META-INF/"):
+                      continue
+                  all_files.append(f"{name}\t{info.file_size}")
+                  if Path(name).suffix.lower() in text_exts or name == "mod.hjson":
+                      target = resources / name
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      target.write_bytes(z.read(info))
+                      copied.append(name)
+
+          java_files = sorted((out / "java").rglob("*.java"))
+          js_files = sorted(resources.rglob("*.js"))
+          (out / "RESOURCE-INDEX.tsv").write_text(
+              "path\tsize_bytes\n" + "\n".join(all_files) + "\n",
+              encoding="utf-8"
+          )
+          readme = f"""# Project Restoration — Gemini-readable source
+
+          This directory was generated from `Project-Restoration-v2.13.0.jar`.
+
+          ## Contents
+
+          - `java/`: Java source decompiled from the JAR's compiled `.class` files using CFR 0.152.
+          - `resources/`: readable resources recovered directly from the JAR, including JavaScript scripts, mod.hjson, bundles, shader files and text metadata.
+          - `RESOURCE-INDEX.tsv`: complete inventory of non-class files bundled in the JAR, including binary asset names and sizes.
+
+          ## Important accuracy note
+
+          This is **decompiled source**, not the original project source checkout. CFR reconstructs Java syntax from bytecode; original comments, formatting, some local variable names and some source-level structure may be missing or approximated. Nested/anonymous classes may be reconstructed differently. Use the compiled JAR as the behavioral reference when exact behavior matters.
+
+          ## Identifying build
+
+          - Mod name: Neoplasm: Living Infection + Apex
+          - Internal name: restored-mind
+          - JAR version: 2.13.0
+          - Minimum Mindustry version: 160.7
+          - Decompiled Java files: {len(java_files)}
+          - Recovered JavaScript files: {len(js_files)}
+          - Recovered readable resource files: {len(copied)}
+          - Original JAR SHA-256: {hashlib.sha256(jar.read_bytes()).hexdigest()}
+
+          ## Gemini usage
+
+          Open this repository branch in Gemini and ask it to inspect `gemini-source/java/` for Java behavior or `gemini-source/resources/scripts/` for JavaScript systems. Ask it to cite exact file paths and method names in its explanations.
+          """
+          (out / "README.md").write_text(readme, encoding="utf-8")
+          print(f"Java files: {len(java_files)}")
+          print(f"JavaScript files: {len(js_files)}")
+          print(f"Readable resources copied: {len(copied)}")
+          PY
+
+      - name: Verify generated source
+        run: |
+          test -n "$(find gemini-source/java -type f -name '*.java' -print -quit)"
+          test -f gemini-source/resources/mod.hjson
+          test -f gemini-source/resources/scripts/main.js
+          find gemini-source/java -type f -name '*.java' | wc -l
+          find gemini-source/resources -type f | wc -l
+
+      - name: Commit Gemini-readable source to GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gemini-source
+          if git diff --cached --quiet; then
+            echo "No source changes to commit."
+          else
+            git commit -m "Add Gemini-readable decompiled source for v2.13.0"
+            git push origin HEAD:gemini-readable-source
+          fi
+
+      - name: Upload downloadable source bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Project-Restoration-v2.13.0-Gemini-Source
+          path: gemini-source/
+          if-no-files-found: error
+          retention-days: 14
